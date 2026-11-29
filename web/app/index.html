@@ -1001,9 +1001,14 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     return h;
   }
   function renderDesk() {
+    /* a desk fed only by live sources (Macro, once its feeds answer) sits beside the written desks */
+    var extra = KX.extraDesks ? KX.extraDesks() : [], names = extra.map(function (x) { return x.title; });
+    if (!D[state.desk] && !extra.some(function (x) { return x.k === state.desk; })) state.desk = Object.keys(D)[0];
     $("#dk-tabs").innerHTML = Object.keys(D).map(function (k) { return '<button type="button" class="dk-tab" style="--c:' + D[k].color + '" data-desk="' + k + '" aria-pressed="' + (k === state.desk) + '">' + glyph(k, true, 5.5) + D[k].title + "</button>"; }).join("") +
-      '<span class="dk-sep">At launch</span>' + ["Crops", "Metals", "Macro", "Health"].map(function (x) { return '<button type="button" class="dk-tab soon" data-act="sources">' + x + "</button>"; }).join("");
-    $("#dk-body").innerHTML = deskHTML(state.desk); $("#dk-body").scrollTop = 0; if (KX.deskLive) KX.deskLive(state.desk, $("#dk-body"));
+      extra.map(function (x) { return '<button type="button" class="dk-tab" style="--c:' + x.color + '" data-desk="' + x.k + '" aria-pressed="' + (x.k === state.desk) + '"><span class="dot" style="--c:' + x.color + '"></span>' + esc(x.title) + "</button>"; }).join("") +
+      '<span class="dk-sep">At launch</span>' + ["Crops", "Metals", "Macro", "Health"].filter(function (x) { return names.indexOf(x) < 0; }).map(function (x) { return '<button type="button" class="dk-tab soon" data-act="sources">' + x + "</button>"; }).join("");
+    var body = $("#dk-body"); body.classList.toggle("dk-live", !D[state.desk]);
+    body.innerHTML = D[state.desk] ? deskHTML(state.desk) : KX.deskOther(state.desk); body.scrollTop = 0; if (D[state.desk] && KX.deskLive) KX.deskLive(state.desk, body);
   }
 
   /* ================= SOURCES ================= */

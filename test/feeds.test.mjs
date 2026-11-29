@@ -7,29 +7,14 @@ import { startFeeds, day } from "../server/feeds.mjs";
 import { boot, account } from "./helpers.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "karasu-feeds-"));
-const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
-/** A stand-in for the four services, answering in each one's real shape. */
-function fake(calls = []) {
-  return async (url, opts = {}) => {
-    calls.push(url);
-    if (url.includes("publicreporting.cftc.gov")) return json([
-      { cftc_contract_market_code: "067651", market_and_exchange_names: "WTI-PHYSICAL - NEW YORK MERCANTILE EXCHANGE", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "250000", m_money_positions_short_all: "70000", open_interest_all: "1900000" },
-      { cftc_contract_market_code: "054642", market_and_exchange_names: "BUTTER (CASH SETTLED) - CHICAGO MERCANTILE EXCHANGE", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "5", m_money_positions_short_all: "9", open_interest_all: "100" },
-      { cftc_contract_market_code: "067651", report_date_as_yyyy_mm_dd: "2026-11-17T00:00:00.000", m_money_positions_long_all: "240000", m_money_positions_short_all: "72000", open_interest_all: "1880000" },
-      { cftc_contract_market_code: "057642", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "90000", m_money_positions_short_all: "110000", open_interest_all: "350000" }]);
-    if (url.includes("api.usaspending.gov")) { const k = JSON.parse(opts.body).keyword; return json({ results: k === "LOCKHEED MARTIN" ? [{ name: "LOCKHEED MARTIN AERONAUTICS", recipient_level: "C", amount: 2e10 }, { name: "LOCKHEED MARTIN CORPORATION", recipient_level: "P", amount: 5.12e10 }] : k === "PALANTIR" ? [{ name: "PALANTIR USG, INC.", recipient_level: "R", amount: 9.5e8 }] : k === "BWX TECHNOLOGIES" ? [{ name: "BWX TECHNOLOGIES, INC.", recipient_level: "P", amount: 1.44e8 }] : k === "BWXT" ? [{ name: "BWXT NUCLEAR OPERATIONS GROUP, INC.", recipient_level: "C", amount: 2.3e9 }, { name: "BWXT ZERO", recipient_level: "C", amount: 0 }] : [] }); }
-    if (url.includes("api.eia.gov")) { if (!url.includes("api_key=eia-secret-key")) return json({ error: "bad key" }, 403); return json({ response: { data: url.includes("WPULEUS3") ? [{ period: "2026-11-20", value: "92.3" }, { period: "2026-11-13", value: 91.1 }] : [{ period: "2026-11-13", value: 424100 }, { period: "2026-11-20", value: "421000" }] } }); }
-    if (url.includes("api.stlouisfed.org")) { const cpi = url.includes("CPIAUCSL"); return json({ observations: cpi ? Array.from({ length: 14 }, (_, i) => ({ date: `2026-${String(10 - (i % 10)).padStart(2, "0")}-01`, value: String(330 - i * 0.8) })) : [{ date: "2026-11-27", value: "." }, { date: "2026-11-26", value: "4.21" }, { date: "2026-11-25", value: "4.25" }] }); }
-    return json({}, 404);
-  };
-}
+import { json, fake, NOW } from "./fake-sources.mjs";
 
 test("dates read as calendar days", () => { assert.equal(day("2026-11-21"), "Nov 21st, 2026"); assert.equal(day("2026-11-02T00:00:00.000"), "Nov 2nd, 2026"); assert.equal(day("2026-11-13"), "Nov 13th, 2026"); });
 
 test("keyless feeds run, keyed feeds wait for their key, and readings are plain facts", async () => {
   const dir = tmp(), calls = [];
   const f = startFeeds({ env: {}, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {} });
-  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["eia", false], ["fred", false]]);
+  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["fred", false]]);
   assert.equal((await f.run("eia")).tried, null); assert.equal(calls.length, 0);
   const c = await f.run("cftc"); assert.equal(c.ok, true); assert.equal(c.readings, 2); assert.match(c.note, /Natural gas/);
   assert.match(c.note, /Lean hogs \(code 054642 is "BUTTER/, "a code that points at another market is left out and named");
@@ -72,8 +57,46 @@ test("the terminal gets readings only when signed in, and the owner can run a fe
   await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
   const ran = await adm.post("/api/admin/feeds/cftc/run", {}); assert.equal(ran.json.feed.ok, true);
   assert.equal((await adm.post("/api/admin/feeds/nope/run", {})).status, 404);
-  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "eia", "fred"]);
+  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "fred"]);
   assert.ok(keys.keys.find((k) => k.id === "eia").signup.startsWith("https://www.eia.gov/"));
   assert.equal((await c.get("/api/feeds")).json.sources[0].id, "cftc");
   s.close();
+});
+
+test("the Fed and Treasury feeds read rates, the curve and the debt with no key", async () => {
+  const f = startFeeds({ env: {}, dataDir: tmp(), fetchFn: fake(), auto: false, pause: async () => {}, today: NOW });
+  const n = await f.run("nyfed"); assert.equal(n.ok, true);
+  const ny = f.public().find((s) => s.id === "nyfed").readings;
+  assert.deepEqual([ny[0].label, ny[0].text, ny[0].change, ny[0].period, ny[0].desk], ["Fed funds rate, effective", "3.88%", "up 0.05 points on the day", "Nov 27th, 2026", "macro"]);
+  assert.equal(ny[0].note, "Fed target range 3.75% to 4.00%. Volume $98B."); assert.deepEqual([ny[1].text, ny[1].change], ["3.91%", ""]);
+  const t = await f.run("treasury"); assert.equal(t.ok, true); assert.equal(t.readings, 6);
+  const tr = f.public().find((s) => s.id === "treasury").readings;
+  assert.deepEqual([tr[2].label, tr[2].text, tr[2].change, tr[2].period], ["10-year Treasury yield", "4.21%", "down 0.04 points on the day", "Nov 27th, 2026"]);
+  assert.deepEqual([tr[4].label, tr[4].text, tr[4].change], ["10-year yield minus 2-year", "0.61 points", "down 0.02 points on the day"]);
+  assert.deepEqual([tr[5].text, tr[5].change, tr[5].period], ["$39.41T", "up 11.5B on the day", "Nov 26th, 2026"]);
+});
+
+test("the BLS feed works with no key, uses the key when there is one, and skips a month that was never published", async () => {
+  const calls = [], seen = async (url, opts) => { calls.push([url, JSON.parse(opts.body)]); return fake()(url, opts); };
+  const f = startFeeds({ env: {}, dataDir: tmp(), fetchFn: seen, auto: false, pause: async () => {}, today: NOW });
+  const b = await f.run("bls"); assert.equal(b.ok, true); assert.deepEqual([b.env, b.opt, b.optSet, b.on], ["", "BLS_API_KEY", false, true]);
+  assert.match(calls[0][0], /\/v1\//); assert.equal(calls[0][1].registrationkey, undefined); assert.deepEqual([calls[0][1].startyear, calls[0][1].endyear], ["2024", "2026"]);
+  const r = f.public().find((s) => s.id === "bls").readings;
+  assert.deepEqual([r[0].text, r[0].change, r[0].period], ["4.4%", "up 0.1 points on the month", "October 2026"]);
+  assert.deepEqual([r[1].label, r[1].text, r[1].change, r[1].note], ["US jobs added in the month", "+119,000", "after -50,000 the month before", "Total nonfarm payrolls 160.1M."]);
+  assert.deepEqual([r[2].label, r[2].text], ["US core inflation, year on year", "3.0%"]);
+  assert.match(b.note, /US inflation, year on year \(no figure for October 2025\)/); assert.match(b.note, /US hourly pay/);
+  const k = startFeeds({ env: { BLS_API_KEY: "bls-secret-key-1" }, dataDir: tmp(), fetchFn: seen, auto: false, pause: async () => {}, today: NOW });
+  const kb = await k.run("bls"); assert.equal(kb.optSet, true); assert.match(calls[1][0], /\/v2\//); assert.equal(calls[1][1].registrationkey, "bls-secret-key-1");
+});
+
+test("the cattle on feed readings come from the large-feedlot rows, with the year-earlier comparison", async () => {
+  const f = startFeeds({ env: { NASS_API_KEY: "nass-secret-key" }, dataDir: tmp(), fetchFn: fake(), auto: false, pause: async () => {}, today: NOW });
+  const n = await f.run("nass"); assert.equal(n.ok, true); assert.match(n.note, /Fed cattle sold/);
+  const r = f.public().find((s) => s.id === "nass").readings;
+  assert.deepEqual([r[0].label, r[0].text, r[0].change, r[0].period, r[0].sym, r[0].desk], ["US cattle on feed", "11.59M head", "down 1.0% on a year earlier", "Nov 1st, 2026", "/LE", "livestock"]);
+  assert.deepEqual([r[1].text, r[1].change, r[1].period, r[1].sym], ["1.95M head", "down 4.4% on a year earlier", "Oct 2026", "/GF"]);
+  assert.deepEqual(r.slice(2).map((x) => [x.label, x.text, x.change]), [["Cattle on feed in Texas", "2.70M head", ""], ["Cattle on feed in Nebraska", "2.57M head", "down 2.7% on a year earlier"]]);
+  const empty = startFeeds({ env: { NASS_API_KEY: "nass-secret-key" }, dataDir: tmp(), fetchFn: async () => json({ data: [{ short_desc: "CATTLE, ON FEED - SOMETHING ELSE", year: 2026, reference_period_desc: "OCT", Value: "5" }] }), auto: false, pause: async () => {}, today: NOW });
+  const bad = await empty.run("nass"); assert.equal(bad.ok, false); assert.match(bad.error, /Items seen: CATTLE, ON FEED - SOMETHING ELSE/);
 });

@@ -28,7 +28,7 @@ function netMoved(now, was) {
   if (now >= 0 && was < 0) return "flipped from net short on the week"; if (now < 0 && was >= 0) return "flipped from net long on the week";
   return now >= 0 ? `${d > 0 ? "up" : "down"} ${a} on the week` : `${a} ${d > 0 ? "less" : "more"} short on the week`;
 }
-const money = (n) => { const a = Math.abs(n); return (n < 0 ? "-" : "") + "$" + (a >= 1e9 ? fmt(a / 1e9, a >= 1e10 ? 1 : 2) + "B" : a >= 1e6 ? fmt(a / 1e6, a >= 1e8 ? 0 : 1) + "M" : fmt(a)); };
+const money = (n) => { const a = Math.abs(n); return (n < 0 ? "-" : "") + "$" + (a >= 1e12 ? fmt(a / 1e12, 2) + "T" : a >= 1e9 ? fmt(a / 1e9, a >= 1e10 ? 1 : 2) + "B" : a >= 1e6 ? fmt(a / 1e6, a >= 1e8 ? 0 : 1) + "M" : fmt(a)); };
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 /* ---------- CFTC Commitments of Traders: who is long and short each futures contract. No key. */
@@ -130,7 +130,124 @@ const fred = {
   },
 };
 
-export const SOURCES = [cftc, usaspending, eia, fred];
+/* ---------- New York Fed: the overnight rates the Fed steers and the market pays. No key. */
+const NYFED = [["unsecured/effr", "Fed funds rate, effective"], ["secured/sofr", "SOFR, the overnight repo rate"]];
+const nyfed = {
+  id: "nyfed", name: "Federal Reserve Bank of New York", env: null, every: 6 * HOUR,
+  what: "The effective fed funds rate and SOFR, daily",
+  async run({ get, sleep, today }) {
+    const iso = (d) => d.toISOString().slice(0, 10), end = today(), start = new Date(end.getTime() - 14 * 24 * HOUR), out = [], missing = [];
+    for (const [route, label] of NYFED) {
+      const j = await get(`https://markets.newyorkfed.org/api/rates/${route}/search.json?startDate=${iso(start)}&endDate=${iso(end)}`);
+      const rows = ((j && j.refRates) || []).filter((r) => num(r.percentRate) !== null).sort((a, b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)));
+      if (!rows.length) { missing.push(label); continue; }
+      const now = num(rows[0].percentRate), was = rows[1] ? num(rows[1].percentRate) : null, lo = num(rows[0].targetRateFrom), hi = num(rows[0].targetRateTo), vol = num(rows[0].volumeInBillions);
+      out.push({ key: route, label, value: now, text: fmt(now, 2) + "%", change: was === null ? "" : moved(now - was, 2, " points", "on the day"), period: day(rows[0].effectiveDate), desk: "macro",
+        note: [lo !== null && hi !== null ? `Fed target range ${fmt(lo, 2)}% to ${fmt(hi, 2)}%.` : "", vol !== null ? `Volume $${fmt(vol)}B.` : ""].filter(Boolean).join(" ") });
+      await sleep(250);
+    }
+    need(out.length, "The New York Fed returned no rates.");
+    return { readings: out, note: missing.length ? "No data for: " + missing.join(", ") : "" };
+  },
+};
+
+/* ---------- US Treasury: the yield curve it publishes each afternoon, and the federal debt. No key. */
+const CURVE = [["BC_3MONTH", "3-month Treasury yield"], ["BC_2YEAR", "2-year Treasury yield"], ["BC_10YEAR", "10-year Treasury yield"], ["BC_30YEAR", "30-year Treasury yield"]];
+const treasury = {
+  id: "treasury", name: "US Treasury", env: null, every: 6 * HOUR,
+  what: "The daily Treasury yield curve and the federal debt",
+  async run({ get, getText, sleep, today }) {
+    const t = today(), ym = (d) => d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, "0"), prev = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, 1));
+    const days = [];
+    for (const m of [ym(t), ym(prev)]) {
+      const xml = await getText("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=" + m);
+      for (const e of String(xml).split("<entry>").slice(1)) {
+        const date = (/<d:NEW_DATE[^>]*>([^<]+)</.exec(e) || [])[1]; if (!date) continue;
+        const row = { date }; for (const [tag] of CURVE) row[tag] = num((new RegExp("<d:" + tag + "[^>]*>([^<]+)<").exec(e) || [])[1]);
+        days.push(row);
+      }
+      if (days.length >= 2) break;
+      await sleep(300);
+    }
+    need(days.length, "The Treasury yield feed returned no days. It may have changed its format.");
+    days.sort((a, b) => b.date.localeCompare(a.date));
+    const now = days[0], was = days[1] || null, out = [];
+    for (const [tag, label] of CURVE) if (now[tag] !== null) out.push({ key: tag, label, value: now[tag], text: fmt(now[tag], 2) + "%", change: was && was[tag] !== null ? moved(now[tag] - was[tag], 2, " points", "on the day") : "", period: day(now.date), desk: "macro", note: "" });
+    if (now.BC_10YEAR !== null && now.BC_2YEAR !== null) { const s = now.BC_10YEAR - now.BC_2YEAR, ws = was && was.BC_10YEAR !== null && was.BC_2YEAR !== null ? was.BC_10YEAR - was.BC_2YEAR : null;
+      out.push({ key: "curve", label: "10-year yield minus 2-year", value: s, text: (s < 0 ? "-" : "") + fmt(Math.abs(s), 2) + " points", change: ws === null ? "" : moved(s - ws, 2, " points", "on the day"), period: day(now.date), desk: "macro", note: s < 0 ? "Below zero means short rates are above long rates." : "" }); }
+    let note = "";
+    try {
+      const j = await get("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page[size]=2");
+      const d = (j && j.data) || [], a = d[0] ? num(d[0].tot_pub_debt_out_amt) : null, b = d[1] ? num(d[1].tot_pub_debt_out_amt) : null;
+      if (a !== null) out.push({ key: "debt", label: "US federal debt", value: a, text: money(a), change: b === null ? "" : moved((a - b) / 1e9, 1, "B", "on the day"), period: day(d[0].record_date), desk: "macro", note: "Total public debt outstanding." });
+      else note = "The debt figure was empty.";
+    } catch (e) { note = "The debt figure did not load: " + String((e && e.message) || e).slice(0, 120); }
+    need(out.length, "The Treasury feed had days but no yields in them.");
+    return { readings: out, note };
+  },
+};
+
+/* ---------- Bureau of Labor Statistics: jobs and prices. Works with no key; a free key raises the daily limit. */
+const BLS = [["LNS14000000", "US unemployment rate", "level"], ["CES0000000001", "US jobs added in the month", "jobs"], ["CUUR0000SA0", "US inflation, year on year", "yoy"], ["CUUR0000SA0L1E", "US core inflation, year on year", "yoy"], ["CES0500000003", "US hourly pay, year on year", "yoy"]];
+const bls = {
+  id: "bls", name: "Bureau of Labor Statistics", env: null, opt: "BLS_API_KEY", every: 12 * HOUR,
+  what: "Unemployment, payrolls, inflation and pay, monthly",
+  async run({ get, key, today }) {
+    const y = today().getUTCFullYear(), body = { seriesid: BLS.map((s) => s[0]), startyear: String(y - 2), endyear: String(y) }; if (key) body.registrationkey = key;
+    const j = await get(`https://api.bls.gov/publicAPI/${key ? "v2" : "v1"}/timeseries/data/`, { method: "POST", body: JSON.stringify(body) });
+    need(j && j.status === "REQUEST_SUCCEEDED", "BLS did not accept the request: " + String((j && j.message && j.message[0]) || (j && j.status) || "no status").slice(0, 160));
+    const out = [], missing = [];
+    for (const [id, label, kind] of BLS) {
+      const s = ((j.Results && j.Results.series) || []).find((x) => x.seriesID === id);
+      const rows = ((s && s.data) || []).filter((r) => /^M(0[1-9]|1[0-2])$/.test(r.period) && num(r.value) !== null).map((r) => ({ y: Number(r.year), m: Number(r.period.slice(1)), v: num(r.value), name: r.periodName })).sort((a, b) => b.y - a.y || b.m - a.m);
+      if (!rows.length) { missing.push(label); continue; }
+      const at = (yy, mm) => rows.find((r) => r.y === yy && r.m === mm) || null, before = (r) => (r.m === 1 ? at(r.y - 1, 12) : at(r.y, r.m - 1)), a = rows[0], p = before(a), period = `${a.name} ${a.y}`;
+      if (kind === "level") out.push({ key: id, label, value: a.v, text: fmt(a.v, 1) + "%", change: p ? moved(a.v - p.v, 1, " points", "on the month") : "", period, desk: "macro", note: "" });
+      else if (kind === "jobs") { if (!p) { missing.push(label); continue; } const d = (a.v - p.v) * 1000, pp = before(p), dp = pp ? (p.v - pp.v) * 1000 : null;
+        out.push({ key: id, label, value: d, text: (d < 0 ? "-" : "+") + fmt(Math.abs(d)), change: dp === null ? "" : `after ${dp < 0 ? "-" : "+"}${fmt(Math.abs(dp))} the month before`, period, desk: "macro", note: `Total nonfarm payrolls ${fmt(a.v / 1000, 1)}M.` }); }
+      else { const base = at(a.y - 1, a.m); if (!base) { missing.push(`${label} (no figure for ${a.name} ${a.y - 1})`); continue; } const now = (a.v / base.v - 1) * 100, pb = p ? at(p.y - 1, p.m) : null, was = p && pb ? (p.v / pb.v - 1) * 100 : null;
+        out.push({ key: id, label, value: now, text: fmt(now, 1) + "%", change: was === null ? "" : moved(now - was, 1, " points", "on the month"), period, desk: "macro", note: "" }); }
+    }
+    need(out.length, "BLS answered but no series had usable months.");
+    return { readings: out, note: missing.length ? "Left out: " + missing.join(", ") : "" };
+  },
+};
+
+/* ---------- USDA NASS Quick Stats: cattle on feed, the monthly count the livestock desk is built on. Free key. */
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+function nassRows(j) {
+  return ((j && j.data) || []).map((r) => { const ref = String(r.reference_period_desc || "").toUpperCase(), m = MONTHS.findIndex((x) => new RegExp("(^|FIRST OF |END OF )" + x + "$").test(ref)); return { desc: String(r.short_desc || ""), y: Number(r.year), m, first: /FIRST OF/.test(ref), v: num(String(r.Value || "").replace(/,/g, "")), big: /1,000/.test(String(r.domaincat_desc || "")), st: String(r.state_alpha || ""), state: String(r.state_name || "") }; }).filter((r) => r.m >= 0 && r.v !== null && Number.isFinite(r.y));
+}
+/** The newest month of a set, and the same month a year earlier. Rows for the large feedlots are used when the set has them. */
+function nassLatest(rows) {
+  const use = rows.some((r) => r.big) ? rows.filter((r) => r.big) : rows; if (!use.length) return null;
+  use.sort((a, b) => b.y - a.y || b.m - a.m); const a = use[0], b = use.find((r) => r.y === a.y - 1 && r.m === a.m) || null; return { a, b };
+}
+const nass = {
+  id: "nass", name: "USDA NASS Quick Stats", env: "NASS_API_KEY", every: 12 * HOUR,
+  what: "Cattle on feed, placed and sold, monthly, with the three largest feeding states",
+  async run({ get, key, today, sleep }) {
+    const y = today().getUTCFullYear(), base = `https://quickstats.nass.usda.gov/api/api_GET/?key=${encodeURIComponent(key)}&format=JSON&commodity_desc=CATTLE&class_desc=${encodeURIComponent("ON FEED")}&year__GE=${y - 1}`;
+    const nat = nassRows(await get(base + "&agg_level_desc=NATIONAL")), seen = [...new Set(nat.map((r) => r.desc))];
+    const pct = (a, b) => (b ? `${a.v >= b.v ? "up" : "down"} ${fmt(Math.abs(a.v / b.v - 1) * 100, 1)}% on a year earlier` : ""), head = (v) => (v >= 1e6 ? fmt(v / 1e6, 2) + "M head" : fmt(v) + " head");
+    const out = [], missing = [];
+    for (const [re, label, sym, when] of [[/INVENTORY/, "US cattle on feed", "/LE", (r) => `${MONTHS[r.m][0]}${MONTHS[r.m].slice(1).toLowerCase()} 1st, ${r.y}`], [/PLACEMENTS/, "Cattle placed on feed in the month", "/GF", (r) => monthOf(`${r.y}-${String(r.m + 1).padStart(2, "0")}`)], [/SALES FOR SLAUGHTER|MARKETINGS/, "Fed cattle sold in the month", "/LE", (r) => monthOf(`${r.y}-${String(r.m + 1).padStart(2, "0")}`)]]) {
+      const hit = nassLatest(nat.filter((r) => re.test(r.desc) && !/CAPACITY|OPERATIONS/.test(r.desc)));
+      if (!hit) { missing.push(label); continue; }
+      out.push({ key: "cof" + label, label, value: hit.a.v, text: head(hit.a.v), change: pct(hit.a, hit.b), period: when(hit.a), desk: "livestock", sym, note: hit.a.desc + (hit.a.big ? ". Feedlots of 1,000 head or more." : ".") });
+    }
+    need(out.length, "NASS answered but nothing matched cattle on feed. Items seen: " + (seen.slice(0, 8).join(" | ") || "none"));
+    let note = missing.length ? "Left out: " + missing.join(", ") : "";
+    try {
+      await sleep(400);
+      const st = nassRows(await get(base + "&agg_level_desc=STATE&statisticcat_desc=INVENTORY&state_alpha=NE&state_alpha=KS&state_alpha=TX"));
+      for (const [ab, name] of [["TX", "Texas"], ["NE", "Nebraska"], ["KS", "Kansas"]]) { const hit = nassLatest(st.filter((r) => r.st === ab && /INVENTORY/.test(r.desc))); if (hit) out.push({ key: "cof" + ab, label: `Cattle on feed in ${name}`, value: hit.a.v, text: head(hit.a.v), change: pct(hit.a, hit.b), period: `${MONTHS[hit.a.m][0]}${MONTHS[hit.a.m].slice(1).toLowerCase()} 1st, ${hit.a.y}`, desk: "livestock", note: hit.a.desc + (hit.a.big ? ". Feedlots of 1,000 head or more." : ".") }); }
+    } catch (e) { note += (note ? " " : "") + "State counts did not load: " + String((e && e.message) || e).slice(0, 120); }
+    return { readings: out, note };
+  },
+};
+
+export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, fred];
 
 /**
  * Starts the feeds. Returns:
@@ -138,21 +255,21 @@ export const SOURCES = [cftc, usaspending, eia, fred];
  *   status()  what the owner sees: every source, its key, last run and any error
  *   run(id)   runs one source now
  */
-export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn = globalThis.fetch, sources = SOURCES, auto = true, pause = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn = globalThis.fetch, sources = SOURCES, auto = true, pause = (ms) => new Promise((r) => setTimeout(r, ms)), today = () => new Date() } = {}) {
   const file = path.join(dataDir, "feeds.json");
   let state = {}; try { state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* first run */ }
   const save = () => { try { fs.mkdirSync(dataDir, { recursive: true }); const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, file); } catch (e) { log(`[feeds] could not save: ${e.message}`); } };
-  const keyOf = (s) => (s.env ? String(env[s.env] || "").trim() : "");
+  const keyOf = (s) => (s.env || s.opt ? String(env[s.env || s.opt] || "").trim() : "");
   const on = (s) => !s.env || Boolean(keyOf(s));
   const running = new Set(), timers = new Map();
   /** A key must never reach a log, the admin page or the saved file, so it is cut out of every error message. */
   const scrub = (s, text) => { const k = keyOf(s); return String(text || "").split(k && k.length > 5 ? k : "\u0000").join("[key]").slice(0, 300); };
 
-  function getter(s) {
+  function getter(s, text) {
     return async (url, opts = {}) => {
-      const r = await fetchFn(url, { ...opts, signal: AbortSignal.timeout(25_000), headers: { "User-Agent": env.SEC_USER_AGENT || "Karasu BlackCrownVxJ.LLC@outlook.com", Accept: "application/json", ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) } });
+      const r = await fetchFn(url, { ...opts, signal: AbortSignal.timeout(25_000), headers: { "User-Agent": env.SEC_USER_AGENT || "Karasu BlackCrownVxJ.LLC@outlook.com", Accept: text ? "application/xml, text/xml, */*" : "application/json", ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) } });
       if (!r.ok) { const t = await r.text().catch(() => ""); throw new Error(`${new URL(url).host} answered ${r.status}. ${t.replace(/\s+/g, " ").slice(0, 160)}`); }
-      return r.json();
+      return text ? r.text() : r.json();
     };
   }
   async function run(id) {
@@ -161,7 +278,7 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
     if (running.has(id)) return row(s);
     running.add(id); const prev = state[id] || {};
     try {
-      const out = await s.run({ get: getter(s), key: keyOf(s), sleep: pause });
+      const out = await s.run({ get: getter(s), getText: getter(s, true), key: keyOf(s), sleep: pause, today });
       state[id] = { at: Date.now(), tried: Date.now(), ok: true, error: "", note: out.note || "", readings: out.readings };
       log(`[feeds] ${id}: ${out.readings.length} readings`);
     } catch (e) {
@@ -172,7 +289,7 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
   }
   function row(s) {
     const st = state[s.id] || {};
-    return { id: s.id, name: s.name, what: s.what, env: s.env || "", on: on(s), running: running.has(s.id), everyHours: s.every / HOUR, at: st.at || null, tried: st.tried || null, ok: st.ok ?? null, error: st.error || "", note: st.note || "", readings: (st.readings || []).length };
+    return { id: s.id, name: s.name, what: s.what, env: s.env || "", opt: s.opt || "", optSet: Boolean(s.opt && keyOf(s)), on: on(s), running: running.has(s.id), everyHours: s.every / HOUR, at: st.at || null, tried: st.tried || null, ok: st.ok ?? null, error: st.error || "", note: st.note || "", readings: (st.readings || []).length };
   }
   function schedule(s, i) {
     if (!auto || !on(s)) return;
