@@ -32,7 +32,7 @@ const money = (n) => { const a = Math.abs(n); return (n < 0 ? "-" : "") + "$" + 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 /* ---------- CFTC Commitments of Traders: who is long and short each futures contract. No key. */
-const COT = [["067651", "/CL", "WTI crude", "energy"], ["023651", "/NG", "Natural gas", "energy"], ["057642", "/LE", "Live cattle", "livestock"], ["061641", "/GF", "Feeder cattle", "livestock"], ["054642", "/HE", "Lean hogs", "livestock"]];
+const COT = [["067651", "/CL", "WTI crude", "energy", /CRUDE|WTI/i], ["023651", "/NG", "Natural gas", "energy", /NAT(URAL)?\.? GAS|HENRY HUB/i], ["057642", "/LE", "Live cattle", "livestock", /LIVE CATTLE/i], ["061641", "/GF", "Feeder cattle", "livestock", /FEEDER CATTLE/i], ["054642", "/HE", "Lean hogs", "livestock", /LEAN HOGS/i]];
 const cftc = {
   id: "cftc", name: "CFTC Commitments of Traders", env: null, every: 6 * HOUR,
   what: "Funds' long and short positions in each futures contract, weekly",
@@ -42,24 +42,28 @@ const cftc = {
     need(Array.isArray(rows) && rows.length, "CFTC returned no rows for the contract codes asked for.");
     need("m_money_positions_long_all" in rows[0], "CFTC rows have no managed money columns. Columns seen: " + Object.keys(rows[0]).slice(0, 14).join(", "));
     const out = [], missing = [];
-    for (const [code, sym, name, desk] of COT) {
+    for (const [code, sym, name, desk, expect] of COT) {
       const r = rows.filter((x) => x.cftc_contract_market_code === code).sort((a, b) => String(b.report_date_as_yyyy_mm_dd).localeCompare(String(a.report_date_as_yyyy_mm_dd)));
       if (!r.length) { missing.push(name); continue; }
+      // A code that points at some other market would give a confident wrong number, so the market's own name is checked first.
+      const market = String(r[0].market_and_exchange_names || r[0].contract_market_name || "").trim();
+      if (market && !expect.test(market)) { missing.push(`${name} (code ${code} is "${market}")`); continue; }
       const net = (x) => num(x.m_money_positions_long_all) - num(x.m_money_positions_short_all), now = net(r[0]), was = r[1] ? net(r[1]) : null;
       out.push({ key: "cot" + sym, label: `Funds in ${name === "WTI crude" ? name : name.toLowerCase()} futures`, value: now, text: `${fmt(Math.abs(now))} contracts net ${now >= 0 ? "long" : "short"}`,
         change: was === null ? "" : netMoved(now, was), period: "Week to " + day(r[0].report_date_as_yyyy_mm_dd), desk, sym,
-        note: `Managed money: ${fmt(num(r[0].m_money_positions_long_all))} long, ${fmt(num(r[0].m_money_positions_short_all))} short. Open interest ${fmt(num(r[0].open_interest_all) || 0)}.` });
+        note: `${market ? market + ". " : ""}Managed money: ${fmt(num(r[0].m_money_positions_long_all))} long, ${fmt(num(r[0].m_money_positions_short_all))} short. Open interest ${fmt(num(r[0].open_interest_all) || 0)}.` });
     }
     need(out.length, "None of the contract codes matched a row.");
-    return { readings: out, note: missing.length ? "No rows for: " + missing.join(", ") : "" };
+    return { readings: out, note: missing.length ? "Left out: " + missing.join(", ") : "" };
   },
 };
 
 /* ---------- USAspending.gov: federal contract dollars by company, parent level, trailing twelve months. No key. */
 const CONTRACTORS = [["LMT", "Lockheed Martin", ["LOCKHEED MARTIN"]], ["RTX", "RTX", ["RTX CORPORATION", "RAYTHEON"]], ["GD", "General Dynamics", ["GENERAL DYNAMICS"]], ["BA", "Boeing", ["BOEING"]], ["NOC", "Northrop Grumman", ["NORTHROP GRUMMAN"]],
-  ["HII", "Huntington Ingalls", ["HUNTINGTON INGALLS"]], ["LHX", "L3Harris", ["L3HARRIS"]], ["PLTR", "Palantir", ["PALANTIR"]], ["BWXT", "BWX Technologies", ["BWX TECHNOLOGIES"]], ["KBR", "KBR", ["KBR"]], ["VVX", "V2X", ["V2X"]], ["LEU", "Centrus Energy", ["CENTRUS ENERGY"]]];
+  ["HII", "Huntington Ingalls", ["HUNTINGTON INGALLS"]], ["LHX", "L3Harris", ["L3HARRIS"]], ["PLTR", "Palantir", ["PALANTIR"]], ["BWXT", "BWX Technologies", ["BWX TECHNOLOGIES", "BWXT"]], ["KBR", "KBR", ["KBR"]], ["VVX", "V2X", ["V2X"]], ["LEU", "Centrus Energy", ["CENTRUS", "AMERICAN CENTRIFUGE"]]];
 const usaspending = {
   id: "usaspending", name: "USAspending.gov", env: null, every: 24 * HOUR,
+  caveat: "Defense awards reach this source about 90 days late, so the last three months run light for defense contractors.",
   what: "Federal contract dollars by company over the last twelve months",
   async run({ get, sleep }) {
     const out = [], missing = [];
@@ -67,12 +71,13 @@ const usaspending = {
       let best = null;
       for (const keyword of words) {
         const j = await get("https://api.usaspending.gov/api/v2/recipient/", { method: "POST", body: JSON.stringify({ keyword, award_type: "contracts", sort: "amount", order: "desc", limit: 10, page: 1 }) });
-        for (const r of (j && j.results) || []) { const a = num(r.amount); if (a === null) continue; const parent = r.recipient_level === "P"; if (!best || (parent && !best.parent) || (parent === best.parent && a > best.amount)) best = { amount: a, parent, as: r.name }; }
+        // A parent record already includes its subsidiaries, so the largest matching record is the fullest count without adding anything twice.
+        for (const r of (j && j.results) || []) { const a = num(r.amount); if (a === null || a <= 0) continue; if (!best || a > best.amount) best = { amount: a, parent: r.recipient_level === "P", as: r.name }; }
         await sleep(350);
       }
       if (!best) { missing.push(name); continue; }
       out.push({ key: "fed" + sym, label: `Federal contracts to ${name}`, value: best.amount, text: money(best.amount), change: "", period: "Last 12 months", desk: "contracts", sym,
-        note: `Recorded as ${best.as}${best.parent ? ", with its subsidiaries" : ""}. Defense awards reach this source about 90 days late.` });
+        note: `Recorded as ${best.as}${best.parent ? ", with its subsidiaries" : ", one company record"}.` });
     }
     need(out.length, "No recipient matched any of the company names searched.");
     out.sort((a, b) => b.value - a.value);
@@ -105,6 +110,8 @@ const eia = {
 const FRED = [["DFF", "Fed funds rate", 2, "%", "day"], ["DGS2", "2-year Treasury yield", 2, "%", "day"], ["DGS10", "10-year Treasury yield", 2, "%", "day"], ["DTWEXBGS", "US dollar, broad index", 2, "", "day"], ["UNRATE", "US unemployment rate", 1, "%", "month"], ["CPIAUCSL", "US inflation, year on year", 1, "%", "yoy"]];
 const fred = {
   id: "fred", name: "FRED (St. Louis Fed)", env: "FRED_API_KEY", every: 6 * HOUR,
+  // The FRED API terms of use ask for this notice, a link to the terms, and a line saying use means agreeing to them.
+  notice: "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. By using these figures you agree to the FRED® API terms of use.", terms: "https://fred.stlouisfed.org/docs/api/terms_of_use.html",
   what: "Rates, the dollar, jobs and inflation",
   async run({ get, key, sleep }) {
     const out = [], missing = [];
@@ -177,7 +184,7 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
   return {
     run,
     status: () => sources.map(row),
-    public: () => sources.filter((s) => on(s) && state[s.id] && (state[s.id].readings || []).length).map((s) => ({ id: s.id, name: s.name, at: state[s.id].at, readings: state[s.id].readings })),
+    public: () => sources.filter((s) => on(s) && state[s.id] && (state[s.id].readings || []).length).map((s) => ({ id: s.id, name: s.name, at: state[s.id].at, readings: state[s.id].readings, ...(s.notice ? { notice: s.notice, terms: s.terms } : {}), ...(s.caveat ? { caveat: s.caveat } : {}) })),
     stop: () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); },
   };
 }
