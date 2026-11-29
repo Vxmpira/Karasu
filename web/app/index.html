@@ -127,6 +127,10 @@ main{min-height:0;position:relative}
 .land{fill:#241F2F;stroke:none}
 .bord{fill:none;stroke:rgba(228,226,236,.13);stroke-width:.7;vector-effect:non-scaling-stroke}
 .coast{fill:none;stroke:rgba(228,226,236,.3);stroke-width:.9;vector-effect:non-scaling-stroke}
+.lake{fill:#08070B;stroke:rgba(232,199,127,.22);stroke-width:.7;vector-effect:non-scaling-stroke}
+g.coast path,g.bord path{vector-effect:non-scaling-stroke}
+.river path{fill:none;stroke:#2B4466;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.river.fine path{stroke-width:1;stroke:#243954}
 .stb{fill:none;stroke:rgba(228,226,236,.13);stroke-width:.7;vector-effect:non-scaling-stroke;stroke-dasharray:3 2}
 .stf{fill:rgba(232,199,127,.13);stroke:rgba(232,199,127,.5);stroke-width:1;vector-effect:non-scaling-stroke}
 .lane-g{fill:none;stroke:rgba(255,111,182,.10);stroke-width:7;vector-effect:non-scaling-stroke;stroke-linecap:round}
@@ -478,9 +482,11 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
           <svg id="base" aria-hidden="true">
             <g id="g-map">
               <path class="grat" id="grat"></path>
-              <path class="land" id="land-lo"></path><path class="land" id="land-hi" style="display:none"></path>
-              <path class="bord" id="bord-lo"></path><path class="bord" id="bord-hi" style="display:none"></path>
-              <path class="coast" id="coast-lo"></path><path class="coast" id="coast-hi" style="display:none"></path>
+              <path class="land" id="land-lo"></path><path class="land" id="land-hi" style="display:none"></path><path class="land" id="land-x" style="display:none"></path>
+              <path class="lake" id="lake-a"></path><path class="lake" id="lake-b" style="display:none"></path>
+              <path class="bord" id="bord-lo"></path><g class="bord" id="bord-hi" style="display:none"></g>
+              <path class="coast" id="coast-lo"></path><g class="coast" id="coast-hi" style="display:none"></g><g class="coast" id="coast-x" style="display:none"></g>
+              <g class="river" id="riv-a" style="display:none"></g><g class="river fine" id="riv-b" style="display:none"></g>
               <g id="st-fill"></g>
               <path class="stb" id="st-bord" style="display:none"></path>
               <path class="lane-g" id="lane-g"></path><path class="lane" id="lane"></path>
@@ -602,7 +608,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   }
   function pointRow(id, sub) { var p = byId[id]; if (!p) return ""; return '<button type="button" class="rowbtn" data-point="' + p.id + '">' + glyph(p.layer, p.hot) + "<span><b>" + esc(p.name) + "</b><small>" + esc(sub || (p.hot ? p.detail : "Coverage at launch")) + "</small></span></button>"; }
   function lockHTML() {
-    return '<div class="lock"><span class="kick">On the paid plan</span><ul><li>The read: direction, weight and time horizon</li><li>How to check it yourself</li><li>Tied tickers and what it means for each</li><li>Correlated points on the map</li></ul><button type="button" class="btn pink" data-act="plan-paid">See the paid view · [PRICE]/mo</button></div>';
+    return '<div class="lock"><span class="kick">On the paid plan</span><ul><li>The read: direction, weight and time horizon</li><li>How to check it yourself</li><li>Tied tickers and what it means for each</li><li>Correlated points on the map</li></ul><button type="button" class="btn pink" data-act="plan-paid">' + (window.KARASU_PLAN ? "See the paid plan" : "See the paid view") + '</button></div>';
   }
   var paid = function () { return state.plan === "paid"; };
 
@@ -638,11 +644,12 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   /* ================= MAP ================= */
   var BW = 1000, BH = 557.3, proj = d3.geoMercator().scale(BW / (2 * Math.PI)).translate([BW / 2, 358.5]).precision(.3), path = d3.geoPath(proj);
   P.forEach(function (p) { p.xy = proj(p.ll); });
-  var svg = d3.select("#map"), gMap = d3.select("#g-map"), W = 0, H = 0, k0 = 1, KMAX = 90, hiReady = false, lodHi = null, countries = [], states = [], mapReady = false;
+  var svg = d3.select("#map"), gMap = d3.select("#g-map"), W = 0, H = 0, k0 = 1, KMAX = 90, hiReady = false, lodHi = null, xReady = false, xAsked = false, landGeo = null, countries = [], states = [], mapReady = false;
   var zoom = d3.zoom().on("zoom", function (ev) { state.t = ev.transform; draw(); });
   svg.call(zoom);
 
-  function home() { return d3.zoomIdentity.translate((W - BW * k0) / 2, (H - BH * k0) / 2).scale(k0); }
+  /* The world always fills the frame from side to side. On a frame wider than the world it is cropped at the poles and centered near 14 N, where the map's content sits. */
+  function home() { var h = BH * k0, y = h <= H ? (H - h) / 2 : Math.max(H - h, Math.min(0, H / 2 - k0 * 318)); return d3.zoomIdentity.translate(0, y).scale(k0); }
   function go(tr, ms) { if (!W) return; var s = svg; if (ms && !reduce) s = svg.transition().duration(ms).ease(d3.easeCubicInOut); s.call(zoom.transform, tr); }
   function boundsT(b) {
     var a = proj([b[0][0], b[1][1]]), c = proj([b[1][0], b[0][1]]), k = Math.min(W / (c[0] - a[0]), H / (c[1] - a[1])) * .9;
@@ -653,14 +660,24 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function fit() {
     var w = $("#mapwrap"); var nw = w.clientWidth, nh = w.clientHeight; if (!nw || !nh) return;
     var wasHome = !state.t || Math.abs(state.t.k - k0) < 1e-6, rel = state.t ? state.t.k / k0 : 1, cx = state.t ? state.t.invert([W / 2, H / 2]) : null;
-    W = nw; H = nh; k0 = Math.min(W / BW, H / BH);
+    W = nw; H = nh; k0 = W / BW;
     svg.attr("width", W).attr("height", H);
     KX.onFit.forEach(function (f) { f(W, H); });
-    zoom.extent([[0, 0], [W, H]]).scaleExtent([k0, k0 * KMAX]).translateExtent([[-70, -70], [BW + 70, BH + 70]]);
+    zoom.extent([[0, 0], [W, H]]).scaleExtent([k0, k0 * KMAX]).translateExtent([[0, -70], [BW, BH + 70]]);
     if (wasHome || !cx) svg.call(zoom.transform, home());
     else { var k = k0 * rel; svg.call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * cx[0], H / 2 - k * cx[1]).scale(k)); }
   }
 
+  /* past about 7x the 1:10m coastline takes over, and rivers and lakes are drawn so inland ships sit on water */
+  /* long outlines are cut into short pieces, one element each, so the browser only strokes the pieces in view */
+  function chunked(sel, mls) {
+    var g = $(sel), fr = document.createDocumentFragment(), N = 160; g.textContent = "";
+    mls.coordinates.forEach(function (line) { for (var i = 0; i < line.length - 1; i += N) { var d = path({ type: "LineString", coordinates: line.slice(i, i + N + 1) }); if (!d) continue; var el = document.createElementNS("http://www.w3.org/2000/svg", "path"); el.setAttribute("d", d); fr.appendChild(el); } });
+    g.appendChild(fr);
+  }
+  function setLandX(w) { var g = topojson.feature(w, w.objects.land); $("#land-x").setAttribute("d", path(g)); chunked("#coast-x", topojson.mesh(w, w.objects.land)); landGeo = g; xReady = true; lodHi = null; draw(); }
+  function setWater(w) { /* one element per river, so the browser skips every river that is off screen */
+    [["ra", "riv-a"], ["rb", "riv-b"]].forEach(function (x) { var g = $("#" + x[1]), fr = document.createDocumentFragment(); topojson.feature(w, w.objects[x[0]]).features.forEach(function (f) { var d = path(f); if (!d) return; var el = document.createElementNS("http://www.w3.org/2000/svg", "path"); el.setAttribute("d", d); fr.appendChild(el); }); g.appendChild(fr); }); [["la", "lake-a"], ["lb", "lake-b"]].forEach(function (x) { $("#" + x[1]).setAttribute("d", path(topojson.feature(w, w.objects[x[0]]))); }); KX.lakes = topojson.feature(w, w.objects.la); draw(); }
   function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function buildStatic() {
     $("#grat").setAttribute("d", path(d3.geoGraticule().step([30, 20]).extent([[-180, -60], [180, 80.01]])()));
@@ -670,8 +687,9 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   }
   function setWorld(w, hi) {
     var land = topojson.merge(w, w.objects.countries.geometries), bord = topojson.mesh(w, w.objects.countries, function (a, b) { return a !== b; });
-    $(hi ? "#land-hi" : "#land-lo").setAttribute("d", path(land)); $(hi ? "#bord-hi" : "#bord-lo").setAttribute("d", path(bord));
-    $(hi ? "#coast-hi" : "#coast-lo").setAttribute("d", path(topojson.mesh(w, w.objects.countries, function (a, b) { return a === b; })));
+    var coast = topojson.mesh(w, w.objects.countries, function (a, b) { return a === b; });
+    $(hi ? "#land-hi" : "#land-lo").setAttribute("d", path(land));
+    if (hi) { chunked("#bord-hi", bord); chunked("#coast-hi", coast); } else { $("#bord-lo").setAttribute("d", path(bord)); $("#coast-lo").setAttribute("d", path(coast)); }
     if (!hi) {
       countries = topojson.feature(w, w.objects.countries).features.map(function (f) {
         var g = f.geometry, poly = g;
@@ -680,7 +698,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
         return { name: nm, a: d3.geoArea(poly), xy: path.centroid(poly) };
       }).filter(function (c) { return isFinite(c.xy[0]) && isFinite(c.xy[1]); }).sort(function (a, b) { return b.a - a.a; });
       KX.worldFeat = topojson.feature(w, w.objects.countries).features; if (KX.onGeo) KX.onGeo();
-    } else { hiReady = true; lodHi = null; }
+    } else { hiReady = true; lodHi = null; landGeo = land; }
   }
   var POSTAL = { Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT", Delaware: "DE", Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL", Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT", Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY" };
   function setStates(s) {
@@ -717,8 +735,10 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     var t = state.t; if (!t || !W) return;
     var rel = t.k / k0;
     gMap.attr("transform", t);
-    var hi = hiReady && rel >= 2.6;
-    if (hi !== lodHi) { lodHi = hi; ["land", "bord", "coast"].forEach(function (n) { $("#" + n + "-hi").style.display = hi ? "" : "none"; $("#" + n + "-lo").style.display = hi ? "none" : ""; }); }
+    if (!xAsked && hiReady && rel >= 4.5) { xAsked = true; get("land10.json").then(setLandX).catch(function () {}); }
+    var lod = xReady && rel >= 7 ? 2 : hiReady && rel >= 2.6 ? 1 : 0;
+    if (lod !== lodHi) { lodHi = lod; ["lo", "hi", "x"].forEach(function (n, i) { $("#land-" + n).style.display = $("#coast-" + n).style.display = i === lod ? "" : "none"; }); $("#bord-lo").style.display = lod ? "none" : ""; $("#bord-hi").style.display = lod ? "" : "none"; }
+    $("#riv-a").style.display = rel >= 3 ? "" : "none"; $("#riv-b").style.display = $("#lake-b").style.display = rel >= 7 ? "" : "none";
     $("#st-bord").style.display = rel >= 2.2 ? "" : "none";
     $("#st-fill").style.display = state.layers.livestock ? "" : "none";
     $("#st-zoom").textContent = "Zoom " + (rel < 10 ? rel.toFixed(1) : Math.round(rel)) + "x";
@@ -1061,10 +1081,13 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   renderPulse(); renderLayers(); renderFeed(); renderPresets(); renderLegend(); buildStatic();
   state.sel = byId.hormuz; renderCard();
   show(location.hash.slice(1) || "map");
+  /* where a position sits against the drawn coast: false at sea, "lake" on a large lake, true inside the coastline */
+  KX.inLand = function (lon, lat) { if (!landGeo) return null; var q = [lon, lat]; if (!d3.geoContains(landGeo, q)) return false; return KX.lakes && d3.geoContains(KX.lakes, q) ? "lake" : true; };
   function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
   get("world110.json").then(function (w) { setWorld(w, false); mapReady = true; draw(); return get("states.json"); })
     .then(function (s) { setStates(s); draw(); return get("world50.json"); })
-    .then(function (w) { setWorld(w, true); draw(); })
+    .then(function (w) { setWorld(w, true); draw(); return get("water.json"); })
+    .then(setWater)
     .catch(function () { if (!mapReady) { var d = document.createElement("div"); d.className = "maperr"; d.textContent = "The map outline did not load. Reload the page to try again. Data points still work."; $("#mapwrap").appendChild(d); } });
   var core = { K: K, P: P, T: T, D: D, tix: tix, byId: byId, LAY: LAY, POSTAL: POSTAL, state: state, proj: proj, path: path, svg: svg, zoom: zoom, esc: esc, fmt: fmt, glyph: glyph, wbar: wbar, readBox: readBox, checksHTML: checksHTML, tiesHTML: tiesHTML, pointRow: pointRow, lockHTML: lockHTML, paid: paid, kpisHTML: kpisHTML, renderCard: renderCard, renderLayers: renderLayers, renderTicker: renderTicker, renderSources: renderSources, draw: draw, go: go, flyTo: flyTo, boundsT: boundsT, goPoint: goPoint, goTicker: goTicker, show: show, home: home, reduce: reduce, dims: function () { return { W: W, H: H, k0: k0, kmax: KMAX }; } };
   Object.keys(core).forEach(function (k) { KX[k] = core[k]; });

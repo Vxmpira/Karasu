@@ -46,16 +46,16 @@ The script creates `.env`, makes an admin token and prints it once, starts the s
    sudo certbot --nginx -d your.domain
    ```
 
-6. **Auto-deploy.** Add Karasu to `/etc/blackcrown-deploy.conf` the same way the other repos are listed, with this as its step after each pull:
+6. **Auto-deploy.** Add this line to `/etc/blackcrown-deploy.conf` (`sudo nano /etc/blackcrown-deploy.conf`):
    ```
-   npm ci --omit=dev && sudo systemctl restart karasu
+   ubuntu|/home/ubuntu/karasu|runuser -u ubuntu -- bash -lc 'cd /home/ubuntu/karasu && npm ci --omit=dev' && systemctl restart karasu
    ```
 
 7. **Company list.** Once, and then monthly:
    ```
    SEC_USER_AGENT="Karasu your@email" npm run companies
    ```
-   This rebuilds `web/app/companies.json` from SEC EDGAR with every listed company and its state. It takes about 20 minutes the first time.
+   This builds `data/companies.json` from SEC EDGAR with every listed company and its state, and the server serves it in place of the stand-in. It takes about 20 minutes the first time. No restart is needed.
 
 8. **Before opening sign-ups to the public.** Have a lawyer review `/terms`, `/privacy` and `/disclosure`, and fill in every placeholder in square brackets.
 

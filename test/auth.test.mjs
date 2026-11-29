@@ -136,3 +136,12 @@ test("the profile shows how many devices are signed in and can sign the others o
   assert.equal((await s.client().post("/api/me/signout-others", {})).status, 401);
   s.close();
 });
+
+test("a collected company list in the data folder is served in place of the stand-in", async () => {
+  const s = await boot(); const c = s.client(); await c.post("/api/auth/signup", account());
+  const before = await c.get("/app/companies.json"); assert.equal(before.status, 200); assert.ok(before.json.rows.length > 1000);
+  fs.writeFileSync(path.join(s.dataDir, "companies.json"), JSON.stringify({ asof: "test", fields: ["s"], rows: [["ZZZ"]] }));
+  assert.deepEqual((await c.get("/app/companies.json")).json.rows, [["ZZZ"]]);
+  assert.equal((await s.client().get("/app/companies.json")).status, 302);
+  s.close();
+});

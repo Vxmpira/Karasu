@@ -161,6 +161,11 @@
   var NAV = { 0: "Under way", 1: "At anchor", 2: "Not under command", 3: "Restricted in movement", 4: "Held by her draught", 5: "Moored", 6: "Aground", 7: "Fishing", 8: "Under sail" };
   var OIL_TIES = [["/BZ", "~", "Brent is priced off seaborne supply."], ["/CL", "~", "US crude moves with Brent."], ["FRO", "~", "Crude tanker owner. Waiting ships tighten the fleet and lift day rates."], ["DHT", "~", "Crude tanker owner. Same effect."], ["INSW", "~", "Tanker owner. Same effect."], ["STNG", "~", "Product tanker owner. Same effect."]];
   var BOX_TIES = [["ZIM", "~", "Ocean carrier. One ship says little. The count per day is the signal."], ["MATX", "~", "Ocean carrier. Same."], ["EXPD", "~", "Freight forwarder. Books the space on ships like this one."], ["UNP", "~", "Railroad. Carries the boxes inland once they land."]];
+  /* a live position inside the drawn coastline is nearly always a river, canal or harbor the map does not draw */
+  function inlandNote(s) {
+    if (s.sim || s.real || !X.inLand) return ""; var w = X.inLand(s.lon, s.lat); if (!w) return "";
+    return '<p class="simnote" style="border-style:solid">' + (w === "lake" ? "On a lake. " : "Inside the coastline: a river, canal or harbor basin. ") + "The position is the ship's own broadcast. The map draws coasts, lakes and main rivers only, so barges and ships in port can sit over land.</p>";
+  }
   function shipHTML(s) {
     var now = Date.now(), layer = s.type === "Tanker" ? "energy" : "goods", quiet = isQuiet(s, now), still = s.sog < .5, stat = quiet ? "Silent" : still ? (NAV[s.nav] && s.nav !== 0 ? NAV[s.nav] : "Stopped") : (NAV[s.nav] || "Under way");
     var stillH = s.stillH || (s.still ? (now - s.still) / 3.6e6 : 0);
@@ -168,7 +173,7 @@
     if (s.sim) h += '<p class="simnote">Simulated ship. Every value on this card is generated to show the layout. Real ships replace these when the ship feed has its key.</p>';
     var what = s.real ? X.byId.albateen.what : (s.sub || s.type) + (s.len ? ", " + s.len + " m long" : "") + ". " + (still ? stat + (stillH ? " for " + span(stillH) : "") : stat + " at " + s.sog.toFixed(1) + " knots on course " + Math.round(s.cog) + "°") + (s.dest ? ", " + (still ? "listed for " : "bound for ") + esc(s.dest) : "") + "." + (s.draught ? " Draught " + s.draught.toFixed(1) + " m." : "");
     var spec = [["Status", stat], ["Speed", s.sog.toFixed(1) + " knots"], ["Course", still ? null : Math.round(s.cog) + "°"], ["Draught", s.draught ? s.draught.toFixed(2) + " m" + (s.real ? " of 15.37 m" : "") : null], ["Destination", s.dest], ["Arrival", s.eta], ["Size", s.real ? "114,637 tonnes deadweight" : s.len ? s.len + " m by " + s.beam + " m" : null], ["Flag", s.flag], ["MMSI", s.sim || s.real ? null : s.id], ["IMO", s.imo], ["Call sign", s.callsign], ["Position", Math.abs(s.lat).toFixed(3) + "°" + (s.lat >= 0 ? "N" : "S") + " " + Math.abs(s.lon).toFixed(3) + "°" + (s.lon >= 0 ? "E" : "W")], ["Last signal", s.real ? "Nov 4th, 21:31 UTC" : s.sim ? null : ago(s.ts)]].filter(function (x) { return x[1]; });
-    h += '<div class="sec"><h3 class="kick">What we see</h3><p>' + (s.real ? esc(what) : what) + '</p><dl class="spec" style="margin-top:12px">' + spec.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + '</dl><p class="src">' + (s.sim ? "Simulated" : s.real ? "Ship positions · sample from the reference post" : "aisstream.io ship position feed") + "</p></div>";
+    h += '<div class="sec"><h3 class="kick">What we see</h3><p>' + (s.real ? esc(what) : what) + '</p><dl class="spec" style="margin-top:12px">' + spec.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + '</dl><p class="src">' + (s.sim ? "Simulated" : s.real ? "Ship positions · sample from the reference post" : "aisstream.io ship position feed") + "</p>" + inlandNote(s) + "</div>";
     if (!X.paid()) return h + X.lockHTML() + "</div>";
     var tk = s.type === "Tanker", read, checks;
     if (s.real) { var p = X.byId.albateen; read = X.readBox(p.readLabel, p.tone, p.weight, p.horizon, p.read); checks = p.checks; }

@@ -247,3 +247,19 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
 }
 @media (max-width:1180px){.pf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:920px){.pf{padding:18px 14px 30px}.pf-grid{grid-template-columns:minmax(0,1fr)}.pf-id h2{font-size:22px}.pf-av{width:52px;height:52px;font-size:21px}.botnav a{font-size:10.5px}}
+/* very wide screens: the feed moves beside the map so the map gets the full height, and the side panels widen */
+@media (min-width:2800px){
+  .mapgrid{grid-template-columns:288px minmax(0,1fr) 440px 520px;grid-template-rows:auto minmax(0,1fr)}
+  .center{display:contents}
+  .rail{grid-column:1;grid-row:1/3}
+  .mapbar{grid-column:2;grid-row:1}
+  .mapwrap{grid-column:2;grid-row:2}
+  .blotter{grid-column:3;grid-row:1/3;border-top:0;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .cardp{grid-column:4;grid-row:1/3}
+  .bl-s{max-height:none;flex:1;min-height:0}
+  .blotter .tbl,.blotter .tbl tbody{display:block}
+  .blotter .tbl tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .fd td{padding:0!important;border:0;width:auto!important}
+  .fd td:nth-child(3){order:5;flex:1 0 100%;font-size:14px;line-height:1.45}
+  .fd td.tg{margin-left:auto;text-align:right}
+}

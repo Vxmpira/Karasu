@@ -79,6 +79,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.use("/app", gate);
   // The free plan gets the facts. Reads, checks and ties are left out on the server, not hidden in the page.
   app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send(req.user.plan === "paid" ? data.paid : data.free));
+  // The company list the SEC collector wrote wins over the stand-in that ships with the code.
+  app.get("/app/companies.json", (req, res, next) => { const f = path.join(dataDir, "companies.json"); return fs.existsSync(f) ? res.set("Cache-Control", "private, max-age=300").sendFile(f) : next(); });
   app.use("/app", express.static(appDir, { maxAge: "5m" }));
   app.get(["/account", "/account.html"], gate, (req, res) => res.set("Cache-Control", "private, no-store").sendFile(path.join(web, "account.html")));
   // The admin page is only a sign-in form until the owner token is given. Nothing on it is data.
