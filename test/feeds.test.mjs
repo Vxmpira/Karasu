@@ -127,14 +127,19 @@ test("without its key the Korvus feed reads the delayed board for everyone and r
 test("with its key, paid accounts get the live board and free accounts the delayed one", async () => {
   const calls = [], dir = tmp(), f = startFeeds({ env: KV, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {}, today: NOW });
   const k = await f.run("korvus"); assert.equal(k.ok, true); assert.equal(calls.at(-1), "https://korvus.test/api/feed/tape");
-  assert.deepEqual([k.readings, k.key2Set, Math.round(k.everyHours * 3600)], [4, true, 3]); assert.match(k.note, /^No live price for: .*Gold futures.*\. No delayed price for: Nasdaq 100 futures/);
+  assert.deepEqual([k.readings, k.key2Set, Math.round(k.everyHours * 3600)], [7, true, 3]); assert.match(k.note, /^No live price for: .*Gold futures.*\. No delayed price for: Nasdaq 100 futures/);
   const paid = f.public({ paid: true })[0], free = f.public()[0];
   assert.deepEqual([paid.tier, free.tier], ["live", "delayed"]);
-  assert.deepEqual(paid.readings.map((r) => [r.key, r.text]), [["kvMES", "6,891.00"], ["kvMNQ", "25,110.50"], ["kvCL", "61.31"], ["kv6E", "1.0846"]]);
+  assert.deepEqual(paid.readings.map((r) => [r.key, r.text]), [["kvMES", "6,891.00"], ["kvMNQ", "25,110.50"], ["kvCL", "61.31"], ["kv6E", "1.0846"], ["kvBZ", "65.02"], ["kvNG", "4.523"], ["kvLE", "228.450"]]);
   assert.deepEqual([paid.readings[0].change, paid.readings[0].period, paid.readings[0].note], ["up 0.43% on the day", "Live, 9:15:04 AM ET", "Day range 6,850.00 to 6,901.50."]);
-  assert.deepEqual(free.readings.map((r) => [r.key, r.text]), [["kvMES", "6,885.00"], ["kvCL", "61.18"]]);
+  // each contract is judged by its own last trade: crude 30 seconds ago is live, Brent 7 minutes ago and cattle since yesterday are not
+  const when = Object.fromEntries(paid.readings.map((r) => [r.key, r.period]));
+  assert.deepEqual([when.kvCL, when.kvNG, when.kvBZ, when.kvLE], ["Live, 9:14:35 AM ET", "Live, 9:15:03 AM ET", "Last trade Nov 28th, 2026, 9:08 AM ET", "Last trade Nov 27th, 2026, 2:10 PM ET"]);
+  assert.equal(when.kv6E, "Live, 9:15:04 AM ET", "a contract sent with no time of its own falls back to the feed's");
+  assert.deepEqual(paid.readings.filter((r) => r.sym).map((r) => [r.sym, r.desk]), [["/CL", "energy"], ["/BZ", "energy"], ["/NG", "energy"], ["/LE", "livestock"]]);
+  assert.deepEqual(free.readings.map((r) => [r.key, r.text]), [["kvMES", "6,885.00"], ["kvCL", "61.18"], ["kvNG", "4.490"]]);
   assert.match(free.readings[0].period, /^15 min delayed, /); assert.match(free.readings[0].note, /^Delayed 15 minutes\./);
-  for (const livePrice of ["6,891.00", "25,110.50", "61.31"]) assert.equal(JSON.stringify(free).includes(livePrice), false, "a free account is never sent a live price");
+  for (const livePrice of ["6,891.00", "25,110.50", "61.31", "4.523", "65.02", "228.450"]) assert.equal(JSON.stringify(free).includes(livePrice), false, "a free account is never sent a live price");
   assert.match(paid.caveat, /refreshed every few seconds/); assert.match(free.caveat, /The paid plan shows them live/);
   assert.deepEqual([f.public({ only: "korvus" }).length, f.public({ only: "nyfed" }).length], [1, 0]);
   await f.run("korvus"); assert.equal(f.public({ paid: true })[0].readings[0].text, "6,891.25", "the next answer replaces the board");
@@ -145,7 +150,14 @@ test("with its key, paid accounts get the live board and free accounts the delay
 
 test("a closed market is labeled, a bad key is reported without it, and a board that stops answering is hidden", async () => {
   const shut = startFeeds({ env: { ...KV, KORVUS_URL: "https://closed.korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false }); await shut.run("korvus");
-  assert.equal(shut.public({ paid: true })[0].readings[0].period, "Market closed, last price");
+  assert.equal(shut.public({ paid: true })[0].readings[0].period, "Market closed. Last trade Nov 26th, 2026, 3:15 PM ET");
+  const older = startFeeds({ env: { ...KV, KORVUS_URL: "https://old-closed.korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false }); const ol = await older.run("korvus");
+  assert.deepEqual([ol.readings, older.public({ paid: true })[0].readings[0].period], [4, "Market closed, last price"], "a Korvus without the new contracts or times still works");
+  const bare = startFeeds({ env: { ...KV, KORVUS_URL: "https://empty-closed.korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false }); const br = await bare.run("korvus");
+  assert.deepEqual([br.ok, br.readings, br.error], [true, 0, ""], "a closed market with nothing on the board is not a failure"); assert.match(br.note, /market is closed/);
+  assert.deepEqual([bare.public({ paid: true }).length, bare.public().length], [0, 0]);
+  const blank = startFeeds({ env: { ...KV, KORVUS_URL: "https://empty.korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false });
+  assert.match((await blank.run("korvus")).error, /no futures prices yet/, "an open market with nothing on the board is");
   const wrong = startFeeds({ env: { ...KV, KORVUS_KEY: "not-the-shared-key-999" }, dataDir: tmp(), fetchFn: fake(), auto: false });
   const bad = await wrong.run("korvus"); assert.equal(bad.ok, false); assert.match(bad.error, /korvus\.test answered 403/); assert.equal(bad.error.includes("not-the-shared-key-999"), false); assert.equal(wrong.public({ paid: true }).length, 0);
   const fresh = startFeeds({ env: { ...KV, KORVUS_URL: "https://fresh.korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false });
@@ -166,11 +178,11 @@ test("each account is sent the board its plan allows", async () => {
   assert.deepEqual([mine.map((x) => x.id), mine[1].tier, mine[1].readings[0].text], [["nyfed", "korvus"], "live", "6,891.00"]);
   assert.deepEqual([theirs.map((x) => x.id), theirs[1].tier, theirs[1].readings[0].text], [["nyfed", "korvus"], "delayed", "6,885.00"]);
   const fast = await owner.get("/api/prices"), slow = await free.get("/api/prices");
-  assert.deepEqual([fast.json.every, fast.json.source.tier, fast.json.source.readings.length, fast.headers.get("cache-control")], [3, "live", 4, "no-store"]);
-  assert.deepEqual([slow.json.every, slow.json.source.tier, slow.json.source.readings.length], [60, "delayed", 2]);
+  assert.deepEqual([fast.json.every, fast.json.source.tier, fast.json.source.readings.length, fast.headers.get("cache-control")], [3, "live", 7, "no-store"]);
+  assert.deepEqual([slow.json.every, slow.json.source.tier, slow.json.source.readings.length], [60, "delayed", 3]);
   assert.equal(JSON.stringify(slow.json).includes("6,891"), false);
   const adm = s.client(); await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
-  const row = (await adm.get("/api/admin/keys")).json.feeds.find((x) => x.id === "korvus"); assert.deepEqual([row.key2, row.key2Set, row.readings], ["KORVUS_KEY", true, 4]);
+  const row = (await adm.get("/api/admin/keys")).json.feeds.find((x) => x.id === "korvus"); assert.deepEqual([row.key2, row.key2Set, row.readings], ["KORVUS_KEY", true, 7]);
   assert.equal(JSON.stringify(row).includes("karasu-shared-key-000"), false);
   s.close();
 });
