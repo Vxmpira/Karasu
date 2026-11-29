@@ -14,7 +14,7 @@ One-time setup. After this, pushes to `main` go live through the existing deploy
    If the repo is private, the box needs a read-only deploy key first.
 
 3. **Settings.** Open `.env` and fill in what you have. Every setting is listed in `docs/APIS.md`. The site runs with none of them; each one switches something on.
-   - Set `ADMIN_TOKEN` to a long random value now. It is what lets you move an account to the paid plan:
+   - Set `ADMIN_TOKEN` to a long random value now, at least 16 characters (`openssl rand -hex 24` makes a good one). It is what signs you in to the admin page at `/admin`: accounts, plans, contact messages, and which keys and feeds are in place. The page stays off until the token is set. The same token works from the shell:
      `ADMIN_TOKEN=... node scripts/set-plan.mjs someone@example.com paid`
    - Accounts are saved in `data/store.json` and contact messages in `data/contact.jsonl`. Add both to the box's backups.
 

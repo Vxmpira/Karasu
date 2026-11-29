@@ -10,11 +10,13 @@ Karasu is a research tool. Nothing in it is investment advice.
 |---|---|
 | `web/` | The public site, built from `site-src/`: front page, login, sign-up, contact, account, terms, privacy, disclosure. |
 | `web/app/` | The terminal: map, tickers, desks, sources. Only signed-in accounts can load it. |
+| `web/app/v3.css`, `web/app/v3.js` | The current look and layouts: the map control bar, the phone tabs, the ticker screener, the desk briefing, the sources pipeline and the status-bar notes. |
+| `site-src/stone.js` | The BlackCrown stone backdrop (black marble, gold inlay, slow ink). `npm run site` copies it to `web/` and `web/app/`. |
 | `web/app/data.js` | Data points, ties, tickers, desks and sources. Entered by hand until collectors replace it. |
 | `web/app/apis.json` | The record of every outside service Karasu needs. Single source of truth. |
 | `web/app/companies.json` | Listed companies. A stand-in built from public lists. `npm run companies` rebuilds it from SEC EDGAR. |
 | `site-src/` | Source for the public pages. Edit here, then `npm run site`. |
-| `server/` | Node server: accounts, the login gate, plan-aware data, the live ship feed. |
+| `server/` | Node server: accounts, the login gate, plan-aware data, the live ship feed, and the owner's admin routes (`server/admin.mjs`). |
 | `collectors/` | Scripts that pull from outside sources. |
 | `docs/APIS.md` | The API record as a readable table. Generated: `npm run apis`. |
 | `deploy/` | systemd unit, nginx site and setup steps for the BlackCrown EC2 box. |
@@ -43,7 +45,8 @@ AISSTREAM_API_KEY=dev AISSTREAM_URL=ws://127.0.0.1:8790 npm start
 - Sign-up needs an email and a password of 10 or more characters. Passwords are stored as salted scrypt hashes. Sessions are an HttpOnly cookie that lasts 30 days.
 - `/app/` and `/account` redirect to `/login` without a session. Every `/api` data route answers 401.
 - Accounts start on the free plan. A free account is sent the facts only: the server removes the reads, checks and ties from `data.js` before sending it. A paid account gets everything.
-- Billing is not automated yet. Switch an account by hand: `ADMIN_TOKEN=... node scripts/set-plan.mjs someone@example.com paid`
+- Billing is not automated yet. Switch an account from the admin page, or by hand: `ADMIN_TOKEN=... node scripts/set-plan.mjs someone@example.com paid`
+- `/admin` is the owner's page: accounts and plans, who is active, what people watch, contact messages, and the state of every key and feed. It signs in with `ADMIN_TOKEN` (16 characters or more), which the server swaps for a 12-hour HttpOnly cookie scoped to `/api/admin`. Sign-in attempts are rate limited, and the page is off entirely when no token is set.
 - Prices and checkout links come from `.env` (`PRICE_MONTHLY`, `CHECKOUT_LINK_MONTHLY` and the yearly pair). Until they are set, the site says pricing is being set.
 - Accounts live in `data/store.json` and contact messages in `data/contact.jsonl`. Back both up. Neither is in git.
 - Not built yet: email verification, password reset by email, Stripe webhooks. Each is on the API record.

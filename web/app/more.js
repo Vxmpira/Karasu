@@ -21,7 +21,7 @@
   function renderWatch() {
     var el = $("#watchlist"); if (!el) return;
     var n = watch.tickers.length + watch.points.length + watch.ships.length;
-    if (!n) { el.innerHTML = '<p style="font-size:12.5px;color:var(--mute);line-height:1.45">Nothing yet. Press Watch on a data point, ship or ticker to keep it here.</p>'; return; }
+    if (!n) { el.innerHTML = '<p style="font-size:12.5px;color:var(--mute);line-height:1.45">Nothing perched here yet. Press Watch on a data point, ship or ticker to keep it.</p>'; return; }
     el.innerHTML = watch.points.map(function (id) { var p = X.byId[id]; return p ? '<button type="button" class="hv" data-point="' + p.id + '">' + X.glyph(p.layer, p.hot, 5.5) + "<span><b>" + esc(p.lab) + '</b><small style="--tone:var(--mute)">' + esc(p.hot ? p.detail : "Coverage at launch") + "</small></span></button>" : ""; }).join("") +
       watch.ships.map(function (id) { return '<button type="button" class="hv" data-x="ship:' + esc(id) + '"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5 L13 14 L9 12 L5 14 Z" fill="#DCDAE3"/></svg><span><b>' + esc(shipName(id)) + '</b><small style="--tone:var(--mute)">Ship</small></span></button>'; }).join("") +
       watch.tickers.map(function (s) { var c = T[s] || (X.company && X.company(s)); return '<button type="button" class="hv" data-sym="' + esc(s) + '"><span class="sym" style="font-size:11px;margin-top:2px">' + esc(s.slice(0, 2)) + "</span><span><b>" + esc(s) + '</b><small style="--tone:var(--mute)">' + esc(c ? c.n : "Ticker") + "</small></span></button>"; }).join("");
@@ -69,7 +69,7 @@
     if (p.hot && X.paid() && p.read) t += "\n\nThe read: " + p.readLabel + ". Weight " + p.weight + ", horizon " + p.horizon.toLowerCase() + ".\n" + p.read + "\n\nHow to check it:\n" + p.checks.map(function (c, i) { return (i + 1) + ". " + c; }).join("\n");
     return t + "\n\nKarasu by BlackCrown. Research, not investment advice.";
   }
-  function route() { var h = location.hash.slice(1); if (h.indexOf("t-") === 0) { var s = h.slice(2).toUpperCase(); if (T[s] || (X.company && X.company(s))) X.goTicker(s); } else if (h.indexOf("p-") === 0 && X.byId[h.slice(2)]) X.goPoint(h.slice(2)); }
+  function route() { var h = location.hash.slice(1); if (h.indexOf("t-") === 0) { var s = h.slice(2).toUpperCase(); if (!T[s] && !(X.company && X.company(s)) && T["/" + s]) s = "/" + s; if (T[s] || (X.company && X.company(s))) { X.goTicker(s); document.body.classList.add("tk-open"); } } else if (h.indexOf("p-") === 0 && X.byId[h.slice(2)]) X.goPoint(h.slice(2)); }
 
   /* ---------- actions */
   var act0 = X.act;
@@ -127,5 +127,5 @@
   renderShipF(); renderWatch(); X.renderCard(); route();
   window.addEventListener("hashchange", route);
   fetch("/api/me").then(function (r) { return r.ok ? r.json() : null; }).then(function (u) { if (u && u.user) signedIn(u); }).catch(function () {});
-  X.session = function () { return me; };
+  X.session = function () { return me; }; X.watchList = function () { return watch; };
 })();

@@ -6,7 +6,7 @@
 <title>Karasu Terminal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   /* Layout: a one-screen terminal. Header, then a pulse strip, then rail | map | data point card. Tickers, Desks and Sources swap into the same frame. */
@@ -427,8 +427,10 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 }
 @media (prefers-reduced-motion:reduce){.mk .pulse-r{animation:none;opacity:0}}
 </style>
+<link rel="stylesheet" href="v3.css">
 </head>
-<body>
+<body data-stone="chart" data-stone-hold>
+<div class="stone" aria-hidden="true"><canvas></canvas></div>
 <div id="app">
   <header class="top">
     <a class="brand" href="#map" aria-label="Karasu by BlackCrown, go to the map">
@@ -559,7 +561,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 
   var state = { view: "map", plan: window.KARASU_PLAN || "paid", layers: { energy: true, goods: true, livestock: true, contracts: true }, soon: true, sel: null, cluster: null, ticker: "PLTR", tkFilter: "all", tkQ: "", desk: "energy", srcFilter: "all", t: null };
 
-  var KX = window.KX = { onDraw: [], onFit: [], panel: null, clear: null, layerRows: null, act: null, company: null, companyFacts: null, companyHTML: null, tkRows: null, search: null, sourcesExtra: null, onGeo: null, star: null, cardExtra: null, afterCard: null, tickerTop: null };
+  var KX = window.KX = { onDraw: [], onFit: [], panel: null, clear: null, layerRows: null, act: null, company: null, companyFacts: null, companyHTML: null, tkRows: null, search: null, sourcesExtra: null, onGeo: null, tkList: null, srcView: null, star: null, cardExtra: null, afterCard: null, tickerTop: null };
 
   /* ---- indexes */
   var tix = {}; Object.keys(T).forEach(function (s) { tix[s] = []; });
@@ -855,7 +857,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     $("#feed").innerHTML = K.feed.map(function (f) { return '<tr class="fd" tabindex="0" data-point="' + f[5] + '"><td>' + esc(f[0]) + '</td><td class="ly"><span class="dot" style="--c:' + LAY[f[1]][1] + '"></span>' + LAY[f[1]][0] + "</td><td>" + esc(f[2]) + '</td><td class="tg" style="--tone:' + K.tones[f[3]] + '">' + esc(f[4]) + "</td></tr>"; }).join("");
     $("#heavy").innerHTML = P.filter(function (p) { return p.hot && p.weight === "High"; }).map(function (p) { return '<button type="button" class="hv" data-point="' + p.id + '">' + glyph(p.layer, true, 5.5) + "<span><b>" + esc(p.lab) + '</b><small style="--tone:' + K.tones[p.tone] + '">' + esc(p.readLabel || "Read on the paid plan") + "</small></span></button>"; }).join("");
   }
-  var PULSE = [["Brent, Jan 2027", "92.40", "+0.45 on the day", "energy", "point", "hormuz"], ["Port of LA, October", "1.03M", "a record October", "goods", "point", "la"], ["Cattle on feed", "11.73M", "98% of last year", "livestock", "point", "ne"], ["Tyson beef unit", "-$171M", "quarter to Oct 3rd", "livestock", "point", "tsnq4"], ["Largest award", "$20.7B", "RTX, Sep 28th", "contracts", "point", "tucson"], ["PLTR US government", "$953M", "+96% on the year", "contracts", "sym", "PLTR"]];
+  var PULSE = [["Brent, Jan 2027", "92.40", "+0.45 on the day", "energy", "point", "hormuz"], ["Port of LA, October", "1.03M", "a record October", "goods", "point", "la"], ["Cattle on feed", "11.59M", "99% of last year", "livestock", "point", "ne"], ["Tyson beef unit", "-$171M", "quarter to Oct 3rd", "livestock", "point", "tsnq4"], ["Largest award", "$20.7B", "RTX, Sep 28th", "contracts", "point", "tucson"], ["PLTR US government", "$953M", "+96% on the year", "contracts", "sym", "PLTR"]];
   function renderPulse() {
     $("#pulse").innerHTML = PULSE.map(function (p) { return '<button type="button" style="--c:' + LAY[p[3]][1] + '" data-' + p[4] + '="' + p[5] + '"><span class="kick">' + esc(p[0]) + '</span><span class="v"><b class="num">' + esc(p[1]) + "</b><span>" + esc(p[2]) + "</span></span></button>"; }).join("");
   }
@@ -871,6 +873,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function effCounts(sym) { var c = { "+": 0, "-": 0, "~": 0, "0": 0 }; tix[sym].forEach(function (x) { c[x.e]++; }); return c; }
   function mixBar(sym, cls) { var c = effCounts(sym), n = tix[sym].length || 1; return '<span class="' + cls + '">' + ["+", "-", "~", "0"].map(function (k) { return c[k] ? '<i style="width:' + (c[k] / n * 100) + "%;background:" + EFF[k][2] + '"></i>' : ""; }).join("") + "</span>"; }
   function renderTkList() {
+    if (KX.tkList) { KX.tkList(); return; }
     $("#tk-filters").innerHTML = TKF.map(function (f) { return '<button type="button" class="fchip" data-tkf="' + f[0] + '" aria-pressed="' + (state.tkFilter === f[0]) + '">' + f[1] + "</button>"; }).join("");
     var q = state.tkQ.toLowerCase(), rows = SYMS.filter(function (s) { return (state.tkFilter === "all" || T[s].g === state.tkFilter) && (!q || s.toLowerCase().indexOf(q) >= 0 || T[s].n.toLowerCase().indexOf(q) >= 0 || T[s].s.toLowerCase().indexOf(q) >= 0); });
     $("#tk-body").innerHTML = rows.map(function (s) {
@@ -964,7 +967,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
       left += '<div class="blk"><h3 class="kick">Who moves the box</h3>' + chainHTML(d.chain) + "</div>";
     } else if (k === "livestock") {
       left += '<div class="blk"><h3 class="kick">From herd to shelf</h3>' + chainHTML(d.chain) + '<p class="note">A shortage at the left end takes months to travel right. Each step is a place to check whether it is easing.</p></div>';
-      left += '<div class="blk"><h3 class="kick">' + esc(d.bars.title) + "</h3>" + hbars(d.bars.rows.map(function (r) { return [r[0], r[1], (r[1] / 1e6).toFixed(2) + "M head"]; }), c, 3000000) + '<p class="note">' + esc(d.bars.note) + "</p></div>";
+      left += '<div class="blk"><h3 class="kick">' + esc(d.bars.title) + "</h3>" + hbars(d.bars.rows.map(function (r) { return [r[0], r[1], r[2] || (r[1] / 1e6).toFixed(2) + "M head"]; }), c, d.bars.max || 3000000) + '<p class="note">' + esc(d.bars.note) + "</p></div>";
       left += '<div class="blk"><h3 class="kick">Report calendar</h3><div class="scroller"><table class="tbl"><thead><tr><th>Report</th><th>How often</th><th>What it tells you</th></tr></thead><tbody>' + d.calendar.map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td class="mn">' + esc(r[1]) + '</td><td class="sm">' + esc(r[2]) + "</td></tr>"; }).join("") + '</tbody></table></div><p class="note">All from the Agriculture Department, all free. Cattle on Feed is sampled here. The rest join at launch.</p></div>';
     } else {
       left += '<div class="blk"><h3 class="kick">Every award on the map, sized</h3>' + awardsTable() + '<p class="note">The last column divides each award by the company\'s latest quarterly revenue. Palantir is sized against its US government revenue. BAE reports twice a year and is not sized yet.</p></div>';
@@ -983,6 +986,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   /* ================= SOURCES ================= */
   var STL = { sample: "Sampled in this prototype", next: "Connects next", later: "On the list" };
   function renderSources() {
+    if (KX.srcView) { $("#src-wrap").innerHTML = KX.srcView() + (KX.sourcesExtra ? KX.sourcesExtra() : ""); return; }
     var n = { sample: 0, next: 0, later: 0 }; K.sources.forEach(function (s) { n[s[5]]++; });
     var rows = K.sources.filter(function (s) { return state.srcFilter === "all" || s[5] === state.srcFilter; });
     $("#src-wrap").innerHTML = '<span class="kick">Sources</span><h2 style="margin-top:6px">Every source the terminal can draw on</h2><p class="lede">More information means more feeds. Each row is a public source that can be pinned to a place and tied to a ticker. All but one are free.</p>' +
@@ -1032,7 +1036,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function runSearch() {
     var q = qi.value.trim().toLowerCase(); if (!q) { qr.hidden = true; return; }
     qhits = [];
-    SYMS.forEach(function (s) { if (s.toLowerCase().indexOf(q) === 0 || T[s].n.toLowerCase().indexOf(q) >= 0) qhits.push(["Ticker", s + " · " + T[s].n, "sym", s]); });
+    SYMS.forEach(function (s) { if (s.toLowerCase().replace("/", "").indexOf(q.replace("/", "")) === 0 || T[s].n.toLowerCase().indexOf(q) >= 0) qhits.push(["Ticker", s + " · " + T[s].n, "sym", s]); });
     P.forEach(function (p) { if (p.name.toLowerCase().indexOf(q) >= 0) qhits.push([p.hot ? "Point" : "Launch", p.name, "point", p.id]); });
     Object.keys(D).forEach(function (k) { if (D[k].title.toLowerCase().indexOf(q) === 0) qhits.push(["Desk", D[k].title, "desk", k]); });
     if (KX.search) KX.search(q, qhits);
@@ -1067,5 +1071,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 </script>
 <script src="extra.js"></script>
 <script src="more.js"></script>
+<script src="v3.js"></script>
+<script src="stone.js"></script>
 </body>
 </html>

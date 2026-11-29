@@ -401,3 +401,275 @@
     tones: { bull: "#35E08F", bear: "#FF7A90", open: "#E8C77F", flat: "#A3A0B4" },
     presets: [["World", null], ["United States", [[-125.5, 24], [-66.5, 49.8]]], ["Persian Gulf", [[41, 10], [66, 33]]], ["Europe", [[-12, 35], [42, 60]]], ["East Asia", [[95, -4], [146, 42]]]] };
 })();
+
+/* ---------- Additions, Nov 29th, 2026: 21 more live data points, 13 more tickers, fresher livestock figures.
+   Every figure below was read from the named source. Reads and checks are analysis, written as research. */
+(function () {
+  var K = window.KARASU, P = K.points, T = K.tickers, D = K.desks;
+  var dod = "Defense Department daily contract announcements";
+  function get(id) { return P.filter(function (x) { return x.id === id; })[0]; }
+  /* put() turns a planned point live in place, or adds a new one */
+  function put(p) { p.hot = true; for (var i = 0; i < P.length; i++) if (P[i].id === p.id) { p.ll = p.ll || P[i].ll; p.lab = p.lab || P[i].lab; P[i] = p; return; } p.lab = p.lab || p.name; P.push(p); }
+  function patch(id, o) { var p = get(id); Object.keys(o).forEach(function (k) { p[k] = o[k]; }); }
+  function tk(sym, n, s, g) { if (!T[sym]) T[sym] = { n: n, s: s, g: g }; }
+  function fin(sym, asof, rev, revLabel, kpis, note) { var t = T[sym]; t.asof = asof; t.rev = rev; t.revLabel = revLabel; t.kpis = kpis; if (note) t.note = note; }
+
+  /* ---- tickers */
+  tk("LNG", "Cheniere Energy", "Gas exporter", "energy"); tk("NG", "Natural gas", "Futures", "futures"); tk("HE", "Lean hogs", "Futures", "futures");
+  tk("FDX", "FedEx", "Parcels", "goods"); tk("UPS", "United Parcel Service", "Parcels", "goods");
+  tk("NSC", "Norfolk Southern", "Railroad", "goods"); tk("CSX", "CSX", "Railroad", "goods"); tk("CP", "Canadian Pacific Kansas City", "Railroad", "goods");
+  tk("AMKBY", "A.P. Moller-Maersk", "Ocean carrier", "goods"); tk("SFD", "Smithfield Foods", "Pork packing", "livestock");
+  tk("LEU", "Centrus Energy", "Nuclear fuel", "contracts"); tk("RNMBY", "Rheinmetall", "Defense, Germany", "contracts"); tk("NOC", "Northrop Grumman", "Aerospace", "contracts");
+
+  fin("LNG", "Q3 2026 · reported Oct 29th, 2026", 6170, "$6.17B", [["Revenue", "$6.17B", "Up 39% on the year."], ["Cargoes exported", "188", "A record. Up 15% on the year."], ["Net income", "$1.17B", "Attributable to the company. Up 12%."], ["2026 profit guidance", "$8.75B to $9.25B", "Adjusted EBITDA. Raised for the third quarter running."]],
+    "Cheniere is the largest US exporter of liquefied gas by capacity. Its cargo count is a direct read on how much US gas leaves the country.");
+  fin("FDX", "Quarter to Sep 30th, 2026 · reported Oct 28th, 2026", 22855, "$22.9B", [["Revenue", "$22.9B", "Up 12% on the year."], ["Adjusted operating income", "$1.20B", "Up 16%. Margin 5.3%."], ["Adjusted earnings per share", "$3.74", "Up 28%."], ["2026 earnings outlook", "$18.00 to $18.60", "Per share, adjusted. Raised."]],
+    "Reported profit was held down by a $1.24B paper loss on the stake FedEx kept in its former freight unit.");
+  fin("WMT", "Quarter to Oct 31st, 2026 · reported Nov 19th, 2026", 188800, "$188.8B", [["Revenue", "$188.8B", "Up 5.2% on the year."], ["US sales", "$125.0B", "Up 3.6%. Stores open a year: up 2.9%."], ["US online sales", "Up 23%", "The eleventh quarter in a row above 20%."], ["Full-year earnings outlook", "$2.84 to $2.89", "Per share, adjusted. Raised for the second time."]],
+    "The largest importer in the country. Its sales are the check on whether record port volumes are being sold.");
+  fin("PPC", "Quarter to Sep 27th, 2026 · reported Oct 28th, 2026", 4650, "$4.65B", [["Sales", "$4.65B", "Down from $4.76B a year earlier."], ["Adjusted EBITDA", "$316M", "Half the $633M of a year earlier."], ["Margin", "6.8%", "Down from 13.3%."], ["Net income", "$118M", "Down from $343M."]],
+    "Chicken demand held. Supply outran it, and the margin halved.");
+  fin("SFD", "Quarter to Sep 27th, 2026 · reported Oct 27th, 2026", 3437, "$3.44B", [["Sales", "$3.44B", "Down 8.3% on the year."], ["Adjusted operating profit", "$145M", "Down from $310M."], ["Fresh pork", "Lost $89M", "Operating loss, on lower pork and hog prices."], ["Packaged meats", "$230M", "Operating profit. Up from $226M."]],
+    "Pork is the opposite of beef this year: hogs are plentiful and cheap.");
+  fin("XOM", "Q3 2026 · reported Oct 30th, 2026", null, null, [["Earnings", "$15.4B", "Double the $7.5B of a year earlier."], ["Fuels business", "$9.1B", "Adjusted. Up from $4.1B the quarter before."], ["Oil and gas output", "4.50M barrels a day", "Flat on the quarter."], ["Production profit", "$7.3B", "Adjusted. Down from $9.2B on lower crude prices."]],
+    "The same quarter hurt the wells and helped the refineries. Lower crude and dear fuel is a refiner's best case.");
+  fin("LE", "USDA Cattle on Feed · released Nov 20th, 2026", null, null, [["On feed, Nov 1st, 2026", "11.59M head", "99% of a year earlier."], ["Placed in October", "1.89M", "93% of a year earlier. The fewest for any October since 1996."], ["Marketed in October", "1.62M", "95% of a year earlier."], ["The herd", "74-year low", "Fewer cattle exist to place on feed."]]);
+
+  /* ---- a correction the newer results forced: dear beef helps chicken sell, but it did not protect chicken's margin */
+  P.forEach(function (p) { (p.tied || []).forEach(function (t) { if (t[0] === "PPC" && t[1] === "+") { t[1] = "~"; t[2] = "Chicken producer. Shoppers do switch to chicken when beef is dear, but too much supply cut its margin in half last quarter."; } }); });
+
+  /* ---- goods */
+  put({ id: "longbeach", layer: "goods", name: "Port of Long Beach", lab: "Long Beach", ll: [-118.2, 33.76], when: "Nov 17th", detail: "937,715 TEUs in Oct",
+    what: "937,715 container units in October, up 11.7% on the year and the port's second-busiest October. Imports rose nearly 15% to 461,909 units. Exports fell 6%. September was the busiest month in the port's history at 997,177 units.",
+    src: "Port of Long Beach · briefed Nov 17th, 2026", tone: "bull", readLabel: "Confirms the import surge", weight: "Medium", horizon: "Weeks to a quarter",
+    read: "The port next door to Los Angeles is telling the same story a few days later: imports up, exports down. Two ports with separate books agreeing makes the demand read harder to dismiss.",
+    checks: ["November volume from both San Pedro Bay ports. One strong and one weak would point to cargo shifting, not demand.", "Through October the port had moved more than 8.6 million units, nearly 5% ahead of last year's record pace.", "Exports fell here too. Watch whether the fall widens."],
+    tied: [["UNP", "+", "Railroad out of the port."], ["BRK.B", "+", "Owns BNSF, the other railroad serving the port."], ["JBHT", "+", "Moves containers by truck and rail."], ["ZIM", "+", "Ocean carrier on the Asia to US route."], ["MATX", "+", "Ocean carrier on the China to California route."], ["EXPD", "+", "Freight forwarder. Books the ocean space importers use."]],
+    corr: [["la", "The port next door, same month"], ["unpq3", "The railroad that carries the boxes inland"], ["savannah", "The East Coast saw the same jump"]] });
+  put({ id: "savannah", layer: "goods", name: "Port of Savannah", lab: "Savannah", when: "Nov 17th", detail: "565,366 TEUs in Oct",
+    what: "565,366 container units in October, up 25% on the year and the second-highest month in the port's history. 160 ships called, up 5%.",
+    src: "Georgia Ports Authority · reported Nov 17th, 2026", tone: "bull", readLabel: "Bullish for East Coast freight", weight: "Medium", horizon: "Weeks to a quarter",
+    read: "The surge is not only a West Coast story. Savannah's railroads are CSX and Norfolk Southern, so this volume lands on the eastern networks. The port also says ocean carriers are returning to the Suez route, which cuts 10 to 12 days off the trip to Savannah.",
+    checks: ["November volume. The port calls this an extended peak season, and a peak ends.", "Suez transits: if carriers keep returning, East Coast ports gain at the West Coast's expense.", "Ship calls rose 5% while boxes rose 25%. Watch whether ships keep arriving this full."],
+    tied: [["CSX", "+", "Railroad serving the port."], ["NSC", "+", "Railroad serving the port."], ["JBHT", "+", "Moves containers by truck and rail."], ["KNX", "+", "Truckload carrier hauling imports inland."], ["EXPD", "+", "Freight forwarder. Books the ocean space importers use."]],
+    corr: [["suez", "Carriers returning to this route shorten the trip here"], ["la", "The West Coast saw the same month"], ["longbeach", "Same month, other coast"]] });
+  put({ id: "houstonport", layer: "goods", name: "Port of Houston", lab: "Port of Houston", when: "Oct 21st", detail: "376,419 TEUs in Sep",
+    what: "376,419 container units in September, up 11% on the year. Loaded imports rose 16% to 174,189. Through nine months the port handled 3.35 million units, up 2%. A separate trade-data count found Houston added more import volume from September to October than any other top-ten US port, a rise of 26.7%.",
+    src: "Port Houston · reported Oct 21st, 2026. October import count: Descartes", tone: "bull", readLabel: "Bullish for Gulf freight", weight: "Medium", horizon: "Weeks to a quarter",
+    read: "Houston started the year slowly and is now catching up, with imports doing the lifting. US container imports as a whole set a record in October at 2,674,808 units, 16% above a year earlier, and Houston was the fastest riser among the big ports.",
+    checks: ["The port's own October figure, due at its next commission meeting.", "Loaded exports rose only 2% in September. Exports are this port's base load.", "A record import month nationally invites a pullback. Compare November against October, not against last year."],
+    tied: [["UNP", "+", "Railroad serving the port."], ["BRK.B", "+", "Owns BNSF, which also serves the port."], ["KNX", "+", "Truckload carrier hauling imports inland."], ["JBHT", "+", "Moves containers by truck and rail."], ["EXPD", "+", "Freight forwarder. Books the ocean space importers use."]],
+    corr: [["la", "Same import wave, West Coast"], ["savannah", "Same import wave, East Coast"], ["panama", "Asia cargo reaches Houston through the canal"]] });
+  put({ id: "panama", layer: "goods", name: "Panama Canal", when: "Oct 22nd", detail: "13,951 transits in a year",
+    what: "13,951 ships crossed in the year to Sep 30th, up 4.1%. Tonnage rose 6.5% to 521 million canal tons, and revenue rose 16.6% to $6.6B. The largest locks carried 52% of the tonnage. Limits set ahead of a dry spell were lifted in late September.",
+    src: "Panama Canal Authority · fiscal 2026 results, reported Oct 22nd, 2026", tone: "bull", readLabel: "Confirms open trade lanes", weight: "Medium", horizon: "Months",
+    read: "A canal running near full with its limits lifted removes one of the two detours that pushed Asian cargo toward California. Energy ships and container ships drove the growth. For Gulf and East Coast ports that is a tailwind. For Los Angeles and Long Beach it takes away part of the reason volume surged.",
+    checks: ["The lake that feeds the locks, through the dry season that starts in January.", "Daily transits: the canal has been running about 33 to 35 a day.", "Whether West Coast port volume eases as this canal and Suez both clear."],
+    tied: [["LNG", "+", "US gas cargoes bound for Asia cross here."], ["CSX", "+", "Eastern railroad. Gains when Asian cargo lands on the East Coast."], ["NSC", "+", "Eastern railroad. Gains when Asian cargo lands on the East Coast."], ["UNP", "~", "Western railroad. Less cargo diverted to California means fewer boxes on its trains."], ["ZIM", "~", "Ocean carrier. Shorter routes free up ships, which pulls freight rates down."]],
+    corr: [["la", "A clear canal takes diverted cargo back from Los Angeles"], ["houstonport", "Asia cargo reaches Houston this way"], ["savannah", "And Savannah"], ["sabine", "US gas cargoes bound for Asia cross here"]] });
+  put({ id: "rotterdam", layer: "goods", name: "Port of Rotterdam", lab: "Rotterdam", when: "Oct 2026", detail: "323.2M tonnes in 9 months",
+    what: "323.2 million tonnes of cargo in the first nine months of 2026, up 0.9% on the year. Liquid bulk rose 3.1% and crude oil 2.1%. Container transshipment, boxes that change ships here, fell 20%.",
+    src: "Port of Rotterdam Authority · nine-month figures, Oct 2026", tone: "open", readLabel: "Two-sided", weight: "Low", horizon: "Months",
+    read: "Europe's largest port is flat overall, with energy cargo up and container relays down sharply. The port tied higher oil cargo in the first half to the closure of the Strait of Hormuz. One reading of the drop in relays: carriers are rearranging their networks as they return to the Suez route.",
+    checks: ["Full-year figures, due early in 2027.", "Whether container relays recover as Suez services return. If not, the boxes moved to another hub.", "Factory output in Germany and its neighbours. The port links weak chemical cargo to it."],
+    tied: [["SHEL", "~", "Runs a large refinery inside the port."], ["BP", "~", "Runs a refinery inside the port."], ["AMKBY", "~", "Maersk. Runs a terminal here and is moving ships back to the Suez route."]],
+    corr: [["suez", "Carriers returning to Suez reshuffle which hub they use"], ["hormuz", "The port tied higher oil cargo to the Hormuz closure"]] });
+  put({ id: "singapore", layer: "goods", name: "Port of Singapore", lab: "Singapore", when: "Nov 2026", detail: "3.96M TEUs in Oct",
+    what: "3.96 million container units in October, up 3.5% from September. Ships took on 5.31 million tonnes of fuel, the most of any month this year, and fuel stops passed 4,000 in a month for the first time in records back to 2011. Ship fuel averaged $929 a tonne, against $463 a year earlier.",
+    src: "Maritime and Port Authority of Singapore, October data · fuel price: Ship & Bunker", tone: "open", readLabel: "Busy, and costly to run", weight: "Medium", horizon: "Months",
+    read: "The world's largest refuelling stop is a count of ships in motion, and October was its fullest month of the year. The same data carries a warning: fuel costs twice what it did a year ago. Carriers are moving more and paying far more to do it, so volume and profit can part ways.",
+    checks: ["Fuel price against freight rates. Rates falling while fuel stays high is the squeeze.", "November throughput, to see whether October was a peak.", "Tanker tonnage calling here rose 10.6% on the year. Watch whether that holds."],
+    tied: [["ZIM", "~", "Ocean carrier. Fuel is its largest running cost and has doubled. Surcharges recover part of it."], ["MATX", "~", "Ocean carrier. Same fuel bill."], ["AMKBY", "~", "Maersk. Same fuel bill, on a far larger fleet."], ["FRO", "~", "Tanker owner. Pays for the same fuel, but long detours lift its day rates."]],
+    corr: [["malacca", "The strait ships use to reach it"], ["hormuz", "Why fuel costs what it does"], ["suez", "Shorter routes burn less of it"]] });
+  put({ id: "memphis", layer: "goods", name: "Memphis, TN · FedEx results", lab: "FedEx", when: "Oct 28th", detail: "revenue up 12%",
+    what: "FedEx revenue rose 12% to $22.9B in the quarter to Sep 30th. Adjusted operating income rose 16% to $1.20B. The company cited higher prices per package, more packages and more international exports, and raised its full-year earnings outlook to $18.00 to $18.60 a share.",
+    src: "FedEx results · reported Oct 28th, 2026", tone: "bull", readLabel: "Confirms goods demand", weight: "Medium", horizon: "A quarter",
+    read: "Parcels are the last leg of the trip that starts at the ports. More packages at higher prices says the goods arriving are being sold, not just stored. The company also flagged higher wage, transport and fuel costs, so the margin gain is thinner than the sales gain.",
+    checks: ["Holiday quarter volume, the heaviest of the year.", "Adjusted operating margin was 5.3%. Rising costs could give that back.", "UPS results for the same quarter. One carrier gaining can be the other losing."],
+    tied: [["FDX", "+", "Its own results."], ["UPS", "~", "Rival. Shares the same demand and competes for the same packages."]],
+    corr: [["la", "Where the goods come ashore"], ["bentonville", "The retailer's sales say the same"]] });
+  put({ id: "bentonville", layer: "goods", name: "Bentonville, AR · Walmart results", lab: "Walmart", ll: [-94.21, 36.37], when: "Nov 19th", detail: "US online sales up 23%",
+    what: "Walmart revenue rose 5.2% to $188.8B in the quarter to Oct 31st. US sales rose 3.6% to $125.0B, with online sales up 23%. Sales at US stores open a year rose 2.9%. The company raised its full-year outlook for the second time.",
+    src: "Walmart results · reported Nov 19th, 2026", tone: "bull", readLabel: "Confirms the shelves are selling", weight: "High", horizon: "A quarter",
+    read: "The open question on the port data is whether record imports turn into sales or into markdowns. The largest importer in the country just reported sales growth and a higher outlook, which answers it for now. The softer note: growth at existing stores slowed from 4.5% a year earlier.",
+    checks: ["Holiday quarter results, due in February.", "Target and Home Depot for the same quarter. Walmart can gain share while the shelf as a whole is flat.", "Inventory against sales. Stock growing faster than sales is how markdowns start."],
+    tied: [["WMT", "+", "Its own results."], ["TGT", "~", "Rival. Walmart says it is taking market share."], ["AMZN", "~", "Rival online. Walmart's US online sales grew 23%."], ["JBHT", "+", "Hauls retail imports inland."]],
+    corr: [["la", "The imports that fill these shelves"], ["longbeach", "The same imports, next door"], ["memphis", "Parcels show the same demand"]] });
+  put({ id: "chicago", layer: "goods", name: "Chicago rail hub · merger review", lab: "Chicago rail", when: "Aug 18th", detail: "ruling after May 2027",
+    what: "Federal regulators set the schedule for reviewing Union Pacific's purchase of Norfolk Southern on Aug 18th. Final briefs are due May 28th, 2027, with a public hearing before that. On Nov 9th, shipper groups backed a rival railroad's request to end the review.",
+    src: "Surface Transportation Board · decision of Aug 18th, 2026", tone: "open", readLabel: "Unresolved", weight: "High", horizon: "Months to a year",
+    read: "This would join a western and an eastern railroad into the first coast-to-coast line, and Chicago is where the two networks meet. The schedule means no ruling before mid-2027. Until then both companies carry the cost and distraction of a deal that may not close.",
+    checks: ["The public hearing, some time after Mar 29th, 2027.", "Conditions the board attaches. Approval with heavy conditions can be worth less than it looks.", "Filings from the other large railroads and from shippers, which show how hard the deal is being fought."],
+    tied: [["UNP", "~", "The buyer."], ["NSC", "~", "The target."], ["CSX", "~", "The other eastern railroad. A merged rival changes its position."], ["BRK.B", "~", "Owns BNSF, the other western railroad."], ["CP", "~", "Rival railroad that asked regulators to end the review."]],
+    corr: [["unpq3", "The buyer's latest results"], ["savannah", "A port both eastern railroads serve"]] });
+  put({ id: "suez", layer: "goods", name: "Suez Canal", when: "Nov 5th", detail: "1,490 ships in Oct",
+    what: "1,490 ships crossed in October carrying 88 million net tonnes, the busiest month since the Red Sea crisis began in late 2023. In early October, container ship capacity through the canal was back above half its 2023 level.",
+    src: "Suez Canal Authority, October traffic · container share: BIMCO", tone: "open", readLabel: "Good for shippers, hard on carriers", weight: "High", horizon: "Months",
+    read: "For almost three years most container ships went around Africa instead. By one industry estimate that detour soaked up about a tenth of the world's container ship capacity. As ships come back to the short route, that capacity is released, trips get faster and freight rates tend to fall. Importers gain. Ocean carriers lose pricing power.",
+    checks: ["Weekly container capacity through the canal against the 2023 level.", "Freight rates on Asia to Europe routes, where the released ships show up first.", "A new attack on shipping in the Red Sea would reverse this quickly."],
+    tied: [["ZIM", "-", "Ocean carrier. More ships free means lower freight rates."], ["AMKBY", "-", "Maersk. Returning to the canal itself, into a market with spare ships."], ["MATX", "~", "Pacific carrier. Less exposed, but freight rates move together."], ["WMT", "+", "Importer. Faster and cheaper ocean freight."], ["TGT", "+", "Importer. Faster and cheaper ocean freight."], ["HD", "+", "Importer. Faster and cheaper ocean freight."], ["STNG", "~", "Tanker owner. Shorter routes mean fewer ship-days of demand."]],
+    corr: [["bab", "The southern gate of the same route"], ["cape", "The detour ships are leaving"], ["savannah", "Says the return cuts 10 to 12 days off its trips"], ["rotterdam", "Where the reshuffle shows up in Europe"]] });
+
+  /* ---- energy */
+  put({ id: "sabine", layer: "energy", name: "Sabine Pass gas terminal", lab: "Sabine Pass", when: "Oct 29th", detail: "188 cargoes, a record",
+    what: "Cheniere exported a record 188 cargoes of liquefied gas in the third quarter, up 15% on the year. Sabine Pass shipped 104 of them, the same as a year earlier. The growth came from the company's Texas terminal, where the last unit of an expansion was finished. The company raised its full-year profit guidance.",
+    src: "Cheniere Energy and Cheniere Partners results · reported Oct 29th, 2026", tone: "bull", readLabel: "Bullish for US gas exports", weight: "High", horizon: "Quarters",
+    read: "Sabine Pass is running flat out, so its count does not move. The record came from new capacity elsewhere on the Gulf Coast. Every cargo is US gas leaving the country, which adds steady demand for gas at home. Disrupted Middle East supply has added to the pull on US cargoes.",
+    checks: ["Gas flowing into the export terminals, published daily by pipeline operators.", "Ras Laffan in Qatar: a full return of Gulf gas exports would ease the pull on US cargoes.", "Panama Canal slots, which set how fast cargoes reach Asia."],
+    tied: [["LNG", "+", "The exporter. A record quarter and a higher guide."], ["NG", "+", "US natural gas futures. Exports add demand at home."], ["XOM", "+", "Part owner of Golden Pass, the new export terminal next door."]],
+    corr: [["raslaffan", "The Gulf supplier whose disruption lifted demand"], ["henryhub", "Where US gas is priced"], ["panama", "The shortcut to Asia"]] });
+  put({ id: "houstonship", layer: "energy", name: "Houston Ship Channel", lab: "Houston Channel", when: "Oct 30th", detail: "refineries at 100%",
+    what: "ExxonMobil ran the crude units at its US Gulf Coast refineries at 100% of capacity in the third quarter. Its fuels business earned $9.1B, adjusted, against $4.1B the quarter before. Oil and gas output held at 4.50 million barrels a day, while profit from producing it fell to $7.3B from $9.2B.",
+    src: "ExxonMobil results · reported Oct 30th, 2026", tone: "bull", readLabel: "Bullish for refiners", weight: "High", horizon: "A quarter",
+    read: "The crude price fell during the quarter, yet fuel margins widened. That gap is what a refinery earns, and it more than doubled this company's fuels profit in three months. The lesson for the map: one quarter hurt the wells and helped the refineries at the same time.",
+    checks: ["Refining margins week by week. They move faster than any quarterly report.", "Valero and Marathon results for the same quarter should show the same lift.", "Diesel: the company reported its second-highest diesel output on record from these plants."],
+    tied: [["XOM", "+", "Its own results. Fuels profit more than doubled on the quarter."], ["VLO", "+", "Refiner on the same coast, selling into the same margins."], ["MPC", "+", "Refiner selling into the same margins."], ["DAL", "-", "Airline. A wide refining margin keeps jet fuel dear even when crude falls."]],
+    corr: [["hormuz", "The disruption that tightened fuel supply"], ["cushing", "Where US crude is priced and stored"], ["vienna", "Producers holding output steady"]] });
+  put({ id: "vienna", layer: "energy", name: "Vienna · OPEC+ decision", lab: "OPEC+", ll: [16.37, 48.21], when: "Nov 1st", detail: "output held through Dec",
+    what: "Seven core OPEC+ members, led by Saudi Arabia and Russia, agreed on Nov 1st to keep their required output unchanged through December. It is the fourth month in a row at the level first set for September. The full group meets on Nov 29th.",
+    src: "OPEC statement · Nov 1st, 2026. Output figure: OPEC data for August, reported by Reuters", tone: "open", readLabel: "Unresolved", weight: "Medium", horizon: "Weeks",
+    read: "The targets matter less than usual. Gulf producers have been pumping well below them since the conflict began: in August the seven pumped about 25 million barrels a day, roughly 5 million below their level before it. Holding the target changes little on the water. The real signal is when exports through Hormuz recover, which this map tracks from the ships.",
+    checks: ["The Nov 29th meeting, where the group is expected to set its 2027 framework.", "Actual output against the target. The gap, not the target, is the story.", "A review of members' production capacity, which will shape next year's quotas."],
+    tied: [["BZ", "~", "The target is unchanged. Actual Gulf output moves the price."], ["CL", "~", "US crude moves with Brent."], ["XOM", "~", "Producer. Its profit follows the crude price."], ["CVX", "~", "Producer. Its profit follows the crude price."], ["COP", "~", "Producer. Its profit follows the crude price."]],
+    corr: [["hormuz", "Where the missing barrels would have to pass"], ["rastanura", "Saudi Arabia's main export terminal"], ["houstonship", "Refiners gained while producers held back"]] });
+
+  /* ---- livestock */
+  var cofSrc = "USDA Cattle on Feed · released Nov 20th, 2026. State head count from the Nov 2025 report";
+  patch("ne", { when: "Nov 20th", detail: "placements down 11.6%", src: cofSrc,
+    what: "Nebraska feedyards took in 495,000 cattle in October, 11.6% fewer than a year earlier. Nationally 1.89 million were placed, the fewest for any October since records began in 1996, and 11.59 million were on feed on Nov 1st, down 1%. The latest state count on file is 2.64 million head on Nov 1st, 2025.",
+    read: "Fewer cattle going in now means fewer coming out in spring. Placements have set a record low for their month four times running, and this count came in below what analysts expected. Nebraska's drop was steeper than Kansas's or Texas's.",
+    checks: ["December's report. A fifth record-low month would confirm it.", "Watch Nebraska packing plants. A closure there already cut 7 to 8% of capacity.", "Mexican cattle are crossing the border again. Enough of them would add supply."] });
+  patch("ks", { when: "Nov 20th", detail: "placements down 9.9%", src: cofSrc,
+    what: "Kansas feedyards took in 410,000 cattle in October, 9.9% fewer than a year earlier. The latest state count on file is 2.46 million head on Nov 1st, 2025.",
+    read: "Part of the same national picture: 11.59 million head on feed on Nov 1st, down 1%, and the fewest October placements since records began in 1996. Tight supply supports cattle prices.",
+    checks: ["State counts in the December report.", "Compare placements here with Nebraska and Texas."] });
+  patch("tx", { when: "Nov 20th", detail: "placements down 4.9%", src: cofSrc,
+    what: "Texas feedyards took in 390,000 cattle in October, 4.9% fewer than a year earlier, the smallest drop of the three largest states. The latest state count on file is 2.63 million head on Nov 1st, 2025.",
+    read: "Texas yards are closest to the Mexican border and were hit first when cattle imports were halted. The border began reopening in August, and Texas placements fell less than Nebraska's or Kansas's in October. That fits Mexican cattle starting to arrive, though one month does not prove it.",
+    checks: ["Head of Mexican cattle crossing each month, against a plan for up to 80,000.", "Whether Texas placements turn positive before the other states do."] });
+  patch("border", { when: "Oct 26th", detail: "third crossing reopened", tone: "open", readLabel: "Easing, slowly", weight: "Medium", horizon: "Months",
+    what: "The United States began letting Mexican cattle back in on Aug 24th, after a ban that started in May 2025 over a livestock parasite. Three border crossings have reopened: Douglas, Arizona on Aug 24th, Santa Teresa, New Mexico on Sep 24th and Columbus, New Mexico on Oct 26th. Nogales, Arizona is scheduled for Nov 30th.",
+    src: "USDA announcements, reported by DTN and RFD-TV · latest Nov 2nd, 2026",
+    read: "The supply line that was shut for more than a year is opening one gate at a time. It has not yet shown up in the feedyard count: October placements were still the lowest on record for the month. No Texas crossing is on the reopened list so far.",
+    checks: ["The Nov 30th reopening at Nogales, which depends on inspections.", "Head of cattle crossing each month. The plan allows up to 80,000 a month in time.", "A new parasite case near the border would close the gates again."],
+    tied: [["GF", "-", "Feeder cattle futures. More calves arriving eases the shortage. Futures fell sharply when the reopening was announced."], ["LE", "-", "Live cattle futures fell with them."], ["TSN", "+", "Packer. More cattle in time means lower costs."], ["JBS", "+", "Packer. More cattle in time means lower costs."]],
+    corr: [["tx", "The yards nearest the border"], ["ne", "The record-low placements it has not yet moved"], ["brazil", "Beef is arriving from Brazil in the meantime"]] });
+  patch("tsnq4", { read: "This is the cattle shortage showing up in a company's accounts. Scarce cattle cost more than packers can pass on, so the squeeze lands on Tyson's beef margin. The feedyard counts on this map pointed here, and the results agree." });
+  put({ id: "ppcq3", layer: "livestock", name: "Greeley, CO · Pilgrim's results", lab: "Pilgrim's", ll: [-104.71, 40.42], when: "Oct 28th", detail: "profit down by half",
+    what: "Pilgrim's Pride sales were $4.65B in the quarter to Sep 27th, against $4.76B a year earlier. Adjusted profit before interest, tax and depreciation fell to $316M from $633M, and the margin to 6.8% from 13.3%. Net income was $118M, down from $343M.",
+    src: "Pilgrim's Pride results · reported Oct 28th, 2026", tone: "bear", readLabel: "Bearish for chicken margins", weight: "Medium", horizon: "Quarters",
+    read: "Dear beef was supposed to be good for chicken, and demand did hold. The trouble came from the other side: producers raised more birds than the market wanted, chicken prices fell and grain cost more. This corrects an easy assumption on this map. Dear beef helps chicken sell. It does not protect chicken's margin.",
+    checks: ["Weekly hatchery data: eggs set and chicks placed show whether supply is being cut.", "The company expects supply and demand to rebalance into 2027. Watch whether prices agree.", "Its prepared foods unit grew. That is the part less tied to the commodity price."],
+    tied: [["PPC", "-", "Its own results. Its US margin fell by more than half."], ["JBS", "-", "Parent company of Pilgrim's."], ["TSN", "~", "Its chicken unit sells into the same oversupplied market while its beef unit loses money."], ["MCD", "+", "Large chicken buyer. Cheaper chicken lowers menu costs."]],
+    corr: [["tsnq4", "The beef side of the same counter"], ["georgia", "Where much of the country's chicken is raised"], ["sfdq3", "Pork had the same quarter"]] });
+  put({ id: "sfdq3", layer: "livestock", name: "Smithfield, VA · Smithfield results", lab: "Smithfield", ll: [-76.63, 36.98], when: "Oct 27th", detail: "fresh pork lost $89M",
+    what: "Smithfield Foods sales fell 8.3% to $3.44B in the quarter to Sep 27th. Its fresh pork unit swung to an $89M operating loss as hog and pork prices fell. Packaged meats earned $230M, a little more than a year earlier. Adjusted operating profit fell to $145M from $310M.",
+    src: "Smithfield Foods results · reported Oct 27th, 2026", tone: "bear", readLabel: "Bearish for pork prices", weight: "Medium", horizon: "Quarters",
+    read: "Pork is moving the opposite way to beef. Cattle are scarce and dear. Hogs are plentiful and cheap. The company says the price pressure runs through the fourth quarter. For a shopper facing dear beef, cheap pork and chicken are the way out, which is a slow drag on beef demand.",
+    checks: ["The quarterly Hogs and Pigs report, for the size of the herd.", "Lean hog futures against the cost of feed.", "The company guides both hog production and fresh pork to about break even for the year."],
+    tied: [["SFD", "-", "Its own results."], ["HE", "-", "Lean hog futures. The company reports sharply lower hog prices."], ["TSN", "~", "Has a pork unit facing the same prices."], ["KR", "+", "Grocer. Cheap pork gives shoppers an alternative to beef."]],
+    corr: [["nchogs", "Where its hogs are raised"], ["iowa", "The largest hog state"], ["ppcq3", "Chicken had the same quarter"], ["tsnq4", "Beef is the opposite case"]] });
+  put({ id: "brazil", layer: "livestock", name: "Brazil beef exports", lab: "Brazil beef", when: "Nov 9th", detail: "exports down 35.5%",
+    what: "Brazil shipped 231,300 tonnes of beef in October, 35.5% less than a year earlier. China took just under 20% of it, against 53% a year before, after China capped imports with a quota. Sales to the United States rose 174% to 35,500 tonnes.",
+    src: "ABIEC, Brazil's beef exporters association · reported Nov 9th, 2026", tone: "open", readLabel: "Two-sided", weight: "Medium", horizon: "Months",
+    read: "The world's largest beef exporter lost its largest customer for most of the year and sent beef elsewhere, much of it to the United States. That is mostly lean beef for grinding, so it eases the shortage at the burger end of the US market. It does less for the steak end, where the cattle shortage bites hardest.",
+    checks: ["China's quota resets on Jan 1st. Shipments to China already jumped in October as traders positioned for it.", "The US pause on its grinding-beef tariff is temporary. Its end would slow these imports.", "US ground beef prices against steak prices. The gap shows where imports are landing."],
+    tied: [["JBS", "~", "Brazil's largest beef exporter. It loses China volume and gains US volume."], ["MCD", "+", "Large buyer of grinding beef. More imports ease its cost."], ["WEN", "+", "Burger chain. More grinding beef eases its cost."], ["LE", "~", "Live cattle futures. Imported beef softens the shortage at the margin, mostly at the cheap end."]],
+    corr: [["border", "Mexican cattle are returning while Brazilian beef comes in"], ["tsnq4", "The US shortage these imports are filling"], ["ne", "Fewer US cattle on feed"]] });
+
+  /* ---- contracts */
+  put({ id: "fortworth", layer: "contracts", name: "Fort Worth, TX · LMT", lab: "Fort Worth · LMT", when: "May 18th", detail: "$879.1M", amt: "$879.1M", usd: 879.099, co: "LMT", payer: "US Navy",
+    what: "Lockheed Martin received an $879.1M Navy order for the weapons hardware on the next two production lots of F-35 fighters: missile launchers, bomb racks, gun systems and pylons.",
+    src: dod + " · May 18th, 2026", tone: "bull", readLabel: "Supportive for LMT", weight: "Low", horizon: "Years",
+    read: "This is follow-on money, not a new program. The main contract for these two lots, up to 296 aircraft, was settled in September 2025. Orders like this one are how that agreement turns into funded work, piece by piece. Part of it is paid by foreign buyers.",
+    checks: ["Deliveries. Payment follows delivery, and deliveries on these lots start in 2026.", "The next production lots, which set the line's rate into the 2030s.", "Size it against Lockheed's quarter before giving it weight."],
+    tied: [["LMT", "+", "The awardee. Final assembly is in Fort Worth."], ["RTX", "+", "Its Pratt & Whitney unit makes the F-35 engine."], ["NOC", "+", "Builds the F-35's centre fuselage."], ["BAESY", "+", "Builds the rear fuselage and the electronic warfare system."]],
+    corr: [["orlando", "Same company"], ["stratford", "Same company"], ["stlouis", "The rival fighter line"]] });
+  put({ id: "stlouis", layer: "contracts", name: "St. Louis, MO · BA", lab: "St. Louis · BA", when: "Sep 29th", detail: "$2.38B", amt: "$2.38B", usd: 2380, co: "BA", payer: "US Air Force",
+    what: "Boeing received a $2.38B Air Force contract for 22 more F-15EX fighters, bringing the total on order to 120. Engines are bought separately. A month earlier the Air Force gave Boeing a contract with a $131.23B ceiling to build, upgrade and support F-15s for the US and foreign buyers through 2037.",
+    src: dod + " · Sep 29th, 2026", tone: "bull", readLabel: "Bullish for Boeing defense", weight: "Medium", horizon: "Years",
+    read: "The $2.38B is money for jets. The $131B is a ceiling: the most that could be ordered under the agreement, with almost nothing committed on day one. Treat the first as an order and the second as permission. Boeing was also chosen for the Navy's next fighter on the same day, so St. Louis now has three fighter lines to staff.",
+    checks: ["Orders actually placed against the $131B ceiling, and for which countries.", "The production rate. Boeing wants two F-15EX a month.", "A strike stopped this line for more than three months in 2025. Labor is the risk to delivery."],
+    tied: [["BA", "+", "The awardee."], ["GE", "+", "Makes the F-15EX engine, bought under a separate contract."], ["BAESY", "+", "Makes the jet's electronic warfare system."]],
+    corr: [["fortworth", "The rival fighter line"], ["tucson", "Missiles bought by the same service"]] });
+  put({ id: "pascagoula", layer: "contracts", name: "Pascagoula, MS · HII", lab: "Pascagoula · HII", when: "Apr 28th", detail: "$282.9M", amt: "$282.9M", usd: 282.9, co: "HII", payer: "US Navy",
+    what: "HII's Ingalls shipyard received a $282.9M Navy contract to lead the yard work on a new class of frigate: buying long-lead materials, finishing the design and starting pre-construction on the first ship. In June the same yard won planning work on amphibious ships worth up to $724M over seven years.",
+    src: dod + " · Apr 28th, 2026", tone: "bull", readLabel: "Bullish for HII", weight: "Medium", horizon: "Years",
+    read: "The dollar figure is small for a shipyard. The position is not. Being lead yard on a new class usually means building the first ships and shaping the design the rest follow. It was awarded without competition on urgency grounds, which says the Navy wants hulls quickly.",
+    checks: ["The construction contract for the first ship. That is where the real money is.", "Whether a second yard is brought in to build the class.", "The work is due by April 2028. A slip there pushes the first ship back."],
+    tied: [["HII", "+", "The awardee."], ["GD", "~", "Rival shipbuilder. A new class could be shared between yards."]],
+    corr: [["hii", "Same company, the carrier yard"], ["groton", "Same company's share of the submarine award"]] });
+  put({ id: "oakridge", layer: "contracts", name: "Oak Ridge, TN · enrichment awards", lab: "Oak Ridge · LEU", when: "Jan 5th", detail: "$900M", amt: "$900M", usd: 900, co: "LEU", payer: "US Energy Dept",
+    what: "The Energy Department awarded $2.7B in three equal parts to rebuild US uranium enrichment. Centrus received $900M and signed the contract on Jul 1st. Orano received $900M toward a $5B plant at Oak Ridge. General Matter received $900M for a site in Kentucky. The money is paid as milestones are met.",
+    src: "US Department of Energy · announced Jan 5th, 2026", tone: "bull", readLabel: "Bullish for US nuclear fuel", weight: "Medium", horizon: "Years",
+    read: "This is a civilian award, and a reminder that the contract layer is not only weapons. The country enriches only part of its own reactor fuel and imports the rest. These awards pay toward plants that do not exist yet, so the value arrives over a decade and depends on the builders hitting their milestones.",
+    checks: ["Milestone payments. The awards are released in stages, not up front.", "Centrus expects its first new capacity by 2029.", "Orders from reactor owners, which decide whether the plants pay once the federal money is spent."],
+    tied: [["LEU", "+", "Awardee. Its contract is worth up to $1.07B with options."], ["BWXT", "~", "Nuclear fuel and components maker in the same supply chain."]],
+    corr: [] });
+  put({ id: "berlin", layer: "contracts", name: "Berlin · Germany government awards", lab: "Berlin · RNMBY", when: "Aug 17th", detail: "over €500M", amt: "over €500M", co: "RNMBY", payer: "German armed forces",
+    what: "Germany's armed forces ordered 149 mobile rescue stations from Rheinmetall, worth over €500M. It follows two orders of about €1B each in the spring: digital soldier systems on Apr 27th and more than 2,000 military trucks on May 28th.",
+    src: "Rheinmetall press release · Aug 17th, 2026", tone: "bull", readLabel: "Bullish for European defense", weight: "Medium", horizon: "Years",
+    read: "Germany is buying in bulk and from one supplier, mostly by drawing on framework contracts signed earlier. That makes each order fast to place and easy to repeat. The pattern matters more than any single order: three large orders in under four months.",
+    checks: ["Rheinmetall's order backlog at its next results.", "How much of each framework is still unused. That is the room left to order.", "Delivery. Most of the trucks were due before the end of 2026."],
+    tied: [["RNMBY", "+", "The supplier."], ["BAESY", "~", "European defense peer. Benefits from the same budgets and competes for some of the same orders."]],
+    corr: [["brussels", "Alliance spending targets drive these budgets"], ["london", "Another European buyer"]] });
+
+  /* ---- the feed, newest first */
+  var old = {}; K.feed.forEach(function (f) { old[f[5] + "|" + f[0]] = f; });
+  function keep(id, when) { return old[id + "|" + when]; }
+  K.feed = [
+    ["Nov 20th", "livestock", "Feedyards take in the fewest cattle for any October since 1996", "bull", "Bullish for cattle", "ne"],
+    keep("hormuz", "Nov 19th"),
+    ["Nov 19th", "goods", "Walmart lifts its outlook as US online sales grow 23%", "bull", "Confirms", "bentonville"],
+    ["Nov 17th", "goods", "Port of Savannah handles 565,366 container units in October, up 25%", "bull", "Bullish", "savannah"],
+    ["Nov 17th", "goods", "Port of Long Beach posts its second-busiest October: 937,715 container units", "bull", "Confirms", "longbeach"],
+    keep("tsnq4", "Nov 16th"), keep("la", "Nov 12th"), keep("hormuz", "Nov 10th"),
+    ["Nov 9th", "livestock", "Brazil's beef exports fall 35.5% as China's quota bites, while sales to the US nearly triple", "open", "Two-sided", "brazil"],
+    ["Nov 5th", "goods", "Suez Canal logs 1,490 ships in October, its busiest month since the Red Sea crisis began", "open", "Two-sided", "suez"],
+    keep("albateen", "Nov 4th"),
+    ["Nov 2026", "goods", "Singapore fuel sales hit a 2026 high with ship fuel at twice last year's price", "open", "Two-sided", "singapore"],
+    ["Nov 1st", "energy", "OPEC+ core members hold output steady through December", "open", "Unresolved", "vienna"],
+    ["Oct 30th", "energy", "ExxonMobil runs its Gulf Coast refineries flat out as fuel margins widen", "bull", "Bullish for refiners", "houstonship"],
+    ["Oct 29th", "energy", "Cheniere exports a record 188 cargoes of liquefied gas in a quarter", "bull", "Bullish", "sabine"],
+    ["Oct 28th", "goods", "FedEx revenue rises 12% and the company lifts its outlook", "bull", "Confirms", "memphis"],
+    ["Oct 28th", "livestock", "Pilgrim's Pride profit halves as too much chicken reaches the market", "bear", "Bearish", "ppcq3"],
+    ["Oct 27th", "livestock", "Smithfield's fresh pork unit swings to an $89M loss on falling hog prices", "bear", "Bearish", "sfdq3"],
+    ["Oct 26th", "livestock", "A third border crossing reopens to Mexican cattle", "open", "Easing, slowly", "border"],
+    keep("unpq3", "Oct 22nd"),
+    ["Oct 22nd", "goods", "Panama Canal ends its year with 13,951 transits, up 4.1%", "bull", "Confirms", "panama"],
+    ["Oct 2026", "goods", "Rotterdam cargo edges up 0.9% while container relays drop 20%", "open", "Two-sided", "rotterdam"],
+    ["Sep 29th", "contracts", "Boeing wins $2.38B for 22 more F-15EX fighters", "bull", "Bullish", "stlouis"],
+    keep("tucson", "Sep 28th"), keep("hii", "Sep 2026"), keep("stratford", "Sep 18th"),
+    ["Aug 18th", "goods", "Regulators set a 2027 timetable for the Union Pacific and Norfolk Southern merger", "open", "Unresolved", "chicago"],
+    ["Aug 17th", "contracts", "Germany orders 149 mobile rescue stations from Rheinmetall, worth over €500M", "bull", "Bullish", "berlin"],
+    keep("groton", "Jul 29th"),
+    ["Jul 1st", "contracts", "Centrus signs its $900M uranium enrichment contract with the Energy Department", "bull", "Bullish", "oakridge"],
+    ["May 18th", "contracts", "Lockheed gets $879M to arm the next two lots of F-35 fighters", "bull", "Supportive", "fortworth"],
+    ["Apr 28th", "contracts", "Ingalls wins $283M to start work on the Navy's new frigate", "bull", "Bullish", "pascagoula"],
+    keep("kbr", "Apr 20th")
+  ].filter(Boolean);
+
+  /* ---- desks */
+  var L = D.livestock;
+  L.kpis = [["On feed, Nov 1st, 2026", "11.59M head", "99% of a year earlier."], ["Placed in October", "1.89M", "93% of a year earlier. The fewest for any October since 1996."], ["Marketed in October", "1.62M", "95% of a year earlier."], ["Tyson beef unit, latest quarter", "Lost $171M", "Reported Nov 16th, 2026. Volume down 6%."]];
+  L.bars = { title: "Cattle placed on feed in October 2026, by state", max: 600000, rows: [["Nebraska", 495000, "495,000 · down 11.6%"], ["Kansas", 410000, "410,000 · down 9.9%"], ["Texas", 390000, "390,000 · down 4.9%"], ["Oklahoma", 50000, "50,000 · down 19.4%"]],
+    note: "All four fell on the year. Nationally 1.89 million head were placed, the fewest for any October since records began in 1996. Source: USDA Cattle on Feed, released Nov 20th, 2026." };
+  L.chain = [["The herd", "At a 74-year low", []], ["Feeder supply", "Border reopening in phases", ["GF"]], ["Feedyards", "11.59M head, 99% of last year", ["LE"]], ["Packers", "Tyson beef unit lost $171M", ["TSN", "JBS"]], ["Menus and shelves", "Beef is dear, chicken and pork are cheap", ["TXRH", "DRI", "MCD", "WEN", "KR", "PPC", "SFD"]]];
+  L.drivers = [["The herd is at a 74-year low", "There are fewer cattle in the country to place on feed."], ["Mexican cattle are returning, slowly", "Three border crossings have reopened since Aug 24th after a ban of more than a year. October placements were still a record low."], ["Packing capacity was cut", "A Tyson plant closure removed about 7 to 8% of capacity, so packers bid for fewer animals."], ["Chicken and pork went the other way", "Pilgrim's margin halved on oversupply and Smithfield's fresh pork unit lost $89M on cheap hogs."]];
+  L.read.text = "Fewer cattle entering feedyards now means less beef in the months ahead. Tight supply supports cattle prices and squeezes the companies that buy cattle: packers first, then restaurants and grocers. Two things lean the other way: Mexican cattle are crossing the border again, and chicken and pork are cheap enough to pull shoppers away from beef.";
+  L.checks = ["December's report: do placements set a fifth record low?", "Mexican cattle are crossing at three ports, with a fourth due Nov 30th. Volume, not the reopening itself, is what would weaken the read.", "Tyson's next beef result against its own guide shows whether the squeeze is easing."];
+  L.tied = [["Futures", ["LE", "GF", "HE"]], ["Packers", ["TSN", "JBS", "SFD"]], ["Poultry", ["PPC"]], ["Restaurants", ["TXRH", "DRI", "MCD", "WEN"]], ["Grocery", ["KR"]]];
+  D.goods.tied = [["Rail", ["UNP", "BRK.B", "CSX", "NSC", "CP"]], ["Trucking", ["JBHT", "KNX"]], ["Parcels", ["FDX", "UPS"]], ["Forwarding", ["EXPD"]], ["Ocean", ["ZIM", "MATX", "AMKBY"]], ["Retail", ["WMT", "TGT", "COST", "HD", "AMZN"]]];
+  D.energy.tied.splice(1, 0, ["Gas", ["NG", "LNG"]]);
+  D.contracts.tied = [["Missiles", ["RTX"]], ["Ships", ["HII", "GD", "BWXT", "CW"]], ["Aircraft and space", ["LMT", "GE", "BA", "LHX", "NOC"]], ["Software", ["PLTR"]], ["Services", ["VVX", "KBR", "BAESY"]], ["Nuclear fuel", ["LEU"]], ["Europe", ["RNMBY"]]];
+  var aw = P.filter(function (p) { return p.layer === "contracts" && p.hot; }), cos = {}; aw.forEach(function (p) { if (p.co) cos[p.co] = 1; });
+  D.contracts.kpis[0] = ["Awards on the map", String(aw.length), "Across " + Object.keys(cos).length + " companies, military and civilian."];
+  D.contracts.kpis[2] = ["Shipbuilding", "$17.3B", "Three Navy awards to GD and HII."];
+
+  /* ---- futures get their own symbol space. BZ, CL, LE, HE and NG are also listed companies, so a bare root was ambiguous. */
+  var ren = {}; Object.keys(T).forEach(function (s) { if (T[s].g === "futures" && s.charAt(0) !== "/") ren[s] = "/" + s; });
+  Object.keys(ren).forEach(function (s) { T[ren[s]] = T[s]; delete T[s]; });
+  var fx = function (s) { return ren[s] || s; };
+  P.forEach(function (p) { (p.tied || []).forEach(function (t) { t[0] = fx(t[0]); }); });
+  Object.keys(D).forEach(function (k) { (D[k].tied || []).forEach(function (g) { g[1] = g[1].map(fx); }); (D[k].chain || []).forEach(function (c) { if (c[2]) c[2] = c[2].map(fx); }); });
+})();

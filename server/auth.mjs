@@ -18,19 +18,21 @@ export function limiter(max, windowMs) {
   return (key) => { const now = Date.now(), h = hits.get(key); if (!h || now > h.reset) { hits.set(key, { n: 1, reset: now + windowMs }); return true; } return ++h.n <= max; };
 }
 
+/** Writes must come from our own pages: same origin, and JSON so a plain cross-site form cannot post. */
+export function guardWrites(req, res, next) {
+  if (req.method === "GET" || req.method === "HEAD") return next();
+  const origin = req.headers.origin;
+  let host = null; try { host = origin ? new URL(origin).host : null; } catch { host = "invalid"; }
+  if (origin && host !== req.headers.host) return res.status(403).json({ error: "This request came from another site." });
+  if (!req.is("application/json")) return res.status(415).json({ error: "Send JSON." });
+  next();
+}
+
 export function authRoutes({ store, env, dataDir }) {
   const r = express.Router();
   const loginOk = limiter(10, 10 * 60_000), signupOk = limiter(6, 60 * 60_000), contactOk = limiter(5, 60 * 60_000);
   r.use(express.json({ limit: "20kb" }));
-  // Writes must come from our own pages: same origin, and JSON so a plain cross-site form cannot post.
-  r.use((req, res, next) => {
-    if (req.method === "GET" || req.method === "HEAD") return next();
-    const origin = req.headers.origin;
-    let host = null; try { host = origin ? new URL(origin).host : null; } catch { host = "invalid"; }
-    if (origin && host !== req.headers.host) return res.status(403).json({ error: "This request came from another site." });
-    if (!req.is("application/json")) return res.status(415).json({ error: "Send JSON." });
-    next();
-  });
+  r.use(guardWrites);
   r.use((req, res, next) => { req.token = readCookie(req); req.user = store.userFor(req.token); next(); });
   const need = (req, res, next) => (req.user ? next() : res.status(401).json({ error: "Log in first." }));
 
@@ -92,13 +94,5 @@ export function authRoutes({ store, env, dataDir }) {
   // What the public pages need to know about pricing. Empty until the owner sets it.
   r.get("/config", (req, res) => res.json({ priceMonthly: env.PRICE_MONTHLY || null, priceYearly: env.PRICE_YEARLY || null, linkMonthly: env.CHECKOUT_LINK_MONTHLY || null, linkYearly: env.CHECKOUT_LINK_YEARLY || null }));
 
-  // Owner only: switch an account between free and paid until billing is automated.
-  r.post("/admin/plan", (req, res) => {
-    if (!env.ADMIN_TOKEN || req.headers["x-admin-token"] !== env.ADMIN_TOKEN) return res.status(403).json({ error: "Not allowed." });
-    const user = store.byEmail(req.body.email), plan = req.body.plan;
-    if (!user) return res.status(404).json({ error: "No account with that email." });
-    if (plan !== "free" && plan !== "paid") return res.status(400).json({ error: "Plan must be free or paid." });
-    user.plan = plan; store.save(); res.json({ user: publicUser(user) });
-  });
   return r;
 }

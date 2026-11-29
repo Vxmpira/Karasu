@@ -22,8 +22,8 @@ export async function checkPassword(pw, rec) {
 export class Store {
   constructor(file, { sessionDays = 30 } = {}) {
     this.file = file; this.sessionMs = sessionDays * DAY; this.timer = null;
-    this.data = { users: {}, sessions: {} };
-    if (file && fs.existsSync(file)) this.data = { users: {}, sessions: {}, ...JSON.parse(fs.readFileSync(file, "utf8")) };
+    this.data = { users: {}, sessions: {}, handled: {} };
+    if (file && fs.existsSync(file)) this.data = { users: {}, sessions: {}, handled: {}, ...JSON.parse(fs.readFileSync(file, "utf8")) };
   }
   save() { if (!this.file || this.timer) return; this.timer = setTimeout(() => { this.timer = null; this.flush(); }, 150); this.timer.unref?.(); }
   flush() {
@@ -46,6 +46,9 @@ export class Store {
     if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
     const s = this.data.sessions[sha(token)]; if (!s) return null;
     if (Date.now() - s.at > this.sessionMs) { delete this.data.sessions[sha(token)]; this.save(); return null; }
-    return this.data.users[s.uid] || null;
+    const u = this.data.users[s.uid] || null;
+    // Last seen, to the hour. Enough for the owner to tell an active account from a dormant one without a write on every request.
+    if (u && (!u.seen || Date.now() - u.seen > 3_600_000)) { u.seen = Date.now(); this.save(); }
+    return u;
   }
 }
