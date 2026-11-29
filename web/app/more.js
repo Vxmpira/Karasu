@@ -94,7 +94,7 @@
     if (e.key === "Escape") { $("#keys").hidden = true; var m = $("#acct-menu"); if (m) m.hidden = true; return; }
     if (typing) return;
     if (e.key === "/") { e.preventDefault(); $("#q").focus(); }
-    else if (e.key >= "1" && e.key <= "4") X.show(["map", "tickers", "desks", "sources"][+e.key - 1], true);
+    else if (e.key >= "1" && e.key <= "5") X.show(["map", "tickers", "desks", "sources", "profile"][+e.key - 1], true);
     else if (e.key === "?") { var kb = $("#keys"); kb.hidden = !kb.hidden; }
     else if (e.key === "w") { var b = document.querySelector("#cardp .star[data-x^='watch:'], #tk-detail .star[data-x^='watch:']"); if (state.view === "tickers") b = document.querySelector("#tk-detail .star[data-x^='watch:']"); if (b) b.click(); }
     else if (e.key === "s") { X.act("ships"); }
@@ -109,7 +109,7 @@
   if (rail && heavy) { var sec = document.createElement("section"); sec.innerHTML = '<h3 class="kick">Watchlist</h3><div id="watchlist"></div>'; rail.insertBefore(sec, heavy.parentNode); }
   var mw = $("#mapwrap"); if (mw) { var sf = document.createElement("div"); sf.className = "ov shipf"; sf.id = "shipf"; mw.appendChild(sf); }
   var kb = document.createElement("div"); kb.className = "keys"; kb.id = "keys"; kb.hidden = true;
-  kb.innerHTML = '<span class="kick">Keyboard</span><dl><dt>/</dt><dd>Search</dd><dt>1 2 3 4</dt><dd>Map, Tickers, Desks, Sources</dd><dt>w</dt><dd>Watch or unwatch what is open</dd><dt>s</dt><dd>Show or hide ships</dd><dt>+ and -</dt><dd>Zoom, with the map focused</dd><dt>Arrows</dt><dd>Pan, with the map focused</dd><dt>Esc</dt><dd>Close</dd></dl>';
+  kb.innerHTML = '<span class="kick">Keyboard</span><dl><dt>/</dt><dd>Search</dd><dt>1 2 3 4 5</dt><dd>Map, Tickers, Desks, Sources, Profile</dd><dt>w</dt><dd>Watch or unwatch what is open</dd><dt>s</dt><dd>Show or hide ships</dd><dt>+ and -</dt><dd>Zoom, with the map focused</dd><dt>Arrows</dt><dd>Pan, with the map focused</dd><dt>Esc</dt><dd>Close</dd></dl>';
   document.body.appendChild(kb);
 
   /* ---------- session: signed in on the server, or a preview with no server */
@@ -117,11 +117,11 @@
     me = u.user; watch = norm(u.watch); state.plan = me.plan === "paid" ? "paid" : "free";
     var plan = document.querySelector(".plan"); if (plan) {
       var ini = (me.name || me.email).trim().slice(0, 1).toUpperCase(), d = document.createElement("div"); d.className = "acct";
-      d.innerHTML = '<button type="button" data-x="acct" aria-haspopup="true"><span>' + esc(ini) + "</span><span>" + (state.plan === "paid" ? "Paid" : "Free") + '</span></button><div class="acct-menu" id="acct-menu" hidden><p><b style="color:var(--bone);font-weight:500">' + esc(me.name || "Your account") + "</b><br>" + esc(me.email) + '</p><a href="/account">Account and plan</a><a href="/contact">Contact</a><button type="button" data-x="signout">Sign out</button></div>';
+      d.innerHTML = '<button type="button" data-x="acct" aria-haspopup="true"><span>' + esc(ini) + "</span><span>" + (state.plan === "paid" ? "Paid" : "Free") + '</span></button><div class="acct-menu" id="acct-menu" hidden><p><b style="color:var(--bone);font-weight:500">' + esc(me.name || "Your account") + "</b><br>" + esc(me.email) + '</p><a href="#profile">Profile</a><a href="/account">Account and plan</a><a href="/contact">Contact</a><button type="button" data-x="signout">Sign out</button></div>';
       plan.replaceWith(d);
     }
     var chip = document.querySelector(".samplechip"); if (chip) chip.textContent = "Early access · sample data";
-    X.refresh(); renderShipF(); renderWatch(); route();
+    X.refresh(); renderShipF(); renderWatch(); route(); if (state.view === "profile" && X.profile) X.profile();
   }
   try { var w = JSON.parse(localStorage.getItem("karasu-watch") || "null"); if (w) watch = norm(w); } catch (e) { /* no stored list */ }
   renderShipF(); renderWatch(); X.renderCard(); route();

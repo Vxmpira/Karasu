@@ -40,6 +40,7 @@ export class Store {
   deleteUser(id) { delete this.data.users[id]; for (const [k, s] of Object.entries(this.data.sessions)) if (s.uid === id) delete this.data.sessions[k]; this.save(); }
   /** Returns the secret token for the cookie. Only its hash is stored. */
   openSession(uid) { const token = crypto.randomBytes(32).toString("hex"); this.data.sessions[sha(token)] = { uid, at: Date.now() }; this.save(); return token; }
+  sessionCount(uid) { let n = 0; for (const s of Object.values(this.data.sessions)) if (s.uid === uid && Date.now() - s.at <= this.sessionMs) n++; return n; }
   closeSession(token) { if (token) { delete this.data.sessions[sha(token)]; this.save(); } }
   closeOthers(uid, keepToken) { const keep = keepToken ? sha(keepToken) : null; for (const [k, s] of Object.entries(this.data.sessions)) if (s.uid === uid && k !== keep) delete this.data.sessions[k]; this.save(); }
   userFor(token) {

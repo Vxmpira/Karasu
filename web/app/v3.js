@@ -26,9 +26,9 @@
   X.onDraw.push(syncBar);
 
   /* ---------- phone: bottom tabs, search toggle, short pulse, a peek bar for what is selected */
-  var ICON = { map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/>', tickers: '<path d="M4 19V9m5 10V5m5 14v-7m5 7V8"/>', desks: '<path d="M4 5h16v6H4zm0 9h7v5H4zm10 0h6v5h-6z"/>', sources: '<path d="M12 3c5 0 8 1.3 8 3s-3 3-8 3-8-1.3-8-3 3-3 8-3Zm-8 3v6c0 1.7 3 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3 3 8 3s8-1.3 8-3v-6"/>' };
+  var ICON = { profile: '<circle cx="12" cy="8.5" r="3.7"/><path d="M4.5 20c.8-3.8 3.8-5.8 7.5-5.8s6.700 2 7.500 5.800"/>', map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/>', tickers: '<path d="M4 19V9m5 10V5m5 14v-7m5 7V8"/>', desks: '<path d="M4 5h16v6H4zm0 9h7v5H4zm10 0h6v5h-6z"/>', sources: '<path d="M12 3c5 0 8 1.3 8 3s-3 3-8 3-8-1.3-8-3 3-3 8-3Zm-8 3v6c0 1.7 3 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3 3 8 3s8-1.3 8-3v-6"/>' };
   var nav = el("nav", "botnav"); nav.setAttribute("aria-label", "Views");
-  nav.innerHTML = [["map", "Map"], ["tickers", "Tickers"], ["desks", "Desks"], ["sources", "Sources"]].map(function (v) { return '<a href="#' + v[0] + '" data-view="' + v[0] + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[v[0]] + "</svg>" + v[1] + "</a>"; }).join("");
+  nav.innerHTML = [["map", "Map"], ["tickers", "Tickers"], ["desks", "Desks"], ["sources", "Sources"], ["profile", "Profile"]].map(function (v) { return '<a href="#' + v[0] + '" data-view="' + v[0] + '"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[v[0]] + "</svg>" + v[1] + "</a>"; }).join("");
   document.body.appendChild(nav);
   nav.addEventListener("click", function (e) { if (e.target.closest('a[data-view="tickers"]')) document.body.classList.remove("tk-open"); window.scrollTo(0, 0); });
   function syncNav() { nav.querySelectorAll("a").forEach(function (a) { if (a.dataset.view === state.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }); }
