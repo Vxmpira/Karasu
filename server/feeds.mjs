@@ -256,24 +256,29 @@ const nass = {
 /* ---------- Korvus, BlackCrown's futures terminal: the CME futures tape it already carries. Off until KORVUS_URL is set.
  * With KORVUS_KEY the keyed route hands over both boards in one call. Paid accounts are sent the live board and free
  * accounts the delayed one, the same split Korvus makes for its own members. Without the key only the delayed board is read. */
-const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 futures", 2, "macro"], ["MYM", "Dow futures", 0, "macro"], ["M2K", "Russell 2000 futures", 1, "macro"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "macro"], ["ZN", "10-year Treasury note futures", 3, "macro"], ["6E", "Euro futures", 4, "macro"]];
+const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 futures", 2, "macro"], ["MYM", "Dow futures", 0, "macro"], ["M2K", "Russell 2000 futures", 1, "macro"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "macro"], ["ZN", "10-year Treasury note futures", 3, "macro"], ["6E", "Euro futures", 4, "macro"],
+  // Carried by Korvus for Karasu's own desks. Until Korvus has them on its feed they are simply listed as having no price.
+  ["BZ", "Brent crude futures", 2, "energy", "/BZ"], ["NG", "Natural gas futures", 3, "energy", "/NG"], ["LE", "Live cattle futures", 3, "livestock", "/LE"], ["GF", "Feeder cattle futures", 3, "livestock", "/GF"], ["HE", "Lean hog futures", 3, "livestock", "/HE"]];
 const clock = (sec, secs) => { const d = new Date(sec * 1000), t = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", ...(secs ? { second: "2-digit" } : {}) }).format(d), ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d); return secs ? `${t} ET` : `${day(ymd)}, ${t} ET`; };
-/** One board as readings. The live board says so only while bars are arriving: a closed or quiet market is labeled as that. */
+/** One board as readings. A live price says "Live" only while that contract is trading: cattle and hogs keep far shorter
+ *  hours than the index futures, so each contract is judged by its own last trade, and a quiet one shows when it last traded. */
 function tape(q, meta, live) {
-  const out = [], missing = [], delay = Number(meta.delay_min), age = num(meta.bar_age_s), at = age === null || num(meta.server_ts) === null ? null : num(meta.server_ts) - age;
-  // Korvus reports when it last received a bar, not when that bar traded, so a quiet board is given no time at all.
-  const quiet = meta.futures_session === "closed" ? "Market closed, last price" : age === null || age > 120 ? "Last price on the board" : null;
+  const out = [], missing = [], delay = Number(meta.delay_min), now = num(meta.server_ts), age = num(meta.bar_age_s), shut = meta.futures_session === "closed";
   for (const [root, label, dp, desk, sym] of TAPE) {
     const r = q[root], px = r ? num(r.price) : null; if (px === null || (!live && !num(r.delayed_asof))) { missing.push(label); continue; }
-    const pct = num(r.chg_pct), range = `Day range ${fmt(num(r.low) ?? px, dp)} to ${fmt(num(r.high) ?? px, dp)}.`;
-    const period = !live ? `${delay} min delayed, ${clock(num(r.delayed_asof))}` : quiet !== null ? quiet : at === null ? "Live" : `Live, ${clock(at, true)}`;
+    const pct = num(r.chg_pct), range = `Day range ${fmt(num(r.low) ?? px, dp)} to ${fmt(num(r.high) ?? px, dp)}.`, ts = num(r.ts);
+    let period;
+    if (!live) period = `${delay} min delayed, ${clock(num(r.delayed_asof))}`;
+    else if (ts !== null && now !== null) period = now - ts <= 90 ? `Live, ${clock(ts, true)}` : `${shut ? "Market closed. " : ""}Last trade ${clock(ts)}`;
+    // An older Korvus sends no time per contract, only when it last received any bar at all, so a quiet board is given no time.
+    else period = shut ? "Market closed, last price" : age === null || age > 120 ? "Last price on the board" : now === null ? "Live" : `Live, ${clock(now - age, true)}`;
     out.push({ key: "kv" + root, label, value: px, text: fmt(px, dp), change: pct === null ? "" : moved(pct, 2, "%", "on the day"), period, desk, sym: sym || undefined, note: (live ? "" : `Delayed ${delay} minutes. `) + range });
   }
   return { out, missing };
 }
 const korvus = {
   id: "korvus", name: "Korvus futures feed", env: "KORVUS_URL", key2: "KORVUS_KEY", volatile: true, every: ({ key2 }) => (key2 ? 3000 : 60_000),
-  what: "Index, crude, gold, rate and euro futures: live for paid accounts, 15 minutes delayed for free ones",
+  what: "Index, energy, livestock, gold, rate and euro futures: live for paid accounts, 15 minutes delayed for free ones",
   caveats: {
     live: "CME futures prices by way of Korvus, BlackCrown's terminal for index futures traders, refreshed every few seconds. Scored news for these markets is on Korvus.",
     delayed: "These prices run 15 minutes behind the market. The paid plan shows them live. Scored news for these markets is on Korvus, BlackCrown's terminal for index futures traders.",
@@ -293,6 +298,8 @@ const korvus = {
     const j = await get(`${base}/api/feed/tape`, { timeout: 8000, headers: { "X-Karasu-Key": key2 } }), meta = (j && j.meta) || {};
     need(Number(meta.delay_min) >= 10, meta.note || "Korvus did not say how far behind its delayed board is, so nothing is shown.");
     const live = tape((j && j.live) || {}, meta, true), d = tape((j && j.delayed) || {}, meta, false);
+    // A closed market with an empty board is the feed working, not failing: Korvus has nothing to show until trading resumes.
+    if (!live.out.length && !d.out.length && meta.futures_session === "closed") return { readings: [], live: [], note: "The futures market is closed and Korvus has no prices on its board. They return when trading resumes." };
     need(live.out.length || d.out.length, "Korvus answered but had no futures prices yet. Its feed needs about a minute after a restart.");
     return { readings: d.out, live: live.out, note: [live.missing.length ? "No live price for: " + live.missing.join(", ") + "." : "", !d.out.length ? "The delayed board is empty: it needs 15 minutes of tape after a Korvus restart, so free accounts see no prices yet." : d.missing.length ? "No delayed price for: " + d.missing.join(", ") + "." : ""].filter(Boolean).join(" ") };
   },
