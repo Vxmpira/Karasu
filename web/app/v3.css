@@ -107,6 +107,8 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
 .lv-c b{font:600 19px/1.2 var(--display,var(--text));color:#fff;letter-spacing:-.01em}
 .lv-d{font:500 12px var(--mono);color:var(--mute)}.lv-d.up{color:var(--green)}.lv-d.down{color:var(--down)}
 .lv-p{font-size:11.5px;color:var(--dim);margin-top:2px}
+.lv-n{font-size:11px;line-height:1.4;color:var(--dim);margin-top:5px;padding-top:6px;border-top:1px solid var(--rule)}
+.lv-notice{font-size:12px;line-height:1.5;color:var(--mute);margin-top:12px}.lv-notice a{color:var(--bone)}
 .lv-tk{margin:14px 0 4px}
 .lv-all{display:grid;gap:14px;margin-bottom:34px}.lv-all .lede{margin-bottom:4px}
 /* profile tab */
@@ -279,3 +281,11 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
   .fd td.tg{margin-left:auto;text-align:right}
 }
 @media (max-width:920px){.lv{padding:14px 12px}.lv-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.lv-c{padding:10px 11px}.lv-c b{font-size:16px}.lv-when{display:none}}
+/* the Sources tab uses the whole window: live feeds on one side and the list of sources on the other once there is room */
+.src-wrap{max-width:none}
+@media (min-width:2000px){
+  #src-wrap:has(.lv-all){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 clamp(32px,2.4vw,64px);align-items:start}
+  #src-wrap:has(.lv-all)>.lv-all{margin-bottom:0}
+  #src-wrap:has(.lv-all)>:nth-child(n+3){grid-column:1/-1}
+}
+@media (min-width:2600px){#src-wrap:not(:has(.lv-all)) .srcl{grid-template-columns:repeat(4,minmax(0,1fr))}}
