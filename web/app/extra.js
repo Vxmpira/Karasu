@@ -254,7 +254,9 @@
   var d0 = X.dims(); if (d0.W) { cv.width = Math.round(d0.W * dpr); cv.height = Math.round(d0.H * dpr); }
   refresh(); poll();
   fetch("companies.json").then(function (r) { return r.json(); }).then(function (d) {
-    CO = d.rows.map(function (r) { var o = {}; d.fields.forEach(function (k, i) { o[k] = r[i]; }); return o; });
+    CO = d.rows.map(function (r) { var o = {}; d.fields.forEach(function (k, i) { o[k] = r[i]; }); return o; })
+      /* a futures symbol wins its ticker: BZ, CL and LE are also listed companies, and their pages would open the future */
+      .filter(function (c) { return !(T[c.s] && T[c.s].g === "futures"); });
     CO.forEach(function (c) { coBy[c.s] = c; if (c.st) (coState[c.st] = coState[c.st] || []).push(c); if (c.c) (coCountry[c.c] = coCountry[c.c] || []).push(c); });
     coReady = true; refresh();
   }).catch(function () {});

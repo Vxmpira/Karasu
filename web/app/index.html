@@ -6,7 +6,7 @@
 <title>Karasu Terminal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   /* Layout: a one-screen terminal. Header, then a pulse strip, then rail | map | data point card. Tickers, Desks and Sources swap into the same frame. */
@@ -427,8 +427,10 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 }
 @media (prefers-reduced-motion:reduce){.mk .pulse-r{animation:none;opacity:0}}
 </style>
+<link rel="stylesheet" href="v3.css">
 </head>
-<body>
+<body data-stone="chart" data-stone-hold>
+<div class="stone" aria-hidden="true"><canvas></canvas></div>
 <div id="app">
   <header class="top">
     <a class="brand" href="#map" aria-label="Karasu by BlackCrown, go to the map">
@@ -559,7 +561,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 
   var state = { view: "map", plan: window.KARASU_PLAN || "paid", layers: { energy: true, goods: true, livestock: true, contracts: true }, soon: true, sel: null, cluster: null, ticker: "PLTR", tkFilter: "all", tkQ: "", desk: "energy", srcFilter: "all", t: null };
 
-  var KX = window.KX = { onDraw: [], onFit: [], panel: null, clear: null, layerRows: null, act: null, company: null, companyFacts: null, companyHTML: null, tkRows: null, search: null, sourcesExtra: null, onGeo: null, star: null, cardExtra: null, afterCard: null, tickerTop: null };
+  var KX = window.KX = { onDraw: [], onFit: [], panel: null, clear: null, layerRows: null, act: null, company: null, companyFacts: null, companyHTML: null, tkRows: null, search: null, sourcesExtra: null, onGeo: null, tkList: null, srcView: null, star: null, cardExtra: null, afterCard: null, tickerTop: null };
 
   /* ---- indexes */
   var tix = {}; Object.keys(T).forEach(function (s) { tix[s] = []; });
@@ -871,6 +873,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function effCounts(sym) { var c = { "+": 0, "-": 0, "~": 0, "0": 0 }; tix[sym].forEach(function (x) { c[x.e]++; }); return c; }
   function mixBar(sym, cls) { var c = effCounts(sym), n = tix[sym].length || 1; return '<span class="' + cls + '">' + ["+", "-", "~", "0"].map(function (k) { return c[k] ? '<i style="width:' + (c[k] / n * 100) + "%;background:" + EFF[k][2] + '"></i>' : ""; }).join("") + "</span>"; }
   function renderTkList() {
+    if (KX.tkList) { KX.tkList(); return; }
     $("#tk-filters").innerHTML = TKF.map(function (f) { return '<button type="button" class="fchip" data-tkf="' + f[0] + '" aria-pressed="' + (state.tkFilter === f[0]) + '">' + f[1] + "</button>"; }).join("");
     var q = state.tkQ.toLowerCase(), rows = SYMS.filter(function (s) { return (state.tkFilter === "all" || T[s].g === state.tkFilter) && (!q || s.toLowerCase().indexOf(q) >= 0 || T[s].n.toLowerCase().indexOf(q) >= 0 || T[s].s.toLowerCase().indexOf(q) >= 0); });
     $("#tk-body").innerHTML = rows.map(function (s) {
@@ -983,6 +986,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   /* ================= SOURCES ================= */
   var STL = { sample: "Sampled in this prototype", next: "Connects next", later: "On the list" };
   function renderSources() {
+    if (KX.srcView) { $("#src-wrap").innerHTML = KX.srcView() + (KX.sourcesExtra ? KX.sourcesExtra() : ""); return; }
     var n = { sample: 0, next: 0, later: 0 }; K.sources.forEach(function (s) { n[s[5]]++; });
     var rows = K.sources.filter(function (s) { return state.srcFilter === "all" || s[5] === state.srcFilter; });
     $("#src-wrap").innerHTML = '<span class="kick">Sources</span><h2 style="margin-top:6px">Every source the terminal can draw on</h2><p class="lede">More information means more feeds. Each row is a public source that can be pinned to a place and tied to a ticker. All but one are free.</p>' +
@@ -1067,5 +1071,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 </script>
 <script src="extra.js"></script>
 <script src="more.js"></script>
+<script src="v3.js"></script>
+<script src="stone.js"></script>
 </body>
 </html>

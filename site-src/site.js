@@ -34,6 +34,19 @@
   function mark(form, field) { $$("[aria-invalid]", form).forEach(function (e) { e.removeAttribute("aria-invalid"); }); var el = field && form.elements[field]; if (el) { el.setAttribute("aria-invalid", "true"); el.focus(); } }
   function vals(form) { var o = {}; $$("input,select,textarea", form).forEach(function (e) { if (e.name) o[e.name] = e.type === "checkbox" ? e.checked : e.value; }); return o; }
 
+  /* arrivals, pointer light on buttons, and the data point reader */
+  document.documentElement.classList.add("js");
+  var quiet = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if ("IntersectionObserver" in window && !quiet) { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -8% 0px" }); $$("[data-rise]").forEach(function (e) { io.observe(e); }); }
+  else $$("[data-rise]").forEach(function (e) { e.classList.add("in"); });
+  document.addEventListener("pointermove", function (e) { var b = e.target.closest && e.target.closest(".btn"); if (!b) return; var r = b.getBoundingClientRect(); b.style.setProperty("--bx", (e.clientX - r.left) + "px"); b.style.setProperty("--by", (e.clientY - r.top) + "px"); }, { passive: true });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pick]"); if (!b) return; var box = b.closest(".reader");
+    $$("[data-pick]", box).forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
+    $$("[data-ex]", box).forEach(function (x) { x.hidden = x.dataset.ex !== b.dataset.pick; });
+  });
+  function hello(name) { var h = new Date().getHours(), g = h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; return g + (name ? ", " + name.split(" ")[0] : "") + ". " + (h < 5 ? "The map keeps watch at this hour too." : "Here is your corner of the map."); }
+
   var me = null;
   function paint() {
     document.body.classList.toggle("in", !!me);
@@ -46,11 +59,11 @@
     $('[data-me="since"]').textContent = dt.toLocaleDateString("en-US", { month: "short" }) + " " + dd + ord + ", " + dt.getFullYear();
     $('[data-me="plan"]').textContent = paid ? "Paid" : "Free"; $('[data-me="plan"]').style.color = paid ? "var(--green)" : "var(--mute)";
     $('[data-me="includes"]').textContent = paid ? "Everything: the facts, the reads, the checks and the tied tickers." : "The full map, every company page and the facts on each data point.";
-    $("#acct-name").value = u.name || "";
+    $("#acct-name").value = u.name || ""; var hi = $("[data-hello]"); if (hi) hi.textContent = hello(u.name);
     var w = me.watch || {}, rows = [];
     (w.tickers || []).forEach(function (v) { rows.push(["tickers", v, "Ticker"]); }); (w.points || []).forEach(function (v) { rows.push(["points", v, "Data point"]); }); (w.ships || []).forEach(function (v) { rows.push(["ships", v, "Ship"]); });
     var wl = $("[data-wl]"); wl.textContent = "";
-    if (!rows.length) { var li0 = document.createElement("li"); li0.innerHTML = "<small>Nothing yet. Press Watch on a ticker, ship or data point in the terminal.</small>"; wl.appendChild(li0); }
+    if (!rows.length) { var li0 = document.createElement("li"); li0.innerHTML = "<small>Nothing perched here yet. Press Watch on a ticker, ship or data point in the terminal.</small>"; wl.appendChild(li0); }
     rows.forEach(function (r) { var li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("small"), x = document.createElement("button"); a.textContent = r[1]; b.textContent = r[2]; x.type = "button"; x.textContent = "Remove"; x.onclick = function () { me.watch[r[0]] = me.watch[r[0]].filter(function (v) { return v !== r[1]; }); api("PUT", "/api/watchlist", me.watch).then(paint); }; li.appendChild(a); li.appendChild(b); li.appendChild(x); wl.appendChild(li); });
     if (paid) $("[data-upgrade]").innerHTML = '<p style="color:var(--mute)">You are on the paid plan. Thank you.</p>';
     else if (cfg && (cfg.linkMonthly || cfg.linkYearly)) { var up = $("[data-upgrade]"); up.textContent = ""; [["linkMonthly", "priceMonthly", "monthly"], ["linkYearly", "priceYearly", "yearly"]].forEach(function (k) { if (!cfg[k[0]]) return; var a = document.createElement("a"); a.className = "btn pri sm"; a.style.marginRight = "10px"; a.href = cfg[k[0]]; a.textContent = "Upgrade, " + (cfg[k[1]] || k[2]); up.appendChild(a); }); }
@@ -64,7 +77,7 @@
   var FORMS = {
     login: function (f, v) { return api("POST", "/api/auth/login", { email: v.email, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field || "password"); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = nextPath(); }); },
     signup: function (f, v) { return api("POST", "/api/auth/signup", { name: v.name, email: v.email, password: v.password, agree: v.agree }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = TERMINAL; }); },
-    contact: function (f, v) { return api("POST", "/api/contact", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Thank you. Your message is with us and we will reply by email.", "ok"); }); },
+    contact: function (f, v) { return api("POST", "/api/contact", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Thank you. Your message is with us and a person will reply by email.", "ok"); }); },
     name: function (f, v) { return api("PATCH", "/api/me", { name: v.name }).then(function (r) { if (r.ok) { me.user = r.data.user; say(f, "Saved.", "ok"); } else say(f, r.data.error, "err"); }); },
     password: function (f, v) { return api("POST", "/api/me/password", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Password changed.", "ok"); }); },
     "delete": function (f, v) { return api("DELETE", "/api/me", { password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } me = null; go("/"); paint(); }); }

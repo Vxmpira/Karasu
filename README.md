@@ -10,6 +10,8 @@ Karasu is a research tool. Nothing in it is investment advice.
 |---|---|
 | `web/` | The public site, built from `site-src/`: front page, login, sign-up, contact, account, terms, privacy, disclosure. |
 | `web/app/` | The terminal: map, tickers, desks, sources. Only signed-in accounts can load it. |
+| `web/app/v3.css`, `web/app/v3.js` | The current look and layouts: the map control bar, the phone tabs, the ticker screener, the desk briefing, the sources pipeline and the status-bar notes. |
+| `site-src/stone.js` | The BlackCrown stone backdrop (black marble, gold inlay, slow ink). `npm run site` copies it to `web/` and `web/app/`. |
 | `web/app/data.js` | Data points, ties, tickers, desks and sources. Entered by hand until collectors replace it. |
 | `web/app/apis.json` | The record of every outside service Karasu needs. Single source of truth. |
 | `web/app/companies.json` | Listed companies. A stand-in built from public lists. `npm run companies` rebuilds it from SEC EDGAR. |

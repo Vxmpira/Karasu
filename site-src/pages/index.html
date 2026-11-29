@@ -1,13 +1,23 @@
-<!--{"file":"index.html","path":"/","title":"Karasu: the real-world events behind a ticker","desc":"Karasu ties ships, ports, feedyards and contract awards to the stocks and futures they touch. Each data point shows what was seen, what it likely means, and how to check it."}-->
-<section class="band hero"><div class="wrap">
+<!--{"file":"index.html","path":"/","stone":"tide","title":"Karasu: the real-world events behind a ticker","desc":"Karasu ties ships, ports, feedyards and contract awards to the stocks and futures they touch. Each data point shows what was seen, what it likely means, and how to check it."}-->
+<section class="band hero" data-ink="right"><div class="wrap">
   <div>
     <p class="kick">Market intelligence terminal</p>
     <h1 style="margin-top:16px">The <span style="white-space:nowrap">real-world</span> events behind a ticker, on one map.</h1>
     <p class="lede">Karasu ties ships, ports, feedyards and contract awards to the stocks and futures they touch. Every data point shows what was seen, what it likely means, and how to check it yourself.</p>
-    <div class="cta"><a class="btn pri when-out" href="/signup">Create a free account</a><a class="btn pri when-in" href="/app/">Open the terminal</a><a class="btn" href="/#read">See how a data point reads</a></div>
+    <div class="cta"><a class="btn pri when-out" href="/signup">Create a free account <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn pri when-in" href="/app/">Open the terminal <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/#read">See how a data point reads</a></div>
     <p class="fine">Free plan, no card. A research tool, not investment advice.</p>
+    <a class="latest" href="/#read"><b>Latest on the map</b><time>{{latest_when}}</time><span>{{latest_text}}</span></a>
   </div>
-  <figure class="shot"><img src="img/shot-map.jpg" width="1440" height="900" alt="The Karasu map over the Persian Gulf: tankers on their lanes, a cluster at Hormuz, and a selected ship's details in the side panel."><figcaption>The Persian Gulf view. Tankers, chokepoints and loading terminals, with one ship selected.</figcaption></figure>
+  <figure class="shot">
+    <div class="shotimg">
+      <picture><source media="(max-width:640px)" srcset="img/shot-phone.jpg"><img src="img/shot-map.jpg" width="1440" height="900" alt="The Karasu map with the Strait of Hormuz selected: tankers on their lanes, and a panel showing what was seen, the ships nearby and the read."></picture>
+      <span class="pin" style="left:49.6%;top:35.3%;--d:0" aria-hidden="true"><span>A chokepoint. Open it for the read.</span></span>
+      <span class="pin" style="left:59.4%;top:57.2%;--d:1" aria-hidden="true"><span>Every ship can be opened.</span></span>
+      <span class="pin l" style="right:24.9%;top:88%;--d:2" aria-hidden="true"><span>What it likely means, and how to check.</span></span>
+    </div>
+    <ul class="pins-list"><li>Open any chokepoint, port or award for its read.</li><li>Every ship on the map can be opened.</li><li>Each one says what it likely means, and how to check.</li></ul>
+    <figcaption>The map with the Strait of Hormuz open.</figcaption>
+  </figure>
 </div></section>
 
 <section class="band" aria-label="At a glance"><div class="facts">
@@ -17,34 +27,64 @@
   <div><b>{{sources}}</b><span>public sources in the catalog</span></div>
 </div></section>
 
-<section class="band" id="read"><div class="wrap">
-  <div class="head"><div><p class="kick">How a data point reads</p><h2>Four parts, the same every time.</h2></div><p class="lede">A headline tells you something happened. A Karasu data point also tells you how much it matters, to whom, and what would prove it wrong. This one is real: it went on the map on Nov 16th.</p></div>
-  <ol class="steps">
-    <li><span class="n">01</span><h3>What we see</h3><p>The fact, with its source and date.</p><blockquote>Tyson's beef unit lost $171M, adjusted, in the quarter to Oct 3rd. Beef volume fell 6% on limited cattle supplies.</blockquote></li>
-    <li><span class="n">02</span><h3>The read</h3><p>Direction, weight and time horizon, in plain English.</p><blockquote>Confirms tight cattle. Weight: high. Horizon: quarters. Scarce cattle cost more than packers can pass on.</blockquote></li>
-    <li><span class="n">03</span><h3>How to check it</h3><p>Numbered steps that would confirm the read or flip it.</p><blockquote>A smaller loss than the company guides would mean the squeeze is easing. More cattle entering feedyards is the first sign of relief.</blockquote></li>
-    <li><span class="n">04</span><h3>Tied to</h3><p>The tickers and futures it touches, and what it does to each.</p><blockquote>Hurts TSN and JBS. Helps live cattle and feeder cattle futures. Helps PPC, as shoppers switch to chicken.</blockquote></li>
-  </ol>
+<section class="band" id="read" data-ink="left"><div class="wrap">
+  <div class="head" data-rise><div><p class="kick di">How a data point reads</p><h2>Four parts, the same every time.</h2></div><p class="lede">A headline tells you something happened. A Karasu data point also tells you how much it matters, to whom, and what would prove it wrong. These three are real. Pick one.</p></div>
+  <div class="reader" data-rise>
+    <div class="pick" role="tablist" aria-label="Pick a data point">
+      <button type="button" role="tab" aria-selected="true" data-pick="tsn">Tyson results<small>Livestock · Nov 16th</small></button>
+      <button type="button" role="tab" aria-selected="false" data-pick="la">Port of Los Angeles<small>Goods · Nov 12th</small></button>
+      <button type="button" role="tab" aria-selected="false" data-pick="hii">Carrier overhaul award<small>Contracts · Sep 2026</small></button>
+    </div>
+    <ol class="steps" data-ex="tsn">
+      <li><span class="n">01</span><h3>What we see</h3><p>The fact, its source and its date.</p><p class="live">Tyson's beef unit lost $171M, adjusted, in the quarter to Oct 3rd. Beef volume fell 6% on limited cattle supplies.<span class="srcline">Tyson Foods results, reported Nov 16th</span></p></li>
+      <li><span class="n">02</span><h3>The read</h3><p>Direction, weight and horizon.</p><p class="live"><b>Confirms tight cattle.</b> Weight high, horizon quarters. Scarce cattle cost more than packers can pass on, so the squeeze lands on the beef margin.</p></li>
+      <li><span class="n">03</span><h3>How to check it</h3><p>What confirms it, or flips it.</p><p class="live">A smaller loss than the company guides would mean the squeeze is easing. More cattle entering feedyards is the first sign of relief.</p></li>
+      <li><span class="n">04</span><h3>Tied to</h3><p>The tickers it touches.</p><p class="live"><span class="tag m">Hurts TSN</span><span class="tag m">Hurts JBS</span><span class="tag p">Helps live cattle</span><span class="tag p">Helps feeder cattle</span><span class="tag p">Helps PPC</span><span class="srcline">Shoppers switch to chicken when beef gets expensive.</span></p></li>
+    </ol>
+    <ol class="steps" data-ex="la" hidden>
+      <li><span class="n">01</span><h3>What we see</h3><p>The fact, its source and its date.</p><p class="live">1,026,872 container units in October, the busiest October on record. Loaded imports rose 25% on the year. Loaded exports fell 7%.<span class="srcline">Port of Los Angeles, reported Nov 12th</span></p></li>
+      <li><span class="n">02</span><h3>The read</h3><p>Direction, weight and horizon.</p><p class="live"><b>Bullish for US goods demand.</b> Weight high, horizon weeks to a quarter. Imports at a record pace mean retailers are still stocking shelves. Falling exports are the soft spot.</p></li>
+      <li><span class="n">03</span><h3>How to check it</h3><p>What confirms it, or flips it.</p><p class="live">November volume: a drop would end a five-month run. A dockworker strike threat was deferred, not removed.</p></li>
+      <li><span class="n">04</span><h3>Tied to</h3><p>The tickers it touches.</p><p class="live"><span class="tag p">Helps UNP</span><span class="tag p">Helps JBHT</span><span class="tag p">Helps ZIM</span><span class="tag p">Helps MATX</span><span class="tag d">Depends WMT</span><span class="tag d">Depends TGT</span><span class="srcline">For importers, stock that does not sell becomes markdowns.</span></p></li>
+    </ol>
+    <ol class="steps" data-ex="hii" hidden>
+      <li><span class="n">01</span><h3>What we see</h3><p>The fact, its source and its date.</p><p class="live">A $5.10B Navy contract to refuel and overhaul the aircraft carrier USS Harry S. Truman, finalized at the end of September.<span class="srcline">Defense Department daily contract announcements, Sep 2026</span></p></li>
+      <li><span class="n">02</span><h3>The read</h3><p>Direction, weight and horizon.</p><p class="live"><b>Bullish for HII.</b> Weight high, horizon years. Years of shipyard work under one contract, and one piece of a larger wave: HII booked $32.4B of new awards in the third quarter.</p></li>
+      <li><span class="n">03</span><h3>How to check it</h3><p>What confirms it, or flips it.</p><p class="live">Fourth-quarter backlog, where the award first appears. It is an incentive contract, so cost overruns come out of the yard's profit.</p></li>
+      <li><span class="n">04</span><h3>Tied to</h3><p>The tickers it touches.</p><p class="live"><span class="tag p">Helps HII</span><span class="tag p">Helps BWXT</span><span class="tag p">Helps CW</span><span class="srcline">Sized against HII's $3.54B quarter, so a $5B award and a $17M award do not look the same.</span></p></li>
+    </ol>
+    <p class="foot"><span><b>Free plan</b> part 01 on every data point</span><span><b>Paid plan</b> parts 02 to 04</span></p>
+  </div>
+</div></section>
+
+<section class="band" id="notes" data-ink="center"><div class="wrap">
+  <div class="head" data-rise><div><p class="kick">Field notes</p><h2>What a crow would notice.</h2></div><p class="lede">Crows watch one place for a long time and remember what changed. Three things on the map that a headline would have walked past.</p></div>
+  <ul class="notes">
+    <li data-rise style="--d:0"><div class="meta"><span class="g c"></span><time>Nov 4th · off Fujairah</time></div><p>A tanker sat at anchor for 76 days, then stopped reporting.</p><small>AL BATEEN, riding empty. One ship proves nothing. It is the kind of thing worth watching for company.</small></li>
+    <li data-rise style="--d:1"><div class="meta"><span class="g s"></span><time>Oct 22nd and Nov 12th · Los Angeles</time></div><p>The railroad and the port told the same story, three weeks apart.</p><small>Union Pacific's intermodal volume rose 11%. Then the port posted its busiest October on record.</small></li>
+    <li data-rise style="--d:2"><div class="meta"><span class="g r"></span><time>Jul 29th · Groton, CT</time></div><p>$11.9B of submarines, and only two yards build them.</p><small>General Dynamics and HII. Both yards have run behind, so delivery schedules are the check.</small></li>
+  </ul>
 </div></section>
 
 <section class="band" id="product"><div class="wrap">
-  <div class="head"><div><p class="kick">What is inside</p><h2>Open a place, a ship or a company and follow the thread.</h2></div><p class="lede">Everything links. A state leads to its companies, a company to its contract awards, an award to the place it is performed.</p></div>
-  <div class="row"><figure class="shot"><img src="img/shot-state.jpg" width="1440" height="900" loading="lazy" alt="The United States view with Texas selected, showing its data points and listed companies."></figure><div><h3>The map</h3><p>Zoom from the whole world to a single port. Select a ship for its speed, course, draught and destination. Select a state or a country for its data points and the listed companies based there.</p><ul class="ticks"><li>Ships you can select, with a count of how many are stopped near any chokepoint</li><li>A filter that shows only the ships that are not moving</li><li>Lines from each data point to the ones it connects to</li></ul></div></div>
-  <div class="row flip"><figure class="shot"><img src="img/shot-ticker.jpg" width="1440" height="900" loading="lazy" alt="The HII ticker page with its latest results and the contract awards tied to it."></figure><div><h3>Tickers</h3><p>{{companies}} listed companies. Where data points touch a company, its page shows each one and whether it helps or hurts. Contract awards are sized against the company's quarterly revenue, so a $5B award and a $17M award do not look the same.</p><ul class="ticks"><li>A watchlist for tickers, ships and data points</li><li>Copy any read with its source and date</li></ul></div></div>
-  <div class="row"><figure class="shot"><img src="img/shot-desk.jpg" width="1440" height="900" loading="lazy" alt="The Contracts desk: every award on the map in a table, sized against company revenue."></figure><div><h3>Desks</h3><p>One desk per subject, with the whole picture in one place: energy, goods, livestock and contracts. Each has its own read, the checks behind it, and the supply chain from source to shelf.</p></div></div>
+  <div class="head" data-rise><div><p class="kick sq">What is inside</p><h2>Open a place, a ship or a company and follow the thread.</h2></div><p class="lede">Everything links. A state leads to its companies, a company to its contract awards, an award to the place it is performed.</p></div>
+  <div class="row" data-rise><figure class="shot"><img src="img/shot-state.jpg" width="1440" height="900" loading="lazy" alt="The United States view with Texas selected, showing its data points and listed companies."></figure><div><h3>The map</h3><p>Zoom from the whole world to a single port. Open a ship for its speed, course, draught and destination. Open a state or a country for its data points and the listed companies based there.</p><ul class="ticks"><li>A count of how many ships are stopped near any chokepoint</li><li>One tap to show only the ships that are not moving</li><li>Lines from each data point to the ones it connects to</li></ul></div></div>
+  <div class="row flip" data-rise><figure class="shot"><img src="img/shot-ticker.jpg" width="1440" height="900" loading="lazy" alt="The ticker screener beside the HII page, with its latest results and the data points tied to it."></figure><div><h3>Tickers</h3><p>{{companies}} listed companies in a screener you can sort and filter. Where data points touch a company, its page shows each one and whether it helps or hurts. Contract awards are sized against quarterly revenue.</p><ul class="ticks"><li>A watchlist for tickers, ships and data points</li><li>Copy any read with its source and date</li></ul></div></div>
+  <div class="row" data-rise><figure class="shot"><img src="img/shot-desk.jpg" width="1440" height="900" loading="lazy" alt="The Contracts desk: the desk read first, then the awards on the map sized against company revenue."></figure><div><h3>Desks</h3><p>One briefing per subject: energy, goods, livestock and contracts. The read comes first, then the numbers behind it, then the evidence, from source to shelf.</p></div></div>
+  <div class="row flip" data-rise><figure class="phone"><img src="img/shot-phone.jpg" width="780" height="1560" loading="lazy" alt="Karasu on a phone: the map with the Strait of Hormuz selected and four tabs along the bottom."></figure><div><h3>In your pocket</h3><p>The whole terminal fits a phone. Four tabs along the bottom, one bar for the map controls, and a tap on anything for its details.</p><ul class="ticks"><li>Nothing to install. It runs in the browser.</li><li>Your watchlist follows you between devices</li></ul></div></div>
 </div></section>
 
 <section class="band" id="fit"><div class="wrap">
-  <div class="head"><div><p class="kick">Is it for you</p><h2>Who Karasu fits, and who it does not.</h2></div><p class="lede">We would rather you know before you sign up.</p></div>
-  <div class="two">
+  <div class="head" data-rise><div><p class="kick ri">Is it for you</p><h2>Who Karasu fits, and who it does not.</h2></div><p class="lede">We would rather you know before you sign up.</p></div>
+  <div class="two" data-rise>
     <div><h3>A good fit if you</h3><ul class="ticks"><li>want the reason behind a move, with a source you can open</li><li>research companies through what they ship, win and report</li><li>follow energy, cattle, freight or defense names and want the physical picture</li><li>would rather check a claim than take it on trust</li></ul></div>
     <div><h3>Not the right tool if you</h3><ul class="ticks no"><li>want buy and sell signals. Karasu does not give them.</li><li>need real-time quotes. Prices here are delayed.</li><li>need charts, order flow or tick data</li><li>need an institutional risk and portfolio system</li></ul></div>
   </div>
 </div></section>
 
 <section class="band" id="coverage"><div class="wrap">
-  <div class="head"><div><p class="kick">Coverage</p><h2>Early access, and honest about it.</h2></div><p class="lede">Every data point carries its source and its date, so you always know how fresh it is. This is where each layer stands today.</p></div>
-  <div class="scroller"><table>
+  <div class="head" data-rise><div><p class="kick di">Coverage</p><h2>Early access, and honest about it.</h2></div><p class="lede">Every data point carries its source and its date, so you always know how fresh it is. This is where each layer stands today.</p></div>
+  <div class="scroller" data-rise><table>
     <thead><tr><th>Layer</th><th>What it shows</th><th>How it updates</th><th>Status</th></tr></thead>
     <tbody>
       <tr><td>Ships</td><td>Tankers and cargo ships: position, speed, draught, destination</td><td>Continuously, from shore stations</td><td class="s on">Live feed</td></tr>
@@ -58,24 +98,26 @@
   <p class="fine" style="max-width:80ch">Loaded by hand means a person entered the figure from the named source while its automatic feed is being connected. Ship positions come from shore stations, so coverage thins out in mid-ocean.</p>
 </div></section>
 
-<section class="band" id="pricing"><div class="wrap">
-  <div class="head"><div><p class="kick">Pricing</p><h2>Start free. Pay when the reads are worth it to you.</h2></div><p class="lede">The free plan shows you what happened. The paid plan adds what it means and how to check it.</p></div>
-  <div class="two">
+<section class="band" id="pricing" data-ink="right"><div class="wrap">
+  <div class="head" data-rise><div><p class="kick">Pricing</p><h2>Start free. Pay when the reads are worth it to you.</h2></div><p class="lede">The free plan shows you what happened. The paid plan adds what it means and how to check it.</p></div>
+  <div class="two" data-rise>
     <div><h3>Free</h3><p class="price">$0</p><p class="sub">No card needed.</p><ul class="ticks"><li>The full map, with ships, states and countries</li><li>Every listed company's page</li><li>What we see on every data point, with source and date</li><li>Watchlist</li></ul><p style="margin-top:22px"><a class="btn when-out" href="/signup">Create a free account</a><a class="btn when-in" href="/app/">Open the terminal</a></p></div>
     <div><h3>Paid</h3><p class="price"><span data-price>Price to be announced</span></p><p class="sub" data-price-note>The paid plan opens soon. Free accounts will be able to upgrade from the account page.</p><ul class="ticks"><li>Everything in Free</li><li>The read on every data point: direction, weight, horizon</li><li>How to check it, step by step</li><li>Tied tickers, and whether each is helped or hurt</li><li>Desk reads and the connections between data points</li></ul><p style="margin-top:22px"><a class="btn pri" href="/signup" data-buy>Start free, upgrade when it opens</a></p></div>
   </div>
 </div></section>
 
 <section class="band"><div class="wrap">
-  <div class="head"><div><p class="kick">Questions</p><h2>What people ask first.</h2></div><span></span></div>
+  <div class="head" data-rise><div><p class="kick sq">Questions</p><h2>What people ask first.</h2></div><span></span></div>
   <dl class="faq">
     <div><dt>Is this investment advice?</dt><dd>No. Karasu is a research tool. It shows data and explains what it may mean. It never tells you to buy or sell, and nothing in it is a recommendation. Read the <a href="/disclosure">disclosure</a>.</dd></div>
     <div><dt>Where does the data come from?</dt><dd>Public sources: ship position broadcasts, government contract records, agriculture department reports, port authority releases and company filings. Every data point names its source.</dd></div>
     <div><dt>Are the ships real time?</dt><dd>Positions arrive continuously from shore stations and the map refreshes every few seconds. Ships far from shore can go unreported until they come back into range.</dd></div>
     <div><dt>Are the prices real time?</dt><dd>No. Any price in Karasu is delayed or end of day. Use your broker or charting platform for live quotes.</dd></div>
     <div><dt>What do I get for free?</dt><dd>The whole map and every company page, with the facts on each data point. The read, the checks and the tied tickers are on the paid plan.</dd></div>
+    <div><dt>Why a crow?</dt><dd>Karasu is Japanese for crow. Crows watch a place closely, remember what they saw, and notice when something changes. That is the job.</dd></div>
     <div><dt>Who makes Karasu?</dt><dd>BlackCrownVxJ.LLC, the company behind Korvus, a news and analysis terminal for index futures traders.</dd></div>
+    <div><dt>Does it work on a phone?</dt><dd>Yes. The terminal runs in the browser and has its own phone layout, so there is nothing to install.</dd></div>
   </dl>
 </div></section>
 
-<section class="band end"><div class="wrap"><div><h2>See the map for yourself.</h2><p class="lede" style="margin-top:10px">A free account takes a minute and needs no card.</p></div><div class="cta"><a class="btn pri when-out" href="/signup">Create a free account</a><a class="btn pri when-in" href="/app/">Open the terminal</a><a class="btn" href="/contact">Ask a question first</a></div></div></section>
+<section class="band end" data-ink="calm"><div class="wrap"><div><h2>See the map for yourself.</h2><p class="lede" style="margin-top:10px">A free account takes a minute and needs no card.</p><p class="aside">If it is not for you, you will know in five minutes. That is fine by us.</p></div><div class="cta"><a class="btn pri when-out" href="/signup">Create a free account <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn pri when-in" href="/app/">Open the terminal <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/contact">Ask a question first</a></div></div></section>
