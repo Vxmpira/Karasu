@@ -15,9 +15,11 @@
     { id: "eia", name: "US Energy Information Administration", at: Date.now() - 3.6e6, readings: [
       { label: "US crude oil in storage", text: "421.0M barrels", change: "down 3.1M on the week", period: "Sample week", desk: "energy", sym: "/CL" },
       { label: "US refineries running at", text: "92.3%", change: "up 1.2 points on the week", period: "Sample week", desk: "energy" }] },
-    { id: "fred", name: "FRED (St. Louis Fed)", at: Date.now() - 5 * 3.6e6, readings: [
-      { label: "10-year Treasury yield", text: "4.21%", change: "down 0.04 points on the day", period: "Sample day", desk: "macro" }],
-      notice: "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. By using these figures you agree to the FRED® API terms of use.", terms: "https://fred.stlouisfed.org/docs/api/terms_of_use.html" }];
+    { id: "treasury", name: "US Treasury", at: Date.now() - 5 * 3.6e6, readings: [
+      { label: "2-year Treasury yield", text: "3.60%", change: "down 0.02 points on the day", period: "Sample day", desk: "macro" },
+      { label: "10-year Treasury yield", text: "4.21%", change: "down 0.04 points on the day", period: "Sample day", desk: "macro" }] },
+    { id: "bls", name: "Bureau of Labor Statistics", at: Date.now() - 20 * 3.6e6, readings: [
+      { label: "US unemployment rate", text: "4.4%", change: "up 0.1 points on the month", period: "Sample month", desk: "macro" }] }];
   function ago(ms) { var m = Math.max(0, (Date.now() - ms) / 60000); return m < 2 ? "just now" : m < 90 ? Math.round(m) + " minutes ago" : m < 2880 ? Math.round(m / 60) + " hours ago" : Math.round(m / 1440) + " days ago"; }
   function pick(test) { var out = []; F.forEach(function (s) { s.readings.forEach(function (r) { if (test(r)) out.push({ r: r, s: s }); }); }); return out; }
   function tone(c) { return /^up /.test(c) ? " up" : /^down /.test(c) ? " down" : ""; }
@@ -36,6 +38,14 @@
   X.deskLive = function (desk, body) {
     var rows = pick(function (r) { return r.desk === desk; }); if (!rows.length || !body) return;
     var el = document.createElement("section"); el.className = "blk lv"; el.innerHTML = block("Live readings", rows, true); body.appendChild(el);
+  };
+  /* Macro has no written desk yet, so its live readings are the desk: one block per source, with what each is for */
+  var MACRO = { nyfed: "The rate banks pay each other overnight, and what the Fed is steering toward.", treasury: "What the government pays to borrow, from three months to thirty years.", bls: "The monthly jobs and prices reports that move rate expectations.", fred: "Series collected by the St. Louis Fed." };
+  X.extraDesks = function () { return pick(function (r) { return r.desk === "macro"; }).length ? [{ k: "macro", title: "Macro", color: "#B9A6FF" }] : []; };
+  X.deskOther = function (k) {
+    var src = F.filter(function (s) { return s.readings.some(function (r) { return r.desk === k; }); });
+    return '<section class="blk lv dk-intro"><h3 class="kick lv-h">Macro' + tag() + '</h3><p class="lede">Rates, jobs and prices, read straight from the agencies that publish them. This desk shows figures only. It has no written read yet, so nothing here says what the numbers mean for a stock.</p></section>' +
+      src.map(function (s) { var rows = s.readings.filter(function (r) { return r.desk === k; }); return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + '<span class="lv-when">' + (sample ? "sample" : "updated " + ago(s.at)) + "</span></h3>" + (MACRO[s.id] ? '<p class="lv-about">' + MACRO[s.id] + "</p>" : "") + '<div class="lv-grid">' + rows.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("");
   };
   /* a ticker or a future: the readings tied to it */
   X.tickerLive = function (sym) {

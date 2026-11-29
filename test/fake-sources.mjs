@@ -1,0 +1,31 @@
+// Stand-ins for the outside services, answering in each one's real shape. Used by the tests and by manual checks.
+export const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+export const NOW = () => new Date("2026-11-29T09:00:00Z");
+export function fake(calls = []) {
+  return async (url, opts = {}) => {
+    calls.push(url);
+    if (url.includes("publicreporting.cftc.gov")) return json([
+      { cftc_contract_market_code: "067651", market_and_exchange_names: "WTI-PHYSICAL - NEW YORK MERCANTILE EXCHANGE", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "250000", m_money_positions_short_all: "70000", open_interest_all: "1900000" },
+      { cftc_contract_market_code: "054642", market_and_exchange_names: "BUTTER (CASH SETTLED) - CHICAGO MERCANTILE EXCHANGE", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "5", m_money_positions_short_all: "9", open_interest_all: "100" },
+      { cftc_contract_market_code: "067651", report_date_as_yyyy_mm_dd: "2026-11-17T00:00:00.000", m_money_positions_long_all: "240000", m_money_positions_short_all: "72000", open_interest_all: "1880000" },
+      { cftc_contract_market_code: "057642", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "90000", m_money_positions_short_all: "110000", open_interest_all: "350000" }]);
+    if (url.includes("api.usaspending.gov")) { const k = JSON.parse(opts.body).keyword; return json({ results: k === "LOCKHEED MARTIN" ? [{ name: "LOCKHEED MARTIN AERONAUTICS", recipient_level: "C", amount: 2e10 }, { name: "LOCKHEED MARTIN CORPORATION", recipient_level: "P", amount: 5.12e10 }] : k === "PALANTIR" ? [{ name: "PALANTIR USG, INC.", recipient_level: "R", amount: 9.5e8 }] : k === "BWX TECHNOLOGIES" ? [{ name: "BWX TECHNOLOGIES, INC.", recipient_level: "P", amount: 1.44e8 }] : k === "BWXT" ? [{ name: "BWXT NUCLEAR OPERATIONS GROUP, INC.", recipient_level: "C", amount: 2.3e9 }, { name: "BWXT ZERO", recipient_level: "C", amount: 0 }] : [] }); }
+    if (url.includes("api.eia.gov")) { if (!url.includes("api_key=eia-secret-key")) return json({ error: "bad key" }, 403); return json({ response: { data: url.includes("WPULEUS3") ? [{ period: "2026-11-20", value: "92.3" }, { period: "2026-11-13", value: 91.1 }] : [{ period: "2026-11-13", value: 424100 }, { period: "2026-11-20", value: "421000" }] } }); }
+    if (url.includes("api.stlouisfed.org")) { const cpi = url.includes("CPIAUCSL"); return json({ observations: cpi ? Array.from({ length: 14 }, (_, i) => ({ date: `2026-${String(10 - (i % 10)).padStart(2, "0")}-01`, value: String(330 - i * 0.8) })) : [{ date: "2026-11-27", value: "." }, { date: "2026-11-26", value: "4.21" }, { date: "2026-11-25", value: "4.25" }] }); }
+    if (url.includes("markets.newyorkfed.org")) return json({ refRates: url.includes("effr") ? [{ effectiveDate: "2026-11-25", percentRate: 3.83 }, { effectiveDate: "2026-11-27", type: "EFFR", percentRate: 3.88, targetRateFrom: 3.75, targetRateTo: 4.0, volumeInBillions: 98 }] : [{ effectiveDate: "2026-11-27", percentRate: 3.91 }] });
+    if (url.includes("home.treasury.gov")) { const d = (date, m3, y2, y10, y30) => `<entry><content><m:properties><d:NEW_DATE m:type="Edm.DateTime">${date}T00:00:00</d:NEW_DATE><d:BC_3MONTH m:type="Edm.Double">${m3}</d:BC_3MONTH><d:BC_2YEAR m:type="Edm.Double">${y2}</d:BC_2YEAR><d:BC_10YEAR m:type="Edm.Double">${y10}</d:BC_10YEAR><d:BC_30YEAR m:type="Edm.Double">${y30}</d:BC_30YEAR></m:properties></content></entry>`; return json(url.endsWith("202611") ? `<feed>${d("2026-11-25", 3.9, 3.62, 4.25, 4.8)}${d("2026-11-27", 3.88, 3.6, 4.21, 4.79)}</feed>` : "<feed></feed>"); }
+    if (url.includes("fiscaldata.treasury.gov")) return json({ data: [{ record_date: "2026-11-26", tot_pub_debt_out_amt: "39412000000000.10" }, { record_date: "2026-11-25", tot_pub_debt_out_amt: "39400500000000.00" }] });
+    if (url.includes("api.bls.gov")) { const b = JSON.parse(opts.body), m = (year, mo, value) => ({ year: String(year), period: "M" + String(mo).padStart(2, "0"), periodName: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][mo - 1], value: String(value) });
+      return json({ status: "REQUEST_SUCCEEDED", registered: Boolean(b.registrationkey), version: url.includes("/v2/") ? 2 : 1, Results: { series: [
+        { seriesID: "LNS14000000", data: [m(2026, 10, 4.4), m(2026, 9, 4.3), { year: "2026", period: "M13", periodName: "Annual", value: "4.2" }] },
+        { seriesID: "CES0000000001", data: [m(2026, 10, 160119), m(2026, 9, 160000), m(2026, 8, 160050)] },
+        { seriesID: "CUUR0000SA0", data: [m(2026, 10, 334.2), m(2026, 9, 333.9), m(2025, 10, "-"), m(2025, 9, 324.8)] },
+        { seriesID: "CUUR0000SA0L1E", data: [m(2026, 10, 340.0), m(2026, 9, 339.0), m(2025, 10, 330.1), m(2025, 9, 329.5)] },
+        { seriesID: "CES0500000003", data: [] }] } }); }
+    if (url.includes("quickstats.nass.usda.gov")) { const r = (short_desc, year, ref, Value, extra = {}) => ({ short_desc, year, reference_period_desc: ref, Value, domaincat_desc: "FEEDLOT CAPACITY: (1,000 OR MORE HEAD)", ...extra });
+      if (url.includes("agg_level_desc=STATE")) return url.includes("state_alpha=NE&state_alpha=KS&state_alpha=TX") ? json({ data: [r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF NOV", "2,570,000", { state_alpha: "NE" }), r("CATTLE, ON FEED - INVENTORY", 2025, "FIRST OF NOV", "2,640,000", { state_alpha: "NE" }), r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF NOV", "2,700,000", { state_alpha: "TX" })] }) : json({}, 400);
+      return json({ data: [r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF NOV", "11,590,000"), r("CATTLE, ON FEED - INVENTORY", 2025, "FIRST OF NOV", "11,706,000"), r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF JAN", "14,000,000", { domaincat_desc: "NOT SPECIFIED" }), r("CATTLE, ON FEED - INVENTORY", 2026, "YEAR", "1"), r("CATTLE, ON FEED - PLACEMENTS, MEASURED IN HEAD", 2026, "OCT", "1,950,000"), r("CATTLE, ON FEED - PLACEMENTS, MEASURED IN HEAD", 2025, "OCT", "2,040,000"), r("CATTLE, ON FEED - SALES FOR SLAUGHTER, MEASURED IN HEAD", 2026, "OCT", " (D)")] }); }
+    return json({}, 404);
+  };
+}
+

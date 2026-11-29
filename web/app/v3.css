@@ -110,6 +110,9 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
 .lv-n{font-size:11px;line-height:1.4;color:var(--dim);margin-top:5px;padding-top:6px;border-top:1px solid var(--rule)}
 .lv-notice{font-size:12px;line-height:1.5;color:var(--mute);margin-top:12px}.lv-notice a{color:var(--bone)}
 .lv-tk{margin:14px 0 4px}
+#dk-body.dk-live>.lv{order:0}
+.dk-intro .lede{color:var(--mute);font-size:14.5px;line-height:1.55;max-width:86ch}
+.lv-about{font-size:13px;color:var(--mute);margin:-4px 0 12px}
 .lv-all{display:grid;gap:14px;margin-bottom:34px}.lv-all .lede{margin-bottom:4px}
 /* profile tab */
 .pf{padding:28px clamp(20px,3vw,44px) 44px;display:grid;gap:20px;align-content:start}
