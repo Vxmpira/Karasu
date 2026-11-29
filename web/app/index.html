@@ -442,6 +442,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
       <a href="#tickers" data-view="tickers">Tickers</a>
       <a href="#desks" data-view="desks">Desks</a>
       <a href="#sources" data-view="sources">Sources</a>
+      <a href="#profile" data-view="profile">Profile</a>
     </nav>
     <div class="search">
       <input id="q" type="search" placeholder="Search a ticker, company or place" autocomplete="off" aria-label="Search tickers, companies and places">
@@ -532,6 +533,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     </section>
 
     <section id="v-sources" class="view" hidden aria-label="Sources"><div class="src-wrap" id="src-wrap"></div></section>
+    <section id="v-profile" class="view" hidden aria-label="Profile"><div class="pf" id="pf"></div></section>
   </main>
 
   <footer class="status">
@@ -895,7 +897,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     if (t.mix) { var tot = t.mix.reduce(function (a, m) { return a + m[1]; }, 0); right += '<div class="blk"><h3 class="kick">Revenue mix, last quarter</h3><div class="mixbar">' + t.mix.map(function (m) { return '<i style="width:' + (m[1] / tot * 100) + "%;background:" + m[2] + '"></i>'; }).join("") + '</div><div class="mixleg">' + t.mix.map(function (m) { return '<span><i class="sw2" style="background:' + m[2] + '"></i><b>$' + m[1] + "M</b> " + esc(m[0]) + " · " + (m[1] / tot * 100).toFixed(1) + "%</span>"; }).join("") + "</div></div>"; }
     if (t.read && paid()) right += '<div class="blk" style="margin-top:' + (t.mix ? 22 : 0) + 'px"><h3 class="kick">The read on ' + esc(sym) + "</h3>" + readBox(t.read.label, t.read.tone, t.read.weight, t.read.horizon, "", t.read.parts.map(function (p) { return '<div class="part"><h4>' + esc(p[0]) + "</h4><p>" + esc(p[1]) + "</p></div>"; }).join("")) + "</div>";
     if (!right) {
-      var ch = []; rows.forEach(function (x) { x.p.checks.forEach(function (k) { if (ch.indexOf(k) < 0 && ch.length < 4) ch.push(k); }); });
+      var ch = []; rows.forEach(function (x) { (x.p.checks || []).forEach(function (k) { if (ch.indexOf(k) < 0 && ch.length < 4) ch.push(k); }); });
       right = paid() ? '<div class="blk"><h3 class="kick">How to check it</h3>' + checksHTML(ch) + "</div>" : lockHTML();
     }
     h += '<div class="grid2">' + sum + "<div>" + right + "</div></div>";
@@ -998,12 +1000,12 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   }
 
   /* ================= SHELL ================= */
-  var VIEWS = ["map", "tickers", "desks", "sources"];
+  var VIEWS = ["map", "tickers", "desks", "sources", "profile"];
   function show(v, push) {
     if (VIEWS.indexOf(v) < 0) v = "map"; state.view = v;
     VIEWS.forEach(function (x) { $("#v-" + x).hidden = x !== v; });
     document.querySelectorAll(".tabs a").forEach(function (a) { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    if (v === "map") { fit(); draw(); } else if (v === "tickers") renderTicker(); else if (v === "desks") renderDesk(); else renderSources();
+    if (v === "map") { fit(); draw(); } else if (v === "tickers") renderTicker(); else if (v === "desks") renderDesk(); else if (v === "profile") { if (KX.profile) KX.profile(); } else renderSources();
     if (push && location.hash !== "#" + v) { try { history.replaceState(null, "", "#" + v); } catch (e) { location.hash = v; } }
   }
   function goPoint(id) { var p = byId[id]; if (!p) return; if (!state.layers[p.layer]) { state.layers[p.layer] = true; renderLayers(); } if (!p.hot && !state.soon) { state.soon = true; renderLayers(); } show("map", true); select(p, true); if (window.innerWidth <= 920) $("#mapwrap").scrollIntoView({ block: "start" }); }
@@ -1072,6 +1074,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script src="extra.js"></script>
 <script src="more.js"></script>
 <script src="v3.js"></script>
+<script src="profile.js"></script>
 <script src="stone.js"></script>
 </body>
 </html>

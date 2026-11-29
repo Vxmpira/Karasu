@@ -62,8 +62,9 @@ export function authRoutes({ store, env, dataDir }) {
 
   r.post("/auth/logout", (req, res) => { store.closeSession(req.token); setCookie(req, res, "0".repeat(64), 0); res.json({ ok: true }); });
 
-  r.get("/me", need, (req, res) => res.set("Cache-Control", "no-store").json({ user: publicUser(req.user), watch: req.user.watch }));
+  r.get("/me", need, (req, res) => res.set("Cache-Control", "no-store").json({ user: { ...publicUser(req.user), devices: store.sessionCount(req.user.id) }, watch: req.user.watch }));
   r.patch("/me", need, (req, res) => { req.user.name = clean(req.body.name, 80); store.save(); res.json({ user: publicUser(req.user) }); });
+  r.post("/me/signout-others", need, (req, res) => { store.closeOthers(req.user.id, req.token); store.save(); res.json({ ok: true, devices: store.sessionCount(req.user.id) }); });
   r.post("/me/password", need, async (req, res) => {
     const next = String(req.body.next ?? "");
     if (!(await checkPassword(String(req.body.current ?? ""), req.user.pw))) return res.status(401).json({ error: "Your current password is not right.", field: "current" });

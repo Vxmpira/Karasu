@@ -2,6 +2,18 @@
 
 One-time setup. After this, pushes to `main` go live through the existing deploy timer.
 
+## Short path
+
+With DNS pointed at the box (step 1), these do steps 2 to 5 in one go:
+```
+cd ~ && git clone https://github.com/Vxmpira/Karasu.git karasu && cd karasu
+bash deploy/install.sh karasu.blackcrownvxj.com
+sudo certbot --nginx -d karasu.blackcrownvxj.com
+```
+The script creates `.env`, makes an admin token and prints it once, starts the service and adds the nginx site. It can be run again safely. To move to another domain later, run it again with the new name and run certbot for it.
+
+## The same steps by hand
+
 1. **DNS.** Point the Karasu domain at the box with an A record in Route 53.
 
 2. **Code.** On the box:

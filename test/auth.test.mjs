@@ -125,3 +125,14 @@ test("sessions expire", async () => {
   const st = new Store(null, { sessionDays: 0.00000001 }); const u = await st.createUser({ email: "a@b.co", name: "", password: "long enough pw" });
   const t = st.openSession(u.id); await wait(5); assert.equal(st.userFor(t), null); assert.equal(st.userFor("zz"), null);
 });
+
+test("the profile shows how many devices are signed in and can sign the others out", async () => {
+  const s = await boot(); const a = s.client(), b = s.client(); const acc = account();
+  await a.post("/api/auth/signup", acc); await b.post("/api/auth/login", { email: acc.email, password: acc.password });
+  assert.equal((await a.get("/api/me")).json.user.devices, 2);
+  assert.equal((await a.patch("/api/me", { name: "New Name" })).json.user.name, "New Name");
+  assert.deepEqual((await a.post("/api/me/signout-others", {})).json, { ok: true, devices: 1 });
+  assert.equal((await b.get("/api/me")).status, 401); assert.equal((await a.get("/api/me")).json.user.devices, 1);
+  assert.equal((await s.client().post("/api/me/signout-others", {})).status, 401);
+  s.close();
+});
