@@ -70,8 +70,12 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   });
   app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id); return s ? res.json(s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
 
-  // The latest reading from every connected source. Facts only, so both plans get them. Licensed prices stay with owner accounts.
-  app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ owner: store.owners.has(req.user.email) }) }));
+  // The latest reading from every connected source. Facts only, so both plans get them. Futures prices come as two boards:
+  // paid accounts are sent the live one, free accounts the delayed one.
+  const paid = (req) => req.user.plan === "paid";
+  app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ paid: paid(req) }) }));
+  // The futures board alone, small enough to ask for every few seconds. `every` tells the page how many seconds to wait before asking again.
+  app.get("/api/prices", (req, res) => { const source = feeds.public({ paid: paid(req), only: "korvus" })[0] || null; res.set("Cache-Control", "no-store").json({ source, every: !source ? 300 : source.tier === "live" ? 3 : 60 }); });
 
   // Which API keys are set. Reports names only, never values.
   app.get("/api/apis", (req, res) => {

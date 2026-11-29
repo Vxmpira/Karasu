@@ -2,6 +2,7 @@
 export const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
 export const NOW = () => new Date("2026-11-29T09:00:00Z");
 export function fake(calls = []) {
+  let tapeCalls = 0; // the live board moves a tick on every call, so a page can be seen updating
   return async (url, opts = {}) => {
     calls.push(url);
     if (url.includes("publicreporting.cftc.gov")) return json([
@@ -25,6 +26,13 @@ export function fake(calls = []) {
     if (url.includes("quickstats.nass.usda.gov")) { const r = (short_desc, year, ref, Value, extra = {}) => ({ short_desc, year, reference_period_desc: ref, Value, domaincat_desc: "FEEDLOT CAPACITY: (1,000 OR MORE HEAD)", ...extra });
       if (url.includes("agg_level_desc=STATE")) return url.includes("state_alpha=NE&state_alpha=KS&state_alpha=TX") ? json({ data: [r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF NOV", "2,570,000", { state_alpha: "NE" }), r("CATTLE, ON FEED - INVENTORY", 2025, "FIRST OF NOV", "2,640,000", { state_alpha: "NE" }), r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF NOV", "2,700,000", { state_alpha: "TX" })] }) : json({}, 400);
       return json({ data: [r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF NOV", "11,590,000"), r("CATTLE, ON FEED - INVENTORY", 2025, "FIRST OF NOV", "11,706,000"), r("CATTLE, ON FEED - INVENTORY", 2026, "FIRST OF JAN", "14,000,000", { domaincat_desc: "NOT SPECIFIED" }), r("CATTLE, ON FEED - INVENTORY", 2026, "YEAR", "1"), r("CATTLE, ON FEED - PLACEMENTS, MEASURED IN HEAD", 2026, "OCT", "1,950,000"), r("CATTLE, ON FEED - PLACEMENTS, MEASURED IN HEAD", 2025, "OCT", "2,040,000"), r("CATTLE, ON FEED - SALES FOR SLAUGHTER, MEASURED IN HEAD", 2026, "OCT", " (D)")] }); }
+    if (url.includes("korvus.test/api/feed/tape") || url.includes("korvus.test//api/feed/tape")) {
+      if ((opts.headers || {})["X-Karasu-Key"] !== "karasu-shared-key-000") return json({ error: "forbidden" }, 403);
+      const closed = url.includes("closed.korvus"), fresh = url.includes("fresh.korvus"), step = tapeCalls++ * 0.25;
+      const live = { MES: { price: 6891 + step, chg_pct: 0.4284, high: 6901.5, low: 6850, open: 6861, prev_close: 6861.6 }, MNQ: { price: 25110.5 + step, chg_pct: -0.2, high: 25200, low: 25040.25, open: 25150, prev_close: 25160.75 }, CL: { price: 61.31, chg_pct: -1.0, high: 62.4, low: 60.9, open: 61.9, prev_close: 61.93 }, "6E": { price: 1.08461, chg_pct: 0 }, GC: { price: null } };
+      const delayed = fresh ? {} : { MES: { price: 6885, chg_pct: 0.341, high: 6901.5, low: 6850, open: 6861, prev_close: 6861.6, delayed_asof: 1795874400 }, CL: { price: 61.18, chg_pct: -1.204, high: 62.4, low: 60.9, open: 61.9, prev_close: 61.93, delayed_asof: 1795874400 }, MNQ: { price: 25100 } };
+      return json({ live, delayed, meta: { provider: "databento", delay_min: 15, server_ts: 1795875305.2, futures_session: closed ? "closed" : "rth", bar_age_s: closed ? 151200 : 0.8, holiday: null } });
+    }
     if (url.includes("korvus.test")) return json(url.includes("live=1") ? { quotes: { CL: { price: 61.2, chg_pct: 0.5, delayed_asof: 1795874400 } }, meta: { tier: "pro", delayed: false, delay_min: 0 } } : { quotes: { MES: { price: 6890.25, chg_pct: 0.4172, high: 6901.5, low: 6850, open: 6861, prev_close: 6861.6, delayed_asof: 1795874400 }, CL: { price: 61.18, chg_pct: -1.204, high: 62.4, low: 60.9, open: 61.9, prev_close: 61.93, delayed_asof: 1795874400 }, "6E": { price: 1.08455, chg_pct: 0, delayed_asof: 1795874400 }, GC: { price: null } }, meta: { tier: "free", delayed: true, delay_min: 15, provider: "databento-delayed" } });
     return json({}, 404);
   };

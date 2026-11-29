@@ -253,28 +253,48 @@ const nass = {
   },
 };
 
-/* ---------- Korvus, BlackCrown's futures terminal: its delayed futures tape. Off until KORVUS_URL is set.
- * Exchange prices are licensed, and showing them to other people is distribution even when delayed. So only owner
- * accounts see this feed until KORVUS_SHOW=all says the license to show it to everyone is in place. */
+/* ---------- Korvus, BlackCrown's futures terminal: the CME futures tape it already carries. Off until KORVUS_URL is set.
+ * With KORVUS_KEY the keyed route hands over both boards in one call. Paid accounts are sent the live board and free
+ * accounts the delayed one, the same split Korvus makes for its own members. Without the key only the delayed board is read. */
 const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 futures", 2, "macro"], ["MYM", "Dow futures", 0, "macro"], ["M2K", "Russell 2000 futures", 1, "macro"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "macro"], ["ZN", "10-year Treasury note futures", 3, "macro"], ["6E", "Euro futures", 4, "macro"]];
-const clock = (sec) => { const d = new Date(sec * 1000), t = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(d), ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d); return `${day(ymd)}, ${t} ET`; };
+const clock = (sec, secs) => { const d = new Date(sec * 1000), t = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", ...(secs ? { second: "2-digit" } : {}) }).format(d), ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d); return secs ? `${t} ET` : `${day(ymd)}, ${t} ET`; };
+/** One board as readings. The live board says so only while bars are arriving: a closed or quiet market is labeled as that. */
+function tape(q, meta, live) {
+  const out = [], missing = [], delay = Number(meta.delay_min), age = num(meta.bar_age_s), at = age === null || num(meta.server_ts) === null ? null : num(meta.server_ts) - age;
+  // Korvus reports when it last received a bar, not when that bar traded, so a quiet board is given no time at all.
+  const quiet = meta.futures_session === "closed" ? "Market closed, last price" : age === null || age > 120 ? "Last price on the board" : null;
+  for (const [root, label, dp, desk, sym] of TAPE) {
+    const r = q[root], px = r ? num(r.price) : null; if (px === null || (!live && !num(r.delayed_asof))) { missing.push(label); continue; }
+    const pct = num(r.chg_pct), range = `Day range ${fmt(num(r.low) ?? px, dp)} to ${fmt(num(r.high) ?? px, dp)}.`;
+    const period = !live ? `${delay} min delayed, ${clock(num(r.delayed_asof))}` : quiet !== null ? quiet : at === null ? "Live" : `Live, ${clock(at, true)}`;
+    out.push({ key: "kv" + root, label, value: px, text: fmt(px, dp), change: pct === null ? "" : moved(pct, 2, "%", "on the day"), period, desk, sym: sym || undefined, note: (live ? "" : `Delayed ${delay} minutes. `) + range });
+  }
+  return { out, missing };
+}
 const korvus = {
-  id: "korvus", name: "Korvus futures feed", env: "KORVUS_URL", every: HOUR / 12, ownerOnly: (env) => String(env.KORVUS_SHOW || "").trim().toLowerCase() !== "all", open: "KORVUS_SHOW=all",
-  what: "Index, crude, gold, rate and euro futures, at least 15 minutes delayed",
-  caveat: "Prices are at least 15 minutes behind the market. Live prices and scored news are on Korvus, BlackCrown's terminal for index futures traders.", more: ["https://korvus.industries", "Open Korvus"],
-  async run({ get, key }) {
+  id: "korvus", name: "Korvus futures feed", env: "KORVUS_URL", key2: "KORVUS_KEY", volatile: true, every: ({ key2 }) => (key2 ? 3000 : 60_000),
+  what: "Index, crude, gold, rate and euro futures: live for paid accounts, 15 minutes delayed for free ones",
+  caveats: {
+    live: "CME futures prices by way of Korvus, BlackCrown's terminal for index futures traders, refreshed every few seconds. Scored news for these markets is on Korvus.",
+    delayed: "These prices run 15 minutes behind the market. The paid plan shows them live. Scored news for these markets is on Korvus, BlackCrown's terminal for index futures traders.",
+    only: "These prices run 15 minutes behind the market. Scored news for these markets is on Korvus, BlackCrown's terminal for index futures traders.",
+  },
+  more: ["https://korvus.industries", "Open Korvus"],
+  async run({ get, key, key2 }) {
     const base = key.replace(/\/+$/, ""); need(/^https:\/\//.test(base), "KORVUS_URL must start with https://");
-    const j = await get(`${base}/api/quotes?symbols=${TAPE.map((t) => t[0]).join(",")}`), meta = (j && j.meta) || {}, q = (j && j.quotes) || {};
-    // Only the delayed tape may be shown here. Live exchange prices are licensed to the Korvus owner's own session, not for showing to other people.
-    need(meta.delayed === true && Number(meta.delay_min) >= 10, "Korvus did not mark these prices as delayed, so they are not shown.");
-    const out = [], missing = [];
-    for (const [root, label, dp, desk, sym] of TAPE) {
-      const r = q[root], px = r ? num(r.price) : null; if (px === null || !num(r.delayed_asof)) { missing.push(label); continue; }
-      const pct = num(r.chg_pct);
-      out.push({ key: "kv" + root, label, value: px, text: fmt(px, dp), change: pct === null ? "" : moved(pct, 2, "%", "on the day"), period: clock(num(r.delayed_asof)), desk, sym: sym || undefined, note: `Delayed ${Number(meta.delay_min)} minutes. Day range ${fmt(num(r.low) ?? px, dp)} to ${fmt(num(r.high) ?? px, dp)}.` });
+    if (!key2) {
+      const j = await get(`${base}/api/quotes?symbols=${TAPE.map((t) => t[0]).join(",")}`, { timeout: 10_000 }), meta = (j && j.meta) || {};
+      // This route is the one Korvus shows visitors. If it ever answers with live prices, they are not passed on as the delayed board.
+      need(meta.delayed === true && Number(meta.delay_min) >= 10, "Korvus did not mark these prices as delayed, so they are not shown.");
+      const d = tape((j && j.quotes) || {}, meta, false);
+      need(d.out.length, "Korvus answered but had no delayed futures prices yet. Its tape needs about 15 minutes after a restart.");
+      return { readings: d.out, note: ["Delayed board only: KORVUS_KEY adds live prices for paid accounts.", d.missing.length ? "No price for: " + d.missing.join(", ") : ""].filter(Boolean).join(" ") };
     }
-    need(out.length, "Korvus answered but had no delayed futures prices yet. Its tape needs about 15 minutes after a restart.");
-    return { readings: out, note: missing.length ? "No price for: " + missing.join(", ") : "" };
+    const j = await get(`${base}/api/feed/tape`, { timeout: 8000, headers: { "X-Karasu-Key": key2 } }), meta = (j && j.meta) || {};
+    need(Number(meta.delay_min) >= 10, meta.note || "Korvus did not say how far behind its delayed board is, so nothing is shown.");
+    const live = tape((j && j.live) || {}, meta, true), d = tape((j && j.delayed) || {}, meta, false);
+    need(live.out.length || d.out.length, "Korvus answered but had no futures prices yet. Its feed needs about a minute after a restart.");
+    return { readings: d.out, live: live.out, note: [live.missing.length ? "No live price for: " + live.missing.join(", ") + "." : "", !d.out.length ? "The delayed board is empty: it needs 15 minutes of tape after a Korvus restart, so free accounts see no prices yet." : d.missing.length ? "No delayed price for: " + d.missing.join(", ") + "." : ""].filter(Boolean).join(" ") };
   },
 };
 
@@ -282,24 +302,31 @@ export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korv
 
 /**
  * Starts the feeds. Returns:
- *   public()  what the terminal shows: sources that have readings. Owner-only sources are left out unless { owner: true }
+ *   public()  what the terminal shows: sources that have readings. A source with two boards gives the live one only to { paid: true }
  *   status()  what the owner sees: every source, its key, last run and any error
  *   run(id)   runs one source now
  */
-export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn = globalThis.fetch, sources = SOURCES, auto = true, pause = (ms) => new Promise((r) => setTimeout(r, ms)), today = () => new Date() } = {}) {
+export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn = globalThis.fetch, sources = SOURCES, auto = true, pause = (ms) => new Promise((r) => setTimeout(r, ms)), today = () => new Date(), now = () => Date.now() } = {}) {
   const file = path.join(dataDir, "feeds.json");
   let state = {}; try { state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* first run */ }
-  const save = () => { try { fs.mkdirSync(dataDir, { recursive: true }); const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, file); } catch (e) { log(`[feeds] could not save: ${e.message}`); } };
-  const closed = (s) => Boolean(s.ownerOnly && s.ownerOnly(env));
+  // A volatile source is a price board. It is never written to disk and never restored, so an old price cannot come back as a current one.
+  const kept = () => Object.fromEntries(Object.entries(state).filter(([id]) => !(sources.find((s) => s.id === id) || {}).volatile));
+  state = kept();
+  const save = () => { try { fs.mkdirSync(dataDir, { recursive: true }); const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(kept())); fs.renameSync(tmp, file); } catch (e) { log(`[feeds] could not save: ${e.message}`); } };
   const keyOf = (s) => (s.env || s.opt ? String(env[s.env || s.opt] || "").trim() : "");
+  const key2Of = (s) => (s.key2 ? String(env[s.key2] || "").trim() : "");
+  const everyOf = (s) => (typeof s.every === "function" ? s.every({ key2: key2Of(s) }) : s.every);
+  /** A price board that has not answered lately is hidden rather than shown as if it were current. */
+  const fresh = (s) => !s.volatile || (state[s.id] && now() - state[s.id].at < Math.max(120_000, everyOf(s) * 4));
   const on = (s) => !s.env || Boolean(keyOf(s));
   const running = new Set(), timers = new Map();
   /** A key must never reach a log, the admin page or the saved file, so it is cut out of every error message. */
-  const scrub = (s, text) => { const k = keyOf(s); return String(text || "").split(k && k.length > 5 ? k : "\u0000").join("[key]").slice(0, 300); };
+  const scrub = (s, text) => [key2Of(s), keyOf(s)].reduce((t, k) => t.split(k && k.length > 5 ? k : "\u0000").join("[key]"), String(text || "")).slice(0, 300);
 
   function getter(s, text) {
     return async (url, opts = {}) => {
-      const r = await fetchFn(url, { ...opts, signal: AbortSignal.timeout(25_000), headers: { "User-Agent": env.SEC_USER_AGENT || "Karasu BlackCrownVxJ.LLC@outlook.com", Accept: text ? "application/xml, text/xml, */*" : "application/json", ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) } });
+      const { timeout = 25_000, ...rest } = opts;
+      const r = await fetchFn(url, { ...rest, signal: AbortSignal.timeout(timeout), headers: { "User-Agent": env.SEC_USER_AGENT || "Karasu BlackCrownVxJ.LLC@outlook.com", Accept: text ? "application/xml, text/xml, */*" : "application/json", ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) } });
       if (!r.ok) { const t = await r.text().catch(() => ""); throw new Error(`${new URL(url).host} answered ${r.status}. ${t.replace(/\s+/g, " ").slice(0, 160)}`); }
       return text ? r.text() : r.json();
     };
@@ -310,30 +337,36 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
     if (running.has(id)) return row(s);
     running.add(id); const prev = state[id] || {};
     try {
-      const out = await s.run({ get: getter(s), getText: getter(s, true), key: keyOf(s), sleep: pause, today });
-      state[id] = { at: Date.now(), tried: Date.now(), ok: true, error: "", note: out.note || "", readings: out.readings };
-      log(`[feeds] ${id}: ${out.readings.length} readings`);
+      const out = await s.run({ get: getter(s), getText: getter(s, true), key: keyOf(s), key2: key2Of(s), sleep: pause, today });
+      state[id] = { at: now(), tried: now(), ok: true, error: "", note: out.note || "", readings: out.readings, ...(out.live ? { live: out.live } : {}) };
+      // A board that answers every few seconds would bury the log, so it is logged when it comes up and when it goes down.
+      if (!s.volatile || !prev.ok) log(`[feeds] ${id}: ${(out.live || out.readings).length} readings`);
     } catch (e) {
-      state[id] = { ...prev, tried: Date.now(), ok: false, error: scrub(s, e && e.name === "TimeoutError" ? "The source did not answer in 25 seconds." : (e && e.message) || "Unknown error") };
-      log(`[feeds] ${id} failed: ${state[id].error}`);
-    } finally { running.delete(id); save(); }
+      state[id] = { ...prev, tried: now(), ok: false, error: scrub(s, e && e.name === "TimeoutError" ? "The source did not answer in time." : (e && e.message) || "Unknown error") };
+      if (!s.volatile || prev.ok !== false) log(`[feeds] ${id} failed: ${state[id].error}`);
+    } finally { running.delete(id); if (!s.volatile) save(); }
     return row(s);
   }
   function row(s) {
     const st = state[s.id] || {};
-    return { id: s.id, name: s.name, what: s.what, env: s.env || "", opt: s.opt || "", optSet: Boolean(s.opt && keyOf(s)), ownerOnly: closed(s), open: s.open || "", on: on(s), running: running.has(s.id), everyHours: s.every / HOUR, at: st.at || null, tried: st.tried || null, ok: st.ok ?? null, error: st.error || "", note: st.note || "", readings: (st.readings || []).length };
+    return { id: s.id, name: s.name, what: s.what, env: s.env || "", opt: s.opt || "", optSet: Boolean(s.opt && keyOf(s)), key2: s.key2 || "", key2Set: Boolean(key2Of(s)), on: on(s), running: running.has(s.id), everyHours: everyOf(s) / HOUR, at: st.at || null, tried: st.tried || null, ok: st.ok ?? null, error: st.error || "", note: st.note || "", readings: (st.live && st.live.length ? st.live : st.readings || []).length };
   }
   function schedule(s, i) {
     if (!auto || !on(s)) return;
-    const loop = async () => { await run(s.id); const st = state[s.id] || {}; const t = setTimeout(loop, st.ok ? s.every : Math.min(s.every, HOUR / 2)); t.unref(); timers.set(s.id, t); };
-    const due = ((state[s.id] && state[s.id].ok && state[s.id].at) || 0) + s.every - Date.now();
-    const t = setTimeout(loop, Math.max(4000 + i * 5000, due)); t.unref(); timers.set(s.id, t);
+    let fails = 0; const every = everyOf(s);
+    // A board that is down is asked again at a growing gap, up to a minute, so an outage is not hammered.
+    const loop = async () => { await run(s.id); const st = state[s.id] || {}; fails = st.ok ? 0 : fails + 1; const t = setTimeout(loop, st.ok ? every : s.volatile ? Math.min(60_000, every * 2 ** Math.min(fails, 5)) : Math.min(every, HOUR / 2)); t.unref(); timers.set(s.id, t); };
+    const due = ((state[s.id] && state[s.id].ok && state[s.id].at) || 0) + every - Date.now();
+    const t = setTimeout(loop, s.volatile ? 1500 : Math.max(4000 + i * 5000, due)); t.unref(); timers.set(s.id, t);
   }
   sources.forEach(schedule);
   return {
     run,
     status: () => sources.map(row),
-    public: ({ owner = false } = {}) => sources.filter((s) => on(s) && (owner || !closed(s)) && state[s.id] && (state[s.id].readings || []).length).map((s) => ({ id: s.id, name: s.name, at: state[s.id].at, readings: state[s.id].readings, ...(closed(s) ? { ownerOnly: true } : {}), ...(s.notice ? { notice: s.notice, terms: s.terms } : {}), ...(s.caveat ? { caveat: s.caveat } : {}), ...(s.more ? { more: s.more } : {}) })),
+    public: ({ paid = false, only = "" } = {}) => sources.filter((s) => (!only || s.id === only) && on(s) && state[s.id] && fresh(s)).map((s) => {
+      const st = state[s.id], live = paid && st.live && st.live.length ? st.live : null, readings = live || st.readings || [];
+      return !readings.length ? null : { id: s.id, name: s.name, at: st.at, readings, ...(s.caveats ? { tier: live ? "live" : "delayed", caveat: s.caveats[live ? "live" : st.live && st.live.length ? "delayed" : "only"] } : {}), ...(s.notice ? { notice: s.notice, terms: s.terms } : {}), ...(s.caveat ? { caveat: s.caveat } : {}), ...(s.more ? { more: s.more } : {}) };
+    }).filter(Boolean),
     stop: () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); },
   };
 }

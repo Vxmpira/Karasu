@@ -100,6 +100,10 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
 .lv-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .lv-tag{font:600 10.5px var(--text);color:var(--green);border:1px solid var(--green);border-radius:99px;padding:2px 8px;margin-left:8px}
 .lv-tag.sample{color:var(--gold);border-color:var(--inlay);border-style:dashed}
+.lv-tag.rt::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:1px}
+.lv-tag.dl{color:var(--gold);border-color:var(--inlay)}
+.lv-c b{transition:color .5s}.lv-c b.tk-up{color:var(--green);transition:none}.lv-c b.tk-down{color:var(--down);transition:none}
+@media (prefers-reduced-motion:reduce){.lv-c b{transition:none}}
 .lv-when{margin-left:auto;font:400 11.5px var(--mono);color:var(--dim)}
 .lv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(228px,1fr));background:#0b0a0f;border:1px solid var(--rule);border-radius:4px;overflow:hidden}
 .lv-c{display:flex;flex-direction:column;gap:3px;padding:12px 14px 13px;min-width:0;margin:0 -1px -1px 0;border-right:1px solid var(--rule);border-bottom:1px solid var(--rule)}

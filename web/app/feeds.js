@@ -1,5 +1,7 @@
 /* Karasu live readings: the latest figure from every connected source, shown on its desk, on the ticker it
    belongs to, and together on the Sources tab. Facts with a date and a source, so both plans see them.
+   Futures prices are the one source that comes in two boards: the server sends paid accounts the live one and
+   free accounts the delayed one, and this page keeps whichever it was sent fresh in place.
    With no server behind it (the preview) it shows a few labeled samples so the layout can be seen. */
 (function () {
   "use strict";
@@ -19,19 +21,26 @@
       { label: "2-year Treasury yield", text: "3.60%", change: "down 0.02 points on the day", period: "Sample day", desk: "macro" },
       { label: "10-year Treasury yield", text: "4.21%", change: "down 0.04 points on the day", period: "Sample day", desk: "macro" }] },
     { id: "bls", name: "Bureau of Labor Statistics", at: Date.now() - 20 * 3.6e6, readings: [
-      { label: "US unemployment rate", text: "4.4%", change: "up 0.1 points on the month", period: "Sample month", desk: "macro" }] }];
+      { label: "US unemployment rate", text: "4.4%", change: "up 0.1 points on the month", period: "Sample month", desk: "macro" }] },
+    { id: "korvus", name: "Korvus futures feed", at: Date.now(), readings: [
+      { label: "S&P 500 futures", text: "6,890.25", change: "up 0.42% on the day", period: "Sample price", desk: "macro" },
+      { label: "WTI crude futures", text: "61.18", change: "down 1.20% on the day", period: "Sample price", desk: "energy", sym: "/CL" }] }];
   function ago(ms) { var m = Math.max(0, (Date.now() - ms) / 60000); return m < 2 ? "just now" : m < 90 ? Math.round(m) + " minutes ago" : m < 2880 ? Math.round(m / 60) + " hours ago" : Math.round(m / 1440) + " days ago"; }
   function pick(test) { var out = []; F.forEach(function (s) { s.readings.forEach(function (r) { if (test(r)) out.push({ r: r, s: s }); }); }); return out; }
   function tone(c) { return /^up /.test(c) ? " up" : /^down /.test(c) ? " down" : ""; }
   /* full: the Sources tab, where the note under each figure says exactly which record it came from */
   function cell(o, src, full) {
-    return '<div class="lv-c"' + (o.r.note && !full ? ' title="' + esc(o.r.note) + '"' : "") + '><span class="lv-l">' + esc(o.r.label) + '</span><b>' + esc(o.r.text) + '</b>' + (o.r.change ? '<span class="lv-d' + tone(o.r.change) + '">' + esc(o.r.change) + "</span>" : "") +
-      '<span class="lv-p">' + esc(o.r.period) + (src ? " · " + esc(o.s.name) : "") + "</span>" + (full && o.r.note ? '<span class="lv-n">' + esc(o.r.note) + "</span>" : "") + "</div>";
+    /* a price cell keeps every part in the page, so a new price can be written into it without redrawing the view */
+    var live = Boolean(o.s.tier && o.r.key);
+    return '<div class="lv-c"' + (live ? ' data-rk="' + esc(o.r.key) + '"' : "") + (o.r.note && !full ? ' title="' + esc(o.r.note) + '"' : "") + '><span class="lv-l">' + esc(o.r.label) + '</span><b>' + esc(o.r.text) + '</b>' + (o.r.change || live ? '<span class="lv-d' + tone(o.r.change || "") + '"' + (o.r.change ? "" : " hidden") + ">" + esc(o.r.change || "") + "</span>" : "") +
+      '<span class="lv-p"><span class="lv-pt">' + esc(o.r.period) + "</span>" + (src ? " · " + esc(o.s.name) : "") + "</span>" + (full && o.r.note ? '<span class="lv-n">' + esc(o.r.note) + "</span>" : "") + "</div>";
   }
   /* some sources ask for a notice wherever their figures are shown */
-  function notice(s) { return (s.ownerOnly ? '<p class="lv-notice">Only owner accounts see this feed. Other accounts do not get these prices.</p>' : "") + (s.caveat ? '<p class="lv-notice">' + esc(s.caveat) + (s.more ? ' <a href="' + esc(s.more[0]) + '" target="_blank" rel="noopener">' + esc(s.more[1]) + "</a>" : "") + "</p>" : "") + (!s.notice ? "" : '<p class="lv-notice">' + esc(s.notice) + (s.terms ? ' <a href="' + esc(s.terms) + '" target="_blank" rel="noopener">Read the terms</a>' : "") + "</p>"); }
+  function notice(s) { return (s.caveat ? '<p class="lv-notice">' + esc(s.caveat) + (s.more ? ' <a href="' + esc(s.more[0]) + '" target="_blank" rel="noopener">' + esc(s.more[1]) + "</a>" : "") + "</p>" : "") + (!s.notice ? "" : '<p class="lv-notice">' + esc(s.notice) + (s.terms ? ' <a href="' + esc(s.terms) + '" target="_blank" rel="noopener">Read the terms</a>' : "") + "</p>"); }
   function notices(rows) { var seen = {}, h = ""; rows.forEach(function (o) { if (!seen[o.s.id]) { seen[o.s.id] = 1; h += notice(o.s); } }); return h; }
   function tag() { return sample ? '<span class="lv-tag sample">Sample values</span>' : '<span class="lv-tag">Live</span>'; }
+  /* a source header says when it last answered, or for prices which board this account is on */
+  function when(s) { return s.tier === "live" ? '<span class="lv-tag rt">Live prices</span>' : s.tier === "delayed" ? '<span class="lv-tag dl">Delayed prices</span>' : '<span class="lv-when">' + (sample ? "sample" : "updated " + ago(s.at)) + "</span>"; }
   function block(title, rows, src) { return rows.length ? '<h3 class="kick lv-h">' + title + tag() + '</h3><div class="lv-grid">' + rows.map(function (o) { return cell(o, src); }).join("") + "</div>" + notices(rows) : ""; }
 
   /* a desk: its readings sit above the briefing */
@@ -45,7 +54,7 @@
   X.deskOther = function (k) {
     var src = F.filter(function (s) { return s.readings.some(function (r) { return r.desk === k; }); });
     return '<section class="blk lv dk-intro"><h3 class="kick lv-h">Macro' + tag() + '</h3><p class="lede">Rates, jobs and prices, read straight from the agencies that publish them. This desk shows figures only. It has no written read yet, so nothing here says what the numbers mean for a stock.</p></section>' +
-      src.map(function (s) { var rows = s.readings.filter(function (r) { return r.desk === k; }); return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + '<span class="lv-when">' + (sample ? "sample" : "updated " + ago(s.at)) + "</span></h3>" + (MACRO[s.id] ? '<p class="lv-about">' + MACRO[s.id] + "</p>" : "") + '<div class="lv-grid">' + rows.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("");
+      src.map(function (s) { var rows = s.readings.filter(function (r) { return r.desk === k; }); return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + when(s) + "</h3>" + (MACRO[s.id] ? '<p class="lv-about">' + MACRO[s.id] + "</p>" : "") + '<div class="lv-grid">' + rows.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("");
   };
   /* a ticker or a future: the readings tied to it */
   X.tickerLive = function (sym) {
@@ -58,14 +67,53 @@
     if (!sample && Date.now() - asked > 60000) load(); /* opening the tab asks again, so a feed that just connected shows without a reload */
     if (!F.length) return sv();
     return '<div class="lv-all"><span class="kick">Connected now' + tag() + '</span><h2 style="margin-top:6px">' + F.length + (F.length === 1 ? " source is" : " sources are") + ' feeding the terminal</h2><p class="lede">Each figure is the latest the source has published. The terminal asks again on a timer and keeps the last good answer if a source is down.</p>' +
-      F.map(function (s) { return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + '<span class="lv-when">' + (sample ? "sample" : "updated " + ago(s.at)) + '</span></h3><div class="lv-grid">' + s.readings.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("") + '</div><div class="src-rest">' + sv() + "</div>";
+      F.map(function (s) { return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + when(s) + '</h3><div class="lv-grid">' + s.readings.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("") + '</div><div class="src-rest">' + sv() + "</div>";
   };
   function redraw() { if (state.view === "desks" || state.view === "sources" || state.view === "tickers") X.show(state.view); }
+  /* ---- prices: the one source that changes every few seconds ---- */
+  function board(list) { for (var i = 0; i < list.length; i++) if (list[i].tier) return i; return -1; }
+  function shape(s) { return s ? s.id + "|" + s.tier + "|" + s.readings.map(function (r) { return r.key; }).join(",") : ""; }
+  function rest(list) { return JSON.stringify(list.filter(function (s) { return !s.tier; })); }
+  function flash(b, dir) { b.classList.remove("tk-up", "tk-down"); b.classList.add(dir); clearTimeout(b._tk); b._tk = setTimeout(function () { b.classList.remove(dir); }, 700); }
+  /* writes a newer board into the cells already on the page */
+  function patch(was, s) {
+    if (!s) return; var old = {}; if (was) was.readings.forEach(function (r) { old[r.key] = r; });
+    s.readings.forEach(function (r) {
+      var o = old[r.key], dir = o && typeof o.value === "number" && typeof r.value === "number" ? (r.value > o.value ? "tk-up" : r.value < o.value ? "tk-down" : "") : "";
+      Array.prototype.forEach.call(document.querySelectorAll('.lv-c[data-rk="' + r.key + '"]'), function (n) {
+        var b = n.querySelector("b"), d = n.querySelector(".lv-d"), p = n.querySelector(".lv-pt"), nt = n.querySelector(".lv-n");
+        if (b && b.textContent !== r.text) { b.textContent = r.text; if (dir) flash(b, dir); }
+        if (d) { d.textContent = r.change || ""; d.className = "lv-d" + tone(r.change || ""); d.hidden = !r.change; }
+        if (p) p.textContent = r.period;
+        if (nt) nt.textContent = r.note || ""; else if (r.note) n.title = r.note;
+      });
+    });
+  }
+  var timer = 0, ticking = false;
+  function wait(sec) { clearTimeout(timer); timer = setTimeout(prices, sec * 1000); }
+  function prices() {
+    if (sample) return;
+    if (document.hidden) return wait(5); /* a tab nobody is looking at does not ask */
+    fetch("/api/prices").then(function (r) { if (!r.ok) throw new Error("none"); return r.json(); }).then(function (j) {
+      var s = j.source, i = board(F), was = i >= 0 ? F[i] : null;
+      if (!s) { if (was) { F.splice(i, 1); redraw(); } }
+      else if (!was) load(); /* the board just came up: take the whole list so it lands in its place */
+      else { F[i] = s; if (shape(s) === shape(was)) patch(was, s); else redraw(); }
+      wait(Math.max(2, Number(j.every) || 60));
+    }).catch(function () { wait(30); });
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && ticking) prices(); });
+
   var asked = 0;
   function load() {
     asked = Date.now();
-    fetch("/api/feeds").then(function (r) { if (!r.ok) throw new Error("none"); return r.json(); }).then(function (j) { var next = j.sources || [], same = JSON.stringify(next) === JSON.stringify(F); F = next; sample = false; if (!same) redraw(); })
-      .catch(function () { if (!window.KARASU_PLAN && !F.length) { F = SAMPLE; sample = true; redraw(); } });
+    fetch("/api/feeds").then(function (r) { if (!r.ok) throw new Error("none"); return r.json(); }).then(function (j) {
+      var next = j.sources || [], i = board(F), was = i >= 0 ? F[i] : null, n = board(next), now = n >= 0 ? next[n] : null;
+      /* prices move all day, so they alone never count as a reason to redraw a view someone is reading */
+      var same = rest(next) === rest(F) && shape(now) === shape(was);
+      F = next; sample = false; if (same) patch(was, now); else redraw();
+      if (!ticking) { ticking = true; prices(); }
+    }).catch(function () { if (!window.KARASU_PLAN && !F.length) { F = SAMPLE; sample = true; redraw(); } });
   }
   X.feeds = function () { return F; };
   load(); setInterval(function () { if (!document.hidden && !sample) load(); }, 10 * 60000);
