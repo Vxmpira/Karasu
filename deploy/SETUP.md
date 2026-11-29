@@ -28,6 +28,8 @@ The script creates `.env`, makes an admin token and prints it once, starts the s
 3. **Settings.** Open `.env` and fill in what you have. Every setting is listed in `docs/APIS.md`. The site runs with none of them; each one switches something on.
    - Set `ADMIN_TOKEN` to a long random value now, at least 16 characters (`openssl rand -hex 24` makes a good one). It is what signs you in to the admin page at `/admin`: accounts, plans, contact messages, and which keys and feeds are in place. The page stays off until the token is set. The same token works from the shell:
      `ADMIN_TOKEN=... node scripts/set-plan.mjs someone@example.com paid`
+   - Set `OWNER_EMAILS` to your own account's email (several can be listed, separated by commas). Those accounts are always on the paid plan. It grants the plan only, never the admin page.
+   - Data feeds: the CFTC and USAspending feeds need no key and start on their own. The EIA and FRED feeds turn on when `EIA_API_KEY` and `FRED_API_KEY` are filled in. The admin page, under Keys and feeds, shows each feed's state, links to where each key is issued, and has a Run now button.
    - Accounts are saved in `data/store.json` and contact messages in `data/contact.jsonl`. Add both to the box's backups.
 
 4. **Service.**

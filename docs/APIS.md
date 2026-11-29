@@ -6,7 +6,7 @@ Keys go in `.env` on the server under the setting names below. They never go in 
 
 Key requirements are as each provider documents them to the best of our knowledge. Lines with a date under Checked were confirmed against the provider documentation on that date. The rest get confirmed when their feed is built.
 
-Totals: 41 services. 19 need no key, 15 need a free key, 7 need a decision.
+Totals: 42 services. 20 need no key, 15 need a free key, 7 need a decision.
 
 ## Free key needed
 
@@ -14,17 +14,17 @@ Sign up once for each. No cost.
 
 | Service | What it feeds | Layers | Setting name | Status | Checked | Notes |
 |---|---|---|---|---|---|---|
-| aisstream.io | Live ship positions, identity, speed, course, draught, destination | Ships, Energy, Goods | `AISSTREAM_API_KEY` | Built, waiting for its key | Nov 24th, 2026 | Server-side only. Browsers may not connect directly. 3 connections per account. No uptime guarantee. |
-| USDA NASS Quick Stats | Cattle, hogs, poultry, dairy and crops by state | Livestock, Crops, States | `NASS_API_KEY` | To build |  |  |
-| FRED (St. Louis Fed) | Rates, inflation, jobs and thousands of US and state series | Macro, States | `FRED_API_KEY` | To build |  |  |
-| US Energy Information Administration | Oil and gas inventories, refinery runs, output and prices by state | Energy, States | `EIA_API_KEY` | To build |  |  |
-| Bureau of Economic Analysis | GDP and personal income by state and industry | States | `BEA_API_KEY` | To build |  |  |
-| Bureau of Labor Statistics | Jobs, unemployment and wages by state and metro | States | `BLS_API_KEY` | To build | Nov 24th, 2026 | Free registration key: 500 queries a day. The key must be renewed once a year. |
-| US Census Bureau | Population, income, building permits, and trade by port and product | States, Goods | `CENSUS_API_KEY` | To build |  |  |
+| aisstream.io | Live ship positions, identity, speed, course, draught, destination | Ships, Energy, Goods | `AISSTREAM_API_KEY` | Built, waiting for its key | Nov 29th, 2026 | Live on the server since Nov 29th, 2026. Server-side only. 3 connections per account. No uptime guarantee. [Get the key](https://aisstream.io/apikeys) |
+| USDA NASS Quick Stats | Cattle, hogs, poultry, dairy and crops by state | Livestock, Crops, States | `NASS_API_KEY` | To build |  | [Get the key](https://quickstats.nass.usda.gov/api) |
+| FRED (St. Louis Fed) | Rates, inflation, jobs and thousands of US and state series | Macro, States | `FRED_API_KEY` | Built, waiting for its key |  | Feed built from the documented format: fed funds, 2 and 10 year yields, the dollar, unemployment, inflation. Waits for its key. [Get the key](https://fredaccount.stlouisfed.org/apikeys) |
+| US Energy Information Administration | Oil and gas inventories, refinery runs, output and prices by state | Energy, States | `EIA_API_KEY` | Built, waiting for its key | Nov 29th, 2026 | Feed built: crude, Cushing and gasoline stocks, refinery runs, crude output, gas storage. Waits for its key. [Get the key](https://www.eia.gov/opendata/register.php) |
+| Bureau of Economic Analysis | GDP and personal income by state and industry | States | `BEA_API_KEY` | To build |  | [Get the key](https://apps.bea.gov/API/signup/) |
+| Bureau of Labor Statistics | Jobs, unemployment and wages by state and metro | States | `BLS_API_KEY` | To build | Nov 24th, 2026 | Free registration key: 500 queries a day. The key must be renewed once a year. [Get the key](https://data.bls.gov/registrationEngine/) |
+| US Census Bureau | Population, income, building permits, and trade by port and product | States, Goods | `CENSUS_API_KEY` | To build |  | [Get the key](https://api.census.gov/data/key_signup.html) |
 | UN Comtrade | Imports and exports by product between any two countries | Countries, Goods | `COMTRADE_API_KEY` | To build |  | Free tier has daily limits. |
 | OpenFIGI | Matches a ticker on any exchange to one company identity | Tickers | `OPENFIGI_API_KEY` | To build |  |  |
-| NASA FIRMS | Satellite wildfire detections worldwide | All layers | `FIRMS_MAP_KEY` | To build |  |  |
-| openFDA | Drug and device approvals and recalls by company | Health | `OPENFDA_API_KEY` | To build |  | Works without a key at lower limits. |
+| NASA FIRMS | Satellite wildfire detections worldwide | All layers | `FIRMS_MAP_KEY` | To build |  | [Get the key](https://firms.modaps.eosdis.nasa.gov/api/map_key/) |
+| openFDA | Drug and device approvals and recalls by company | Health | `OPENFDA_API_KEY` | To build |  | Works without a key at lower limits. [Get the key](https://open.fda.gov/apis/authentication/) |
 | USPTO PatentsView | Patents filed and granted by company | Tickers | `PATENTSVIEW_API_KEY` | To build | Nov 24th, 2026 | Key required on every request. New key requests may be paused at the moment, so confirm before counting on it. |
 | USDA Foreign Agricultural Service | Weekly export sales and world crop and meat supply | Livestock, Crops | `FAS_API_KEY` | To build |  |  |
 | SAM.gov | Federal contract opportunities before they are awarded | Contracts | `SAM_API_KEY` | To build | Nov 24th, 2026 | Free personal key, but only 10 requests a day without a role in SAM. The nightly public extract needs no key and suits a daily pull better. |
@@ -36,9 +36,9 @@ Public data. These can be built without anything from the owner.
 
 | Service | What it feeds | Layers | Setting name | Status | Checked | Notes |
 |---|---|---|---|---|---|---|
-| SEC EDGAR | Every US-listed company with its state, filings, insider trades, fund holdings | Tickers, States | `SEC_USER_AGENT` | Built, not yet run on the server | Nov 24th, 2026 | No key. Requires a contact email in the request header. 10 requests a second. A nightly bulk file has every company at once. |
-| USAspending.gov | Federal contract awards by company, agency, state and county | Contracts, States |  | To build |  |  |
-| CFTC Commitments of Traders | Who is long and short each US futures contract | Energy, Livestock |  | To build |  |  |
+| SEC EDGAR | Every US-listed company with its state, filings, insider trades, fund holdings | Tickers, States | `SEC_USER_AGENT` | Built | Nov 29th, 2026 | No key. Requires a contact email in the request header. 10 requests a second. Run on the server on Nov 29th, 2026: 7,840 companies. |
+| USAspending.gov | Federal contract awards by company, agency, state and county | Contracts, States |  | Built | Nov 29th, 2026 | Feed built: contract dollars by company, parent level, last 12 months. Runs daily. Defense awards arrive about 90 days late. Not yet run against the live service. |
+| CFTC Commitments of Traders | Who is long and short each US futures contract | Energy, Livestock |  | Built | Nov 29th, 2026 | Feed built: managed money net position in WTI, natural gas, live cattle, feeder cattle and lean hogs. Runs every 6 hours; the report is weekly. Not yet run against the live service. |
 | ICE Futures Europe reports | Brent positioning by trader group | Energy |  | To build |  | Weekly files, no API. Parsed from the published reports. |
 | Port authority releases | Monthly container counts at Los Angeles, Long Beach, New York, Savannah, Houston and others | Goods |  | To build |  | No API. Each port publishes its own page or file. |
 | Railroad weekly traffic reports | Rail carloads and intermodal units | Goods |  | To build |  | No API. Parsed from the weekly release. |
@@ -54,7 +54,8 @@ Public data. These can be built without anything from the owner.
 | UK Contracts Finder | UK government contract awards | Contracts |  | To build |  |  |
 | EU Tenders Electronic Daily | European Union and member state contract awards | Contracts |  | To build | Nov 24th, 2026 | Searching published notices needs no key or account. |
 | Amazon SES | Password reset emails and copies of contact form messages | Accounts | `MAIL_FROM` | To build |  | Uses the mail setup the brand site already has in us-east-2. Until this is built, contact messages are saved on the server and password resets are done by hand. |
-| Admin token | Lets the owner switch an account between free and paid from the server | Accounts | `ADMIN_TOKEN` | Built, not yet run on the server |  | Not an outside service. A long random value you make up and keep private. |
+| Admin token | Signs the owner in to the admin page | Accounts | `ADMIN_TOKEN` | Built |  | Not an outside service. A long random value you make up and keep private. |
+| Owner accounts | Keeps the owner's own account on the paid plan | Accounts | `OWNER_EMAILS` | Built | Nov 29th, 2026 | Not an outside service. One or more emails, separated by commas. It grants the paid plan only, never the admin page. |
 
 ## Decision needed
 

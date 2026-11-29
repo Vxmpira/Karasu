@@ -7,7 +7,7 @@ import { checkPassword, hashPassword } from "./store.mjs";
 const COOKIE = "karasu_sid";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const clean = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
-const publicUser = (u) => ({ email: u.email, name: u.name, plan: u.plan, created: u.created });
+const baseUser = (u) => ({ email: u.email, name: u.name, plan: u.plan, created: u.created });
 
 export function readCookie(req) { const m = /(?:^|;\s*)karasu_sid=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; }
 function setCookie(req, res, token, ms) { res.append("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.round(ms / 1000)}${req.secure ? "; Secure" : ""}`); }
@@ -34,6 +34,8 @@ export function authRoutes({ store, env, dataDir }) {
   r.use(express.json({ limit: "20kb" }));
   r.use(guardWrites);
   r.use((req, res, next) => { req.token = readCookie(req); req.user = store.userFor(req.token); next(); });
+  const isOwner = (u) => Boolean(store.owners && store.owners.has(u.email));
+  const publicUser = (u) => { if (isOwner(u) && u.plan !== "paid") { u.plan = "paid"; store.save(); } return { ...baseUser(u), ...(isOwner(u) ? { owner: true } : {}) }; };
   const need = (req, res, next) => (req.user ? next() : res.status(401).json({ error: "Log in first." }));
 
   r.post("/auth/signup", async (req, res) => {

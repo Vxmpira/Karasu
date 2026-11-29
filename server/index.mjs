@@ -9,6 +9,7 @@ import { startAis } from "./ais.mjs";
 import { Store } from "./store.mjs";
 import { authRoutes, readCookie } from "./auth.mjs";
 import { adminRoutes } from "./admin.mjs";
+import { startFeeds } from "./feeds.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -30,10 +31,13 @@ export function loadTerminalData(file = path.join(appDir, "data.js")) {
   return { paid: js("paid", paid), free: js("free", free), info };
 }
 
-export function createApp({ env = process.env, log = console.log, storeFile = path.join(root, "data", "store.json"), dataDir = path.join(root, "data") } = {}) {
+export function createApp({ env = process.env, log = console.log, storeFile = path.join(root, "data", "store.json"), dataDir = path.join(root, "data"), feedOptions = {} } = {}) {
   const fleet = new Fleet();
   const ais = startAis(fleet, { key: env.AISSTREAM_API_KEY, url: env.AISSTREAM_URL || undefined, log });
   const store = new Store(storeFile);
+  // Accounts with these emails are the owner's: always on the paid plan. It grants the plan only, never the admin page.
+  store.owners = new Set(String(env.OWNER_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean));
+  const feeds = startFeeds({ env, dataDir, log, ...feedOptions });
   const apis = JSON.parse(fs.readFileSync(path.join(appDir, "apis.json"), "utf8"));
   const data = loadTerminalData();
   const app = express();
@@ -42,7 +46,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
   app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, info: data.info }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, info: data.info }));
   app.use("/api", authRoutes({ store, env, dataDir }));
 
   // Everything below this line in /api needs an account.
@@ -66,6 +70,9 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   });
   app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id); return s ? res.json(s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
 
+  // The latest reading from every connected source. Facts only, so both plans get them.
+  app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public() }));
+
   // Which API keys are set. Reports names only, never values.
   app.get("/api/apis", (req, res) => {
     const set = {};
@@ -88,7 +95,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store };
+  return { app, fleet, ais, store, feeds };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

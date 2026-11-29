@@ -908,6 +908,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     var lay = {}; rows.forEach(function (x) { lay[x.p.layer] = (lay[x.p.layer] || 0) + 1; });
     var h = '<div class="tk-head"><span class="big">' + esc(sym) + "</span><div><h2>" + esc(t.n) + '</h2><div class="sub">' + esc(t.s) + '</div></div><div class="chips" style="margin-left:auto">' + Object.keys(lay).map(function (k) { return '<span class="chip" style="color:' + LAY[k][1] + ";border-color:" + LAY[k][1] + '">' + lay[k] + " " + LAY[k][0].toLowerCase() + "</span>"; }).join("") + "</div></div>";
     if (KX.tickerTop) h += KX.tickerTop(sym);
+    if (KX.tickerLive) h += KX.tickerLive(sym);
     if (KX.companyFacts) h += KX.companyFacts(sym);
     if (t.kpis) h += kpisHTML(t.kpis) + '<p class="asof">' + esc(t.asof) + "</p>";
     var parts = []; [["+", "help"], ["-", "hurt"], ["~", "depend on an open question"], ["0", "are noise"]].forEach(function (x) { if (c[x[0]]) parts.push(c[x[0]] + " " + x[1]); });
@@ -1002,7 +1003,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function renderDesk() {
     $("#dk-tabs").innerHTML = Object.keys(D).map(function (k) { return '<button type="button" class="dk-tab" style="--c:' + D[k].color + '" data-desk="' + k + '" aria-pressed="' + (k === state.desk) + '">' + glyph(k, true, 5.5) + D[k].title + "</button>"; }).join("") +
       '<span class="dk-sep">At launch</span>' + ["Crops", "Metals", "Macro", "Health"].map(function (x) { return '<button type="button" class="dk-tab soon" data-act="sources">' + x + "</button>"; }).join("");
-    $("#dk-body").innerHTML = deskHTML(state.desk); $("#dk-body").scrollTop = 0;
+    $("#dk-body").innerHTML = deskHTML(state.desk); $("#dk-body").scrollTop = 0; if (KX.deskLive) KX.deskLive(state.desk, $("#dk-body"));
   }
 
   /* ================= SOURCES ================= */
@@ -1098,6 +1099,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script src="more.js"></script>
 <script src="v3.js"></script>
 <script src="profile.js"></script>
+<script src="feeds.js"></script>
 <script src="stone.js"></script>
 </body>
 </html>
