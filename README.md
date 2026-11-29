@@ -15,6 +15,7 @@ Karasu is a research tool. Nothing in it is investment advice.
 | `web/app/data.js` | Data points, ties, tickers, desks and sources. Entered by hand until collectors replace it. |
 | `web/app/apis.json` | The record of every outside service Karasu needs. Single source of truth. |
 | `web/app/companies.json` | Listed companies. A stand-in built from public lists. `npm run companies` builds the real list from SEC EDGAR into `data/companies.json`, which the server serves in its place. |
+| `server/feeds.mjs` | Live feeds: CFTC positioning, USAspending contract dollars, EIA petroleum and gas, FRED rates. Each runs on a timer and keeps its last good readings in `data/feeds.json`. |
 | `web/app/water.json`, `land10.json` | Rivers, lakes and the 1:10m coastline for zoomed-in views, from Natural Earth. `scripts/build-geo.mjs` rebuilds them. |
 | `site-src/` | Source for the public pages. Edit here, then `npm run site`. |
 | `server/` | Node server: accounts, the login gate, plan-aware data, the live ship feed, and the owner's admin routes (`server/admin.mjs`). |

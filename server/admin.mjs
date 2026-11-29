@@ -11,7 +11,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const readCookie = (req) => { const m = /(?:^|;\s*)karasu_admin=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; };
 
-export function adminRoutes({ store, env, dataDir, apis, fleet, ais, info, started = Date.now() }) {
+export function adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, info, started = Date.now() }) {
   const r = express.Router(), sessions = new Map(), tryOk = limiter(8, 15 * 60_000);
   const token = String(env.ADMIN_TOKEN || ""), enabled = token.length >= MIN_TOKEN;
   const setCookie = (req, res, value, seconds) => res.append("Set-Cookie", `${COOKIE}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.secure ? "; Secure" : ""}`);
@@ -37,7 +37,7 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, info, start
 
   const users = () => Object.values(store.data.users);
   const sessionCount = (uid) => Object.values(store.data.sessions).filter((s) => s.uid === uid).length;
-  const row = (u) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, created: u.created, seen: u.seen || null, sessions: sessionCount(u.id),
+  const row = (u) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, owner: Boolean(store.owners && store.owners.has(u.email)), created: u.created, seen: u.seen || null, sessions: sessionCount(u.id),
     watching: (u.watch?.tickers?.length || 0) + (u.watch?.points?.length || 0) + (u.watch?.ships?.length || 0) });
   function messages() {
     const file = path.join(dataDir, "contact.jsonl"); if (!fs.existsSync(file)) return [];
@@ -46,7 +46,7 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, info, start
       .map((m) => { const id = crypto.createHash("sha256").update(m.at + "|" + m.email).digest("hex").slice(0, 16); return { id, ...m, handled: handled[id] || null }; }).reverse();
   }
   function top(kind, n = 6) { const c = {}; for (const u of users()) for (const v of u.watch?.[kind] || []) c[v] = (c[v] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n); }
-  const keyRows = () => apis.filter((a) => a.env).map((a) => ({ id: a.id, name: a.name, feeds: a.feeds, env: a.env, status: a.status, set: a.env.split(",").map((s) => s.trim()).every((k) => Boolean(env[k])) }));
+  const keyRows = () => apis.filter((a) => a.env).map((a) => ({ id: a.id, name: a.name, feeds: a.feeds, env: a.env, status: a.status, signup: a.signup || "", set: a.env.split(",").map((s) => s.trim()).every((k) => Boolean(env[k])) }));
 
   r.get("/overview", need, (req, res) => {
     const all = users(), now = Date.now(), week = 7 * 86_400_000, msgs = messages(), keys = keyRows();
@@ -66,6 +66,7 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, info, start
     const u = store.data.users[req.params.id], plan = req.body.plan;
     if (!u) return res.status(404).json({ error: "No account with that id." });
     if (plan !== "free" && plan !== "paid") return res.status(400).json({ error: "Plan must be free or paid." });
+    if (plan === "free" && store.owners && store.owners.has(u.email)) return res.status(400).json({ error: "This is an owner account, so it stays on the paid plan. Take its email out of OWNER_EMAILS to change that." });
     u.plan = plan; store.save(); res.json({ user: row(u) });
   });
   r.post("/users/:id/signout", need, (req, res) => {
@@ -86,6 +87,8 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, info, start
     if (req.body.handled) store.data.handled[req.params.id] = new Date().toISOString(); else delete store.data.handled[req.params.id];
     store.save(); res.json({ ok: true, handled: store.data.handled[req.params.id] || null });
   });
-  r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: { live: ais.live, reason: ais.reason } }));
+  r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: { live: ais.live, reason: ais.reason }, feeds: feeds ? feeds.status() : [], owners: store.owners ? store.owners.size : 0 }));
+  // Runs one feed now, so a new key can be checked without waiting for its timer.
+  r.post("/feeds/:id/run", need, async (req, res) => { const out = feeds ? await feeds.run(req.params.id) : null; return out ? res.json({ feed: out }) : res.status(404).json({ error: "No feed with that name." }); });
   return r;
 }

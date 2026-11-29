@@ -145,3 +145,16 @@ test("a collected company list in the data folder is served in place of the stan
   assert.equal((await s.client().get("/app/companies.json")).status, 302);
   s.close();
 });
+
+test("an owner email is always on the paid plan and cannot be moved to free", async () => {
+  const s = await boot({ OWNER_EMAILS: "Trader1@Example.com, other@example.com", ADMIN_TOKEN: "owner-secret-for-tests" }); const c = s.client(), d = s.client();
+  const up = await c.post("/api/auth/signup", account(1)); assert.deepEqual([up.json.user.plan, up.json.user.owner], ["paid", true]);
+  assert.match((await c.get("/app/data.js")).text, /KARASU_PLAN="paid"/);
+  const other = await d.post("/api/auth/signup", account(2)); assert.deepEqual([other.json.user.plan, other.json.user.owner], ["free", undefined]);
+  const adm = s.client(); await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
+  const users = (await adm.get("/api/admin/users")).json.users, me = users.find((u) => u.email === "trader1@example.com");
+  assert.equal(me.owner, true);
+  const down = await adm.post(`/api/admin/users/${me.id}/plan`, { plan: "free" }); assert.equal(down.status, 400); assert.match(down.json.error, /owner account/);
+  assert.equal((await c.get("/api/me")).json.user.plan, "paid");
+  s.close();
+});

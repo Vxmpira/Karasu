@@ -50,6 +50,7 @@ export class Store {
     const u = this.data.users[s.uid] || null;
     // Last seen, to the hour. Enough for the owner to tell an active account from a dormant one without a write on every request.
     if (u && (!u.seen || Date.now() - u.seen > 3_600_000)) { u.seen = Date.now(); this.save(); }
+    if (u && this.owners && this.owners.has(u.email) && u.plan !== "paid") { u.plan = "paid"; this.save(); }
     return u;
   }
 }

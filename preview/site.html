@@ -158,9 +158,10 @@ td.s{white-space:nowrap;font:500 12.5px var(--mono)}
 .foot .sig{margin-top:14px;font:400 12.5px var(--mono);color:var(--gold)}
 
 /* forms and account */
-.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);min-height:calc(100vh - 67px)}
-.split>.side{padding:clamp(40px,6vw,88px) clamp(24px,4vw,64px) 72px max(20px,calc((100vw - 1400px)/2 + clamp(20px,4vw,64px)));border-right:1px solid var(--rule)}
-.split>.main{padding:clamp(40px,6vw,88px) clamp(20px,4vw,64px)}
+/* two-column pages: the content keeps to the same centered width as the header, however wide the screen */
+.split{--in:calc(1400px - 2*clamp(20px,4vw,64px));display:grid;grid-template-columns:minmax(clamp(20px,4vw,64px),1fr) minmax(0,calc(var(--in)*5/11)) minmax(0,calc(var(--in)*6/11)) minmax(clamp(20px,4vw,64px),1fr);min-height:calc(100vh - 67px)}
+.split>.side{grid-column:2;padding:clamp(40px,6vw,88px) clamp(24px,4vw,64px) 72px 0;border-right:1px solid var(--rule)}
+.split>.main{grid-column:3;padding:clamp(40px,6vw,88px) 0 clamp(40px,6vw,88px) clamp(24px,4vw,64px)}
 .split>.main form{padding:30px;background:var(--glass);border:1px solid var(--rule);border-top-color:var(--inlay);border-radius:var(--r-lg);box-shadow:var(--lift)}
 .side h1{font-size:clamp(32px,3.6vw,50px)}
 .side .lede{margin-top:18px}
@@ -177,11 +178,12 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 .msg{font-size:14.5px;min-height:1.4em}
 .msg.err{color:var(--down)}.msg.ok{color:var(--green)}
 .alt{margin-top:22px;color:var(--mute);font-size:15px}
-.acct{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:calc(100vh - 67px)}
-.acct nav{border-right:1px solid var(--rule);padding:48px 24px 44px max(20px,calc((100vw - 1400px)/2 + clamp(20px,4vw,64px)))}
+.acct{display:grid;grid-template-columns:minmax(clamp(20px,4vw,64px),1fr) 220px minmax(0,calc(1180px - 2*clamp(20px,4vw,64px))) minmax(clamp(20px,4vw,64px),1fr);min-height:calc(100vh - 67px)}
+.acct nav{grid-column:2;border-right:1px solid var(--rule);padding:48px 24px 44px 0}
+.acct nav a{white-space:nowrap}
 .acct nav a{display:block;padding:8px 0;text-decoration:none;color:var(--mute)}
 .acct nav a:hover{color:var(--bone)}
-.acct .main{padding:48px clamp(20px,4vw,64px) 80px;max-width:940px}
+.acct .main{grid-column:3;padding:48px 0 80px clamp(28px,4vw,56px);max-width:900px}
 .acct .hello{font:400 13px var(--mono);color:var(--gold);margin-bottom:10px}
 .sec{padding:30px 0;border-bottom:1px solid var(--rule)}
 .sec h2{font-size:23px;margin-bottom:14px}
@@ -224,8 +226,10 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
   .notes{grid-template-columns:minmax(0,1fr)}
   .pin{display:none}
   .pins-list{display:grid;gap:8px;padding:14px 16px;border-top:1px solid var(--rule);font:400 12.5px var(--mono);color:var(--gold)}
+  .split>.side,.split>.main,.acct nav,.acct .main{grid-column:auto;max-width:none}
   .split>.side,.acct nav{padding:40px 20px;border-right:0;border-bottom:1px solid var(--rule)}
   .split>.main,.acct .main{padding:32px 20px 48px}
+  .acct nav a{display:inline-block;margin-right:18px}
   .split>.main form{padding:22px}
   .split,.acct{min-height:0}
   .faq{grid-template-columns:minmax(0,1fr)}
@@ -306,6 +310,8 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 .adm-top5 b{color:var(--gold);font-weight:500}
 .adm-none{color:var(--mute);padding:10px 0}
 .adm-dim{color:var(--mute);font-size:13px}
+.adm-h{font:600 17px var(--display);margin:30px 0 12px}
+.adm-link{font-size:13px;color:var(--pink);white-space:nowrap;margin-left:6px}
 .adm-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .adm-tools input{max-width:340px}
 .adm-count{margin-left:auto;font:400 12.5px var(--mono);color:var(--mute)}
@@ -827,8 +833,12 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
       { id: "a3", email: "lee.tran@example.com", name: "", plan: "free", created: now - 2 * D, seen: now - 2 * D, sessions: 1, watching: 0 }, { id: "a4", email: "sam@example.com", name: "Sam Whitfield", plan: "free", created: now - 19 * D, seen: now - 11 * D, sessions: 0, watching: 2 }],
     messages: [{ id: "m1", at: new Date(now - 5 * H).toISOString(), name: "Dana Reyes", email: "dana.reyes@example.com", topic: "A source to add", message: "The Port of Virginia publishes monthly container counts. It would sit well next to Savannah on the map.", account: "dana.reyes@example.com", handled: null },
       { id: "m2", at: new Date(now - 2 * D).toISOString(), name: "Sam Whitfield", email: "sam@example.com", topic: "Billing", message: "When does the paid plan open, and will there be a yearly price?", account: "sam@example.com", handled: new Date(now - D).toISOString() }],
+    feeds: [{ id: "cftc", name: "CFTC Commitments of Traders", what: "Funds' long and short positions in each futures contract, weekly", env: "", on: true, everyHours: 6, at: now - 2 * 3.6e6, ok: true, error: "", note: "", readings: 5 },
+      { id: "usaspending", name: "USAspending.gov", what: "Federal contract dollars by company over the last twelve months", env: "", on: true, everyHours: 24, at: now - 9 * 3.6e6, ok: false, error: "api.usaspending.gov answered 503.", note: "", readings: 12 },
+      { id: "eia", name: "US Energy Information Administration", what: "Oil and gas inventories, refinery runs and output, weekly", env: "EIA_API_KEY", on: false, everyHours: 3, at: null, ok: null, error: "", note: "", readings: 0 },
+      { id: "fred", name: "FRED (St. Louis Fed)", what: "Rates, the dollar, jobs and inflation", env: "FRED_API_KEY", on: false, everyHours: 6, at: null, ok: null, error: "", note: "", readings: 0 }],
     keys: [{ id: "aisstream", name: "aisstream.io", feeds: "Live ship positions", env: "AISSTREAM_API_KEY", status: "wired", set: false }, { id: "sec", name: "SEC EDGAR", feeds: "Listed companies and filings", env: "SEC_USER_AGENT", status: "wired", set: false },
-      { id: "fred", name: "FRED (St. Louis Fed)", feeds: "Rates, inflation and jobs", env: "FRED_API_KEY", status: "planned", set: false }, { id: "eia", name: "EIA", feeds: "Oil and gas inventories", env: "EIA_API_KEY", status: "planned", set: false }, { id: "usda", name: "USDA Quick Stats", feeds: "Livestock and crop reports", env: "USDA_NASS_API_KEY", status: "planned", set: false }] };
+      { id: "fred", name: "FRED (St. Louis Fed)", feeds: "Rates, inflation and jobs", env: "FRED_API_KEY", status: "wired", set: false, signup: "https://fredaccount.stlouisfed.org/apikeys" }, { id: "eia", name: "EIA", feeds: "Oil and gas inventories", env: "EIA_API_KEY", status: "wired", set: false, signup: "https://www.eia.gov/opendata/register.php" }, { id: "nass", name: "USDA NASS Quick Stats", feeds: "Livestock and crop reports", env: "NASS_API_KEY", status: "planned", set: false, signup: "https://quickstats.nass.usda.gov/api" }] };
   function fake(method, url, body) {
     var ok = function (d) { return Promise.resolve({ ok: true, status: 200, data: d }); }, no = function (s, e) { return Promise.resolve({ ok: false, status: s, data: { error: e } }); };
     if (url === "/session") return ok({ enabled: true, signedIn: demo.in });
@@ -845,7 +855,9 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     if (url === "/messages" && method === "GET") return ok({ messages: demo.messages });
     m = /^\/messages\/(\w+)$/.exec(url);
     if (m) { var g = demo.messages.filter(function (x) { return x.id === m[1]; })[0]; g.handled = body.handled ? new Date().toISOString() : null; return ok({ ok: true, handled: g.handled }); }
-    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" } });
+    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds });
+    m = /^\/feeds\/(\w+)\/run$/.exec(url);
+    if (m) { var fd = demo.feeds.filter(function (x) { return x.id === m[1]; })[0]; fd.at = Date.now(); fd.ok = true; fd.error = ""; return ok({ feed: fd }); }
     return no(404, "Unknown route.");
   }
   function api(method, url, body) {
@@ -864,6 +876,7 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     return api("GET", url).then(function (r) { if (r.status === 401) { gate(false); return; } if (!r.ok) { status(r.data.error, "err"); return; } cache[name] = r.data; draw(); });
   }
   function show(name) { tab = name; status(""); $$("[data-adm-tab]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.admTab === name ? "true" : "false"); }); $$("[data-adm-view]").forEach(function (v) { v.hidden = v.dataset.admView !== name; }); draw(); load(name); }
+  function agoShort(ms) { if (!ms) return "never"; var m = (Date.now() - ms) / 60000; return m < 2 ? "just now" : m < 90 ? Math.round(m) + " minutes ago" : m < 2880 ? Math.round(m / 60) + " hours ago" : Math.round(m / 1440) + " days ago"; }
   var yes = '<span class="st-ok">Set</span>', nope = '<span class="st-no">Missing</span>';
   function tile(v, label, note) { return "<div><b>" + esc(v) + "</b><span>" + esc(label) + "</span>" + (note ? "<small>" + esc(note) + "</small>" : "") + "</div>"; }
   function topList(rows, empty) { return rows && rows.length ? '<ol class="adm-top5">' + rows.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + r[1] + "</b></li>"; }).join("") + "</ol>" : '<p class="adm-none">' + empty + "</p>"; }
@@ -880,8 +893,8 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
       var q = filter.q.toLowerCase(), list = d.users.filter(function (u) { return (filter.plan === "all" || u.plan === filter.plan) && (!q || u.email.indexOf(q) >= 0 || (u.name || "").toLowerCase().indexOf(q) >= 0); });
       v.innerHTML = '<div class="adm-tools"><input type="search" data-adm="q" placeholder="Find by email or name" aria-label="Find an account" value="' + esc(filter.q) + '"><div class="adm-seg">' + [["all", "All"], ["paid", "Paid"], ["free", "Free"]].map(function (f) { return '<button type="button" data-adm-plan="' + f[0] + '" aria-pressed="' + (filter.plan === f[0]) + '">' + f[1] + "</button>"; }).join("") + '</div><span class="adm-count">' + list.length + " of " + d.users.length + "</span></div>" +
         (list.length ? '<div class="scroller"><table><thead><tr><th>Account</th><th>Plan</th><th>Joined</th><th>Last seen</th><th>Watching</th><th></th></tr></thead><tbody>' + list.map(function (u) {
-          return "<tr><td><b>" + esc(u.email) + "</b>" + (u.name ? "<br><span class=\"adm-dim\">" + esc(u.name) + "</span>" : "") + '</td><td><span class="pill ' + (u.plan === "paid" ? "paid" : "free") + '">' + (u.plan === "paid" ? "Paid" : "Free") + "</span></td><td>" + day(u.created) + "</td><td>" + ago(u.seen) + '<br><span class="adm-dim">' + (u.sessions ? u.sessions + (u.sessions === 1 ? " device signed in" : " devices signed in") : "Signed out everywhere") + "</span></td><td>" + (u.watching ? u.watching + (u.watching === 1 ? " item" : " items") : "Nothing yet") +
-            '</td><td class="adm-row-act"><button class="btn sm" type="button" data-adm-plan-set="' + esc(u.id) + '" data-plan="' + (u.plan === "paid" ? "free" : "paid") + '">' + (u.plan === "paid" ? "Move to free" : "Move to paid") + "</button>" + (u.sessions ? '<button class="btn sm" type="button" data-adm-out="' + esc(u.id) + '">Sign out</button>' : "") + "</td></tr>";
+          return "<tr><td><b>" + esc(u.email) + "</b>" + (u.name ? "<br><span class=\"adm-dim\">" + esc(u.name) + "</span>" : "") + '</td><td><span class="pill ' + (u.plan === "paid" ? "paid" : "free") + '">' + (u.plan === "paid" ? "Paid" : "Free") + "</span>" + (u.owner ? ' <span class="pill paid">Owner</span>' : "") + "</td><td>" + day(u.created) + "</td><td>" + ago(u.seen) + '<br><span class="adm-dim">' + (u.sessions ? u.sessions + (u.sessions === 1 ? " device signed in" : " devices signed in") : "Signed out everywhere") + "</span></td><td>" + (u.watching ? u.watching + (u.watching === 1 ? " item" : " items") : "Nothing yet") +
+            '</td><td class="adm-row-act">' + (u.owner ? "" : '<button class="btn sm" type="button" data-adm-plan-set="' + esc(u.id) + '" data-plan="' + (u.plan === "paid" ? "free" : "paid") + '">' + (u.plan === "paid" ? "Move to free" : "Move to paid") + "</button>") + (u.sessions ? '<button class="btn sm" type="button" data-adm-out="' + esc(u.id) + '">Sign out</button>' : "") + "</td></tr>";
         }).join("") + "</tbody></table></div>" : '<p class="adm-none">' + (d.users.length ? "No account matches that." : "No accounts yet. The first sign-up will show here.") + "</p>") +
         '<p class="fine" style="max-width:80ch">Moving an account to paid takes effect the next time that person loads the terminal. Passwords are never shown here: only salted hashes exist on the server.</p>';
     } else if (tab === "messages") {
@@ -891,9 +904,16 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
           return '<li class="' + (m.handled ? "done" : "") + '"><div class="adm-msg-head"><b>' + esc(m.topic || "Message") + "</b><span>" + day(Date.parse(m.at)) + "</span></div><p>" + esc(m.message) + '</p><div class="adm-msg-foot"><span>' + esc(m.name || "No name") + " · " + esc(m.email) + (m.account ? " · has an account" : "") + '</span><span class="adm-row-act"><a class="btn sm" href="mailto:' + encodeURIComponent(m.email).replace(/%40/g, "@") + "?subject=" + encodeURIComponent("Re: " + (m.topic || "your message to Karasu")) + '">Reply by email</a><button class="btn sm" type="button" data-adm-done="' + esc(m.id) + '" data-to="' + (m.handled ? "0" : "1") + '">' + (m.handled ? "Mark as waiting" : "Mark handled") + "</button></span></div></li>";
         }).join("") + "</ul>" : '<p class="adm-none">' + (filter.open ? "Nothing waiting. The crow approves." : "No messages yet.") + "</p>");
     } else {
-      v.innerHTML = '<div class="adm-card" style="margin-bottom:20px"><h3>Ship feed</h3><p>' + (d.ships.live ? '<span class="st-ok">Live</span> Positions are arriving.' : '<span class="st-no">Off</span> ' + esc(d.ships.reason === "no key" ? "The terminal shows simulated ships until AISSTREAM_API_KEY is set." : d.ships.reason || "")) + '</p></div><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' +
-        d.keys.map(function (k) { return "<tr><td><b>" + esc(k.name) + "</b></td><td>" + esc(k.feeds) + '</td><td class="s">' + esc(k.env) + "</td><td>" + (k.set ? yes : nope) + (k.status === "wired" ? "" : ' <span class="adm-dim">not built yet</span>') + "</td></tr>"; }).join("") +
-        '</tbody></table></div><p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service.</p>';
+      var feeds = d.feeds || [], built = d.keys.filter(function (k) { return k.status === "wired"; }), later = d.keys.filter(function (k) { return k.status !== "wired"; });
+      var keyRow = function (k) { return "<tr><td><b>" + esc(k.name) + "</b></td><td>" + esc(k.feeds) + '</td><td class="s">' + esc(k.env) + "</td><td>" + (k.set ? yes : nope) + (!k.set && k.signup ? ' <a class="adm-link" href="' + esc(k.signup) + '" target="_blank" rel="noopener">Get the key</a>' : "") + "</td></tr>"; };
+      var feedState = function (f) { return !f.on ? '<span class="st-no">Off</span> Needs ' + esc(f.env) + " in .env" : f.running ? '<span class="st-ok">Running</span>' : f.ok ? '<span class="st-ok">Working</span> ' + f.readings + " readings, " + agoShort(f.at) + (f.note ? '<br><span class="adm-dim">' + esc(f.note) + "</span>" : "") : f.ok === false ? '<span class="st-no">Failed</span> ' + esc(f.error) + (f.readings ? '<br><span class="adm-dim">Still showing the last good readings from ' + agoShort(f.at) + ".</span>" : "") : '<span class="adm-dim">Waiting for its first run</span>'; };
+      v.innerHTML = '<div class="adm-card" style="margin-bottom:20px"><h3>Ship feed</h3><p>' + (d.ships.live ? '<span class="st-ok">Live</span> Positions are arriving.' : '<span class="st-no">Off</span> ' + esc(d.ships.reason === "no key" ? "The terminal shows simulated ships until AISSTREAM_API_KEY is set." : d.ships.reason || "")) + "</p></div>" +
+        '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
+        feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
+        '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
+        '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
+        '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
+        '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';
     }
   }
 
@@ -919,6 +939,7 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
       if (d.armed !== "1") { d.armed = "1"; t.textContent = "Confirm sign out"; return; }
       return api("POST", "/users/" + d.admOut + "/signout", {}).then(function (r) { if (!r.ok) return status(r.data.error, "err"); status(r.data.user.email + " is signed out on every device.", "ok"); load("accounts"); });
     }
+    if (d.admFeed) { t.disabled = true; t.textContent = "Running"; return api("POST", "/feeds/" + d.admFeed + "/run", {}).then(function (r) { if (!r.ok) status(r.data.error, "err"); else status(r.data.feed.ok ? r.data.feed.name + " answered with " + r.data.feed.readings + " readings." : r.data.feed.name + " failed: " + r.data.feed.error, r.data.feed.ok ? "ok" : "err"); load("keys"); }); }
     if (d.admDone) return api("POST", "/messages/" + d.admDone, { handled: d.to === "1" }).then(function (r) { if (!r.ok) return status(r.data.error, "err"); load("messages"); });
   });
 
