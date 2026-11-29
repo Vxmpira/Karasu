@@ -8,6 +8,7 @@ import { Fleet } from "./fleet.mjs";
 import { startAis } from "./ais.mjs";
 import { Store } from "./store.mjs";
 import { authRoutes, readCookie } from "./auth.mjs";
+import { adminRoutes } from "./admin.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -25,7 +26,8 @@ export function loadTerminalData(file = path.join(appDir, "data.js")) {
   for (const d of Object.values(free.desks)) { d.read = { label: "", tone: "flat", weight: "", horizon: "", text: "" }; d.checks = []; }
   free.feed = free.feed.map((f) => [f[0], f[1], f[2], "flat", "", f[5]]);
   const js = (plan, k) => `window.KARASU_PLAN=${JSON.stringify(plan)};window.KARASU=${JSON.stringify(k)};`;
-  return { paid: js("paid", paid), free: js("free", free) };
+  const info = { points: paid.points.length, live: paid.points.filter((p) => p.hot).length, tickers: Object.keys(paid.tickers).length, sources: paid.sources.length, latest: paid.feed[0] ? { when: paid.feed[0][0], text: paid.feed[0][2] } : null };
+  return { paid: js("paid", paid), free: js("free", free), info };
 }
 
 export function createApp({ env = process.env, log = console.log, storeFile = path.join(root, "data", "store.json"), dataDir = path.join(root, "data") } = {}) {
@@ -40,6 +42,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
   app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, info: data.info }));
   app.use("/api", authRoutes({ store, env, dataDir }));
 
   // Everything below this line in /api needs an account.
@@ -78,6 +81,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send(req.user.plan === "paid" ? data.paid : data.free));
   app.use("/app", express.static(appDir, { maxAge: "5m" }));
   app.get(["/account", "/account.html"], gate, (req, res) => res.set("Cache-Control", "private, no-store").sendFile(path.join(web, "account.html")));
+  // The admin page is only a sign-in form until the owner token is given. Nothing on it is data.
+  app.get(["/admin", "/admin.html"], (req, res) => res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }).sendFile(path.join(web, "admin.html")));
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));

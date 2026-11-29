@@ -25,6 +25,9 @@
   var cv = root.querySelector('canvas');
   /* data-stone-hold draws one frame and keeps it, for pages where the data should be the only thing moving */
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.hasAttribute('data-stone-hold');
+  /* Karasu: phones and tablets get no canvas at all. A fixed WebGL layer under a scrolling page is where the strips, jumps and
+     dropped frames came from on touch browsers. The page's own CSS backdrop stands in (see .stone and the 920px rules). */
+  if (window.matchMedia('(max-width: 920px)').matches || window.matchMedia('(pointer: coarse)').matches) return;
 
   var PINK = [1, 0.176, 0.584], GOLD = [0.91, 0.78, 0.5], CYAN = [0.286, 0.843, 1], VIOLET = [0.545, 0.361, 1];
   var PRESET = {
@@ -35,9 +38,11 @@
     floor:  { ink: [1, 0.435, 0.714], ink2: CYAN, vein: GOLD, amt: 0.9, strata: 0, pulse: 1.2, drops: 1, seed: 4 },
     quiet:  { ink: PINK, ink2: VIOLET, vein: GOLD, amt: 0.2, strata: 0, pulse: 0.7, drops: 0, seed: 5 },
     /* Karasu: gold veins like sea lanes, pink ink meeting a deep-water blue */
-    tide:   { ink: PINK, ink2: [0.1, 0.42, 0.72], vein: GOLD, amt: 0.8, strata: 0, pulse: 1.1, drops: 0, seed: 6 },
+    tide:   { ink: PINK, ink2: [0.1, 0.42, 0.72], vein: GOLD, amt: 0.62, veins: 0.5, strata: 0, pulse: 1.1, drops: 0, seed: 6 },
+    /* Karasu inner pages: forms, account, legal. Almost no line work, so nothing runs through the text. */
+    hush:   { ink: PINK, ink2: [0.1, 0.42, 0.72], vein: GOLD, amt: 0.2, veins: 0.22, strata: 0, pulse: 0.6, drops: 0, seed: 6 },
     /* Karasu terminal: the same stone held still and quiet under the data */
-    chart:  { ink: [0.1, 0.42, 0.72], ink2: PINK, vein: GOLD, amt: 0.3, strata: 0, pulse: 0.6, drops: 0, seed: 6 }
+    chart:  { ink: [0.1, 0.42, 0.72], ink2: PINK, vein: GOLD, amt: 0.26, veins: 0, strata: 0, pulse: 0.6, drops: 0, seed: 6 }
   };
   var P = PRESET[document.body.getAttribute('data-stone')] || PRESET.home;
 
@@ -47,7 +52,7 @@
 
   var FRAG = [
     'precision highp float;',
-    'uniform vec2 R; uniform vec2 M; uniform float T,S,AMT,STRATA,PULSE,REVEAL,SIDE,DROPS,SEED;',
+    'uniform vec2 R; uniform vec2 M; uniform float T,S,AMT,STRATA,PULSE,REVEAL,SIDE,DROPS,SEED,VS;',
     'uniform vec3 INK,INK2,VEIN;',
     'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }',
     'float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x), mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x), f.y); }',
@@ -66,7 +71,7 @@
     '  float faint=pow(1.-abs(sin((p.x*.4-p.y*1.1)*3.1+sm(p*2.2+20.)*7.)),40.)*(1.-STRATA);',
     '  float cloud=fbm(p*2.4+w*1.5);',
     '  float trace=smoothstep(0.,.35,REVEAL*1.5-w);',
-    '  vein*=trace; hair*=trace;',
+    '  vein*=trace*VS; hair*=trace*VS; faint*=VS; halo*=VS;',
     '  vec3 c=vec3(.017,.015,.021)+vec3(.05,.046,.058)*smoothstep(.35,.85,cloud)+vec3(.035,.032,.04)*halo*.6+vec3(.085,.08,.095)*faint*.5;',
     /* the ink, a thinner layer that drifts on its own */
     '  float t=T*.04; vec2 q=uv*1.3+vec2(SEED*4.1,-S*.2);',
@@ -108,15 +113,16 @@
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   var U = {};
-  ['R', 'M', 'T', 'S', 'AMT', 'STRATA', 'PULSE', 'REVEAL', 'SIDE', 'DROPS', 'SEED', 'INK', 'INK2', 'VEIN'].forEach(function (k) { U[k] = gl.getUniformLocation(prog, k); });
+  ['R', 'M', 'T', 'S', 'AMT', 'STRATA', 'PULSE', 'REVEAL', 'SIDE', 'DROPS', 'SEED', 'VS', 'INK', 'INK2', 'VEIN'].forEach(function (k) { U[k] = gl.getUniformLocation(prog, k); });
   gl.uniform3fv(U.INK, P.ink); gl.uniform3fv(U.INK2, P.ink2); gl.uniform3fv(U.VEIN, P.vein);
-  gl.uniform1f(U.STRATA, P.strata); gl.uniform1f(U.PULSE, P.pulse); gl.uniform1f(U.DROPS, P.drops); gl.uniform1f(U.SEED, P.seed || 0);
+  gl.uniform1f(U.STRATA, P.strata); gl.uniform1f(U.PULSE, P.pulse); gl.uniform1f(U.DROPS, P.drops); gl.uniform1f(U.SEED, P.seed || 0); gl.uniform1f(U.VS, P.veins === undefined ? 1 : P.veins);
 
   /* ---- size: soft by nature, so it renders below screen resolution and steps down if the machine struggles ---- */
   var scale = (window.devicePixelRatio || 1) > 1.25 ? 0.8 : 1, W = 0, H = 0;
   function size() {
     var d = Math.min(window.devicePixelRatio || 1, 1.5) * scale;
-    var w = Math.max(2, Math.round(window.innerWidth * d)), h = Math.max(2, Math.round(window.innerHeight * d));
+    /* sized from its own box (the tallest the window gets), not the window, so a sliding browser bar never leaves a gap */
+    var w = Math.max(2, Math.round((root.clientWidth || window.innerWidth) * d)), h = Math.max(2, Math.round((root.clientHeight || window.innerHeight) * d));
     if (w !== W || h !== H) { W = w; H = h; cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
   }
 
@@ -140,7 +146,12 @@
   window.addEventListener('pointermove', function (e) {
     target = [e.clientX / window.innerWidth, 1 - e.clientY / window.innerHeight];
   }, { passive: true });
-  window.addEventListener('resize', function () { size(); readZones(); if (reduce) draw(0); });
+  var lastW = window.innerWidth, lastH = window.innerHeight;
+  window.addEventListener('resize', function () {
+    /* a phone's browser bar changes the height by a little and often: that is not a new layout */
+    if (window.innerWidth === lastW && Math.abs(window.innerHeight - lastH) < 200) return;
+    lastW = window.innerWidth; lastH = window.innerHeight; size(); readZones(); if (reduce) draw(0);
+  });
   window.addEventListener('load', function () { readZones(); });
   if (window.ResizeObserver) new ResizeObserver(function () { readZones(); }).observe(document.body);
 
@@ -152,7 +163,7 @@
     gl.uniform2f(U.R, W, H);
     gl.uniform2f(U.M, mouse[0], mouse[1]);
     gl.uniform1f(U.T, reduce ? 14 : (ms - t0) / 1000 + 20);
-    gl.uniform1f(U.S, reduce ? 0 : (window.scrollY || 0) / Math.max(1, window.innerHeight));
+    gl.uniform1f(U.S, 0);                          /* Karasu: the stone stays put while the page scrolls over it */
     gl.uniform1f(U.AMT, amt); gl.uniform1f(U.SIDE, side); gl.uniform1f(U.REVEAL, reveal);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

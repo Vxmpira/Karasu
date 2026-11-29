@@ -69,7 +69,7 @@
     if (p.hot && X.paid() && p.read) t += "\n\nThe read: " + p.readLabel + ". Weight " + p.weight + ", horizon " + p.horizon.toLowerCase() + ".\n" + p.read + "\n\nHow to check it:\n" + p.checks.map(function (c, i) { return (i + 1) + ". " + c; }).join("\n");
     return t + "\n\nKarasu by BlackCrown. Research, not investment advice.";
   }
-  function route() { var h = location.hash.slice(1); if (h.indexOf("t-") === 0) { var s = h.slice(2).toUpperCase(); if (T[s] || (X.company && X.company(s))) { X.goTicker(s); document.body.classList.add("tk-open"); } } else if (h.indexOf("p-") === 0 && X.byId[h.slice(2)]) X.goPoint(h.slice(2)); }
+  function route() { var h = location.hash.slice(1); if (h.indexOf("t-") === 0) { var s = h.slice(2).toUpperCase(); if (!T[s] && !(X.company && X.company(s)) && T["/" + s]) s = "/" + s; if (T[s] || (X.company && X.company(s))) { X.goTicker(s); document.body.classList.add("tk-open"); } } else if (h.indexOf("p-") === 0 && X.byId[h.slice(2)]) X.goPoint(h.slice(2)); }
 
   /* ---------- actions */
   var act0 = X.act;

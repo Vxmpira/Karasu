@@ -74,7 +74,7 @@
     if (!rows || built !== (X.companies ? X.companies().length : 0)) build();
     var q = (state.tkQ || "").toLowerCase(), f = state.tkFilter, sec = state.tkSector, wl = X.watchList ? X.watchList().tickers : watched();
     if (!TKF.some(function (t) { return t[0] === f; })) f = state.tkFilter = "all";
-    var list = rows.filter(function (r) { return (f === "all" || (f === "pts" && r.pts > 0) || (f === "watch" && wl.indexOf(r.s) >= 0) || (f === "futures" && r.fut)) && (!sec || r.sec === sec) && (!q || r.s.toLowerCase().indexOf(q) === 0 || r.n.toLowerCase().indexOf(q) >= 0); });
+    var list = rows.filter(function (r) { return (f === "all" || (f === "pts" && r.pts > 0) || (f === "watch" && wl.indexOf(r.s) >= 0) || (f === "futures" && r.fut)) && (!sec || r.sec === sec) && (!q || r.s.toLowerCase().replace("/", "").indexOf(q.replace("/", "")) === 0 || r.n.toLowerCase().indexOf(q) >= 0); });
     list.sort(function (a, b) { var d = sortKey === "s" ? a.s.localeCompare(b.s) : (a[sortKey] - b[sortKey]); return d * sortDir || b.pts - a.pts || b.cap - a.cap || a.s.localeCompare(b.s); });
     var secs = {}; rows.forEach(function (r) { if (r.sec) secs[r.sec] = (secs[r.sec] || 0) + 1; });
     var opts = Object.keys(secs).sort(function (a, b) { return secs[b] - secs[a]; }).slice(0, 24);

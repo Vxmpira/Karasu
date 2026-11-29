@@ -159,7 +159,7 @@
   function span(h) { return h < 48 ? Math.round(h) + " hours" : Math.round(h / 24) + " days"; }
   function setShip(s) { state.ship = s; state.region = null; state.sel = null; state.cluster = null; $("#region").setAttribute("d", ""); X.renderCard(); X.draw(); }
   var NAV = { 0: "Under way", 1: "At anchor", 2: "Not under command", 3: "Restricted in movement", 4: "Held by her draught", 5: "Moored", 6: "Aground", 7: "Fishing", 8: "Under sail" };
-  var OIL_TIES = [["BZ", "~", "Brent is priced off seaborne supply."], ["CL", "~", "US crude moves with Brent."], ["FRO", "~", "Crude tanker owner. Waiting ships tighten the fleet and lift day rates."], ["DHT", "~", "Crude tanker owner. Same effect."], ["INSW", "~", "Tanker owner. Same effect."], ["STNG", "~", "Product tanker owner. Same effect."]];
+  var OIL_TIES = [["/BZ", "~", "Brent is priced off seaborne supply."], ["/CL", "~", "US crude moves with Brent."], ["FRO", "~", "Crude tanker owner. Waiting ships tighten the fleet and lift day rates."], ["DHT", "~", "Crude tanker owner. Same effect."], ["INSW", "~", "Tanker owner. Same effect."], ["STNG", "~", "Product tanker owner. Same effect."]];
   var BOX_TIES = [["ZIM", "~", "Ocean carrier. One ship says little. The count per day is the signal."], ["MATX", "~", "Ocean carrier. Same."], ["EXPD", "~", "Freight forwarder. Books the space on ships like this one."], ["UNP", "~", "Railroad. Carries the boxes inland once they land."]];
   function shipHTML(s) {
     var now = Date.now(), layer = s.type === "Tanker" ? "energy" : "goods", quiet = isQuiet(s, now), still = s.sog < .5, stat = quiet ? "Silent" : still ? (NAV[s.nav] && s.nav !== 0 ? NAV[s.nav] : "Stopped") : (NAV[s.nav] || "Under way");
@@ -254,9 +254,8 @@
   var d0 = X.dims(); if (d0.W) { cv.width = Math.round(d0.W * dpr); cv.height = Math.round(d0.H * dpr); }
   refresh(); poll();
   fetch("companies.json").then(function (r) { return r.json(); }).then(function (d) {
-    CO = d.rows.map(function (r) { var o = {}; d.fields.forEach(function (k, i) { o[k] = r[i]; }); return o; })
-      /* a futures symbol wins its ticker: BZ, CL and LE are also listed companies, and their pages would open the future */
-      .filter(function (c) { return !(T[c.s] && T[c.s].g === "futures"); });
+    /* futures carry a leading slash (/BZ, /CL, /LE), so the listed companies BZ, CL and LE keep their own pages */
+    CO = d.rows.map(function (r) { var o = {}; d.fields.forEach(function (k, i) { o[k] = r[i]; }); return o; });
     CO.forEach(function (c) { coBy[c.s] = c; if (c.st) (coState[c.st] = coState[c.st] || []).push(c); if (c.c) (coCountry[c.c] = coCountry[c.c] || []).push(c); });
     coReady = true; refresh();
   }).catch(function () {});

@@ -1,0 +1,120 @@
+/* Karasu admin page. Talks to /api/admin on the server. In the preview build it runs on sample data so the layout can be reviewed. */
+(function () {
+  "use strict";
+  var root = document.querySelector("[data-admin]"); if (!root) return;
+  var PREVIEW = !!window.KARASU_PREVIEW;
+  var $ = function (s, r) { return (r || root).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || root).querySelectorAll(s)); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var fmt = function (n) { return Number(n || 0).toLocaleString("en-US"); };
+  function day(ms) { if (!ms) return "Never"; var d = new Date(ms), n = d.getDate(), o = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"; return d.toLocaleDateString("en-US", { month: "short" }) + " " + n + o + ", " + d.getFullYear(); }
+  function ago(ms) { if (!ms) return "Never"; var s = (Date.now() - ms) / 1000; return s < 5400 ? "Within the hour" : s < 86400 ? Math.round(s / 3600) + " hours ago" : s < 172800 ? "Yesterday" : s < 30 * 86400 ? Math.round(s / 86400) + " days ago" : day(ms); }
+  function span(sec) { return sec < 3600 ? Math.round(sec / 60) + " minutes" : sec < 172800 ? Math.round(sec / 3600) + " hours" : Math.round(sec / 86400) + " days"; }
+
+  /* ---------- sample data for the preview build */
+  var H = 3600000, D = 86400000, now = Date.now();
+  var demo = { in: false,
+    users: [{ id: "a1", email: "dana.reyes@example.com", name: "Dana Reyes", plan: "paid", created: now - 6 * D, seen: now - 2 * H, sessions: 2, watching: 9 }, { id: "a2", email: "m.okafor@example.com", name: "M. Okafor", plan: "free", created: now - 3 * D, seen: now - 20 * H, sessions: 1, watching: 4 },
+      { id: "a3", email: "lee.tran@example.com", name: "", plan: "free", created: now - 2 * D, seen: now - 2 * D, sessions: 1, watching: 0 }, { id: "a4", email: "sam@example.com", name: "Sam Whitfield", plan: "free", created: now - 19 * D, seen: now - 11 * D, sessions: 0, watching: 2 }],
+    messages: [{ id: "m1", at: new Date(now - 5 * H).toISOString(), name: "Dana Reyes", email: "dana.reyes@example.com", topic: "A source to add", message: "The Port of Virginia publishes monthly container counts. It would sit well next to Savannah on the map.", account: "dana.reyes@example.com", handled: null },
+      { id: "m2", at: new Date(now - 2 * D).toISOString(), name: "Sam Whitfield", email: "sam@example.com", topic: "Billing", message: "When does the paid plan open, and will there be a yearly price?", account: "sam@example.com", handled: new Date(now - D).toISOString() }],
+    keys: [{ id: "aisstream", name: "aisstream.io", feeds: "Live ship positions", env: "AISSTREAM_API_KEY", status: "wired", set: false }, { id: "sec", name: "SEC EDGAR", feeds: "Listed companies and filings", env: "SEC_USER_AGENT", status: "wired", set: false },
+      { id: "fred", name: "FRED (St. Louis Fed)", feeds: "Rates, inflation and jobs", env: "FRED_API_KEY", status: "planned", set: false }, { id: "eia", name: "EIA", feeds: "Oil and gas inventories", env: "EIA_API_KEY", status: "planned", set: false }, { id: "usda", name: "USDA Quick Stats", feeds: "Livestock and crop reports", env: "USDA_NASS_API_KEY", status: "planned", set: false }] };
+  function fake(method, url, body) {
+    var ok = function (d) { return Promise.resolve({ ok: true, status: 200, data: d }); }, no = function (s, e) { return Promise.resolve({ ok: false, status: s, data: { error: e } }); };
+    if (url === "/session") return ok({ enabled: true, signedIn: demo.in });
+    if (url === "/login") { if (!String(body.token || "").trim()) return no(401, "Type a token to continue."); demo.in = true; return ok({ ok: true }); }
+    if (url === "/logout") { demo.in = false; return ok({ ok: true }); }
+    if (!demo.in) return no(401, "Sign in as the owner first.");
+    var st = window.KARASU_STATS || { points: 97, live: 46, tickers: 62, sources: 25, latest: null };
+    if (url === "/overview") return ok({ accounts: { total: 4, paid: 1, free: 3, new7: 3, seen7: 3 }, messages: { total: 2, open: demo.messages.filter(function (m) { return !m.handled; }).length },
+      watching: { tickers: [["PLTR", 3], ["/BZ", 2], ["HII", 2], ["TSN", 1]], points: [["hormuz", 3], ["la", 2], ["ne", 1]], ships: [] }, ships: { live: false, reason: "no key", tracked: 0, messages: 0, lastAt: null }, keys: { set: 0, total: 28 },
+      pricing: { PRICE_MONTHLY: false, PRICE_YEARLY: false, CHECKOUT_LINK_MONTHLY: false, CHECKOUT_LINK_YEARLY: false }, data: st, server: { uptime: 3 * 86400 + 4000, node: "v22", memoryMb: 96 } });
+    if (url === "/users") return ok({ users: demo.users });
+    var m = /^\/users\/(\w+)\/(plan|signout)$/.exec(url);
+    if (m) { var u = demo.users.filter(function (x) { return x.id === m[1]; })[0]; if (m[2] === "plan") u.plan = body.plan; else u.sessions = 0; return ok({ user: u }); }
+    if (url === "/messages" && method === "GET") return ok({ messages: demo.messages });
+    m = /^\/messages\/(\w+)$/.exec(url);
+    if (m) { var g = demo.messages.filter(function (x) { return x.id === m[1]; })[0]; g.handled = body.handled ? new Date().toISOString() : null; return ok({ ok: true, handled: g.handled }); }
+    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" } });
+    return no(404, "Unknown route.");
+  }
+  function api(method, url, body) {
+    if (PREVIEW) return fake(method, url, body || {});
+    return fetch("/api/admin" + url, { method: method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; }); })
+      .catch(function () { return { ok: false, status: 0, data: { error: "The server could not be reached." } }; });
+  }
+
+  /* ---------- views */
+  var tab = "overview", cache = {}, filter = { q: "", plan: "all", open: true };
+  function status(text, kind) { var m = $('[data-adm="status"]'); m.textContent = text || ""; m.className = "msg" + (kind ? " " + kind : ""); }
+  function gate(on) { $('[data-adm="gate"]').hidden = on; $('[data-adm="app"]').hidden = !on; if (PREVIEW) $('[data-adm="previewnote"]').hidden = false; }
+  function load(name) {
+    var url = { overview: "/overview", accounts: "/users", messages: "/messages", keys: "/keys" }[name];
+    return api("GET", url).then(function (r) { if (r.status === 401) { gate(false); return; } if (!r.ok) { status(r.data.error, "err"); return; } cache[name] = r.data; draw(); });
+  }
+  function show(name) { tab = name; status(""); $$("[data-adm-tab]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.admTab === name ? "true" : "false"); }); $$("[data-adm-view]").forEach(function (v) { v.hidden = v.dataset.admView !== name; }); draw(); load(name); }
+  var yes = '<span class="st-ok">Set</span>', nope = '<span class="st-no">Missing</span>';
+  function tile(v, label, note) { return "<div><b>" + esc(v) + "</b><span>" + esc(label) + "</span>" + (note ? "<small>" + esc(note) + "</small>" : "") + "</div>"; }
+  function topList(rows, empty) { return rows && rows.length ? '<ol class="adm-top5">' + rows.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + r[1] + "</b></li>"; }).join("") + "</ol>" : '<p class="adm-none">' + empty + "</p>"; }
+  function draw() {
+    var v = $('[data-adm-view="' + tab + '"]'), d = cache[tab]; if (!d) { v.innerHTML = '<p class="adm-none">Loading.</p>'; return; }
+    if (tab === "overview") {
+      var a = d.accounts, s = d.ships, p = d.pricing, priced = p.PRICE_MONTHLY && p.CHECKOUT_LINK_MONTHLY;
+      v.innerHTML = '<div class="tiles">' + tile(fmt(a.total), "accounts", a.new7 + " new in the last week") + tile(fmt(a.paid), "on the paid plan", a.free + " on free") + tile(fmt(a.seen7), "active this week", "signed in within seven days") + tile(fmt(d.messages.open), "messages waiting", d.messages.total + " in all") + "</div>" +
+        '<div class="adm-grid">' +
+        '<div class="adm-card"><h3>What people watch</h3><p class="adm-sub">Tickers on the most watchlists</p>' + topList(d.watching.tickers, "No one is watching a ticker yet.") + '<p class="adm-sub" style="margin-top:16px">Data points</p>' + topList(d.watching.points, "No one is watching a data point yet.") + "</div>" +
+        '<div class="adm-card"><h3>Feeds</h3><dl class="kv"><dt>Ship feed</dt><dd>' + (s.live ? '<span class="st-ok">Live</span> ' + fmt(s.tracked) + " ships tracked" : '<span class="st-no">Off</span> ' + esc(s.reason === "no key" ? "It needs its key on the server." : s.reason || "")) + "</dd><dt>API keys</dt><dd>" + d.keys.set + " of " + d.keys.total + " set</dd><dt>Paid plan</dt><dd>" + (priced ? '<span class="st-ok">Open</span> Price and checkout link are set.' : '<span class="st-no">Closed</span> Set a price and a checkout link to open it.') + '</dd></dl><p style="margin-top:6px"><button class="btn sm" type="button" data-adm-tab="keys">See keys and feeds</button></p></div>' +
+        '<div class="adm-card"><h3>On the map</h3><dl class="kv"><dt>Data points</dt><dd>' + fmt(d.data.points) + " (" + fmt(d.data.live) + " live)</dd><dt>Tickers tied</dt><dd>" + fmt(d.data.tickers) + "</dd><dt>Sources</dt><dd>" + fmt(d.data.sources) + "</dd><dt>Newest entry</dt><dd>" + (d.data.latest ? esc(d.data.latest.when) + ". " + esc(d.data.latest.text) : "None") + '</dd></dl><h3 style="margin-top:20px">Server</h3><dl class="kv"><dt>Up for</dt><dd>' + span(d.server.uptime) + "</dd><dt>Memory</dt><dd>" + d.server.memoryMb + " MB</dd><dt>Node</dt><dd>" + esc(d.server.node) + "</dd></dl></div></div>";
+    } else if (tab === "accounts") {
+      var q = filter.q.toLowerCase(), list = d.users.filter(function (u) { return (filter.plan === "all" || u.plan === filter.plan) && (!q || u.email.indexOf(q) >= 0 || (u.name || "").toLowerCase().indexOf(q) >= 0); });
+      v.innerHTML = '<div class="adm-tools"><input type="search" data-adm="q" placeholder="Find by email or name" aria-label="Find an account" value="' + esc(filter.q) + '"><div class="adm-seg">' + [["all", "All"], ["paid", "Paid"], ["free", "Free"]].map(function (f) { return '<button type="button" data-adm-plan="' + f[0] + '" aria-pressed="' + (filter.plan === f[0]) + '">' + f[1] + "</button>"; }).join("") + '</div><span class="adm-count">' + list.length + " of " + d.users.length + "</span></div>" +
+        (list.length ? '<div class="scroller"><table><thead><tr><th>Account</th><th>Plan</th><th>Joined</th><th>Last seen</th><th>Watching</th><th></th></tr></thead><tbody>' + list.map(function (u) {
+          return "<tr><td><b>" + esc(u.email) + "</b>" + (u.name ? "<br><span class=\"adm-dim\">" + esc(u.name) + "</span>" : "") + '</td><td><span class="pill ' + (u.plan === "paid" ? "paid" : "free") + '">' + (u.plan === "paid" ? "Paid" : "Free") + "</span></td><td>" + day(u.created) + "</td><td>" + ago(u.seen) + '<br><span class="adm-dim">' + (u.sessions ? u.sessions + (u.sessions === 1 ? " device signed in" : " devices signed in") : "Signed out everywhere") + "</span></td><td>" + (u.watching ? u.watching + (u.watching === 1 ? " item" : " items") : "Nothing yet") +
+            '</td><td class="adm-row-act"><button class="btn sm" type="button" data-adm-plan-set="' + esc(u.id) + '" data-plan="' + (u.plan === "paid" ? "free" : "paid") + '">' + (u.plan === "paid" ? "Move to free" : "Move to paid") + "</button>" + (u.sessions ? '<button class="btn sm" type="button" data-adm-out="' + esc(u.id) + '">Sign out</button>' : "") + "</td></tr>";
+        }).join("") + "</tbody></table></div>" : '<p class="adm-none">' + (d.users.length ? "No account matches that." : "No accounts yet. The first sign-up will show here.") + "</p>") +
+        '<p class="fine" style="max-width:80ch">Moving an account to paid takes effect the next time that person loads the terminal. Passwords are never shown here: only salted hashes exist on the server.</p>';
+    } else if (tab === "messages") {
+      var ms = d.messages.filter(function (m) { return !filter.open || !m.handled; }), waiting = d.messages.filter(function (m) { return !m.handled; }).length;
+      v.innerHTML = '<div class="adm-tools"><div class="adm-seg"><button type="button" data-adm-open="1" aria-pressed="' + filter.open + '">Waiting (' + waiting + ')</button><button type="button" data-adm-open="0" aria-pressed="' + !filter.open + '">All (' + d.messages.length + ")</button></div></div>" +
+        (ms.length ? '<ul class="adm-msgs">' + ms.map(function (m) {
+          return '<li class="' + (m.handled ? "done" : "") + '"><div class="adm-msg-head"><b>' + esc(m.topic || "Message") + "</b><span>" + day(Date.parse(m.at)) + "</span></div><p>" + esc(m.message) + '</p><div class="adm-msg-foot"><span>' + esc(m.name || "No name") + " · " + esc(m.email) + (m.account ? " · has an account" : "") + '</span><span class="adm-row-act"><a class="btn sm" href="mailto:' + encodeURIComponent(m.email).replace(/%40/g, "@") + "?subject=" + encodeURIComponent("Re: " + (m.topic || "your message to Karasu")) + '">Reply by email</a><button class="btn sm" type="button" data-adm-done="' + esc(m.id) + '" data-to="' + (m.handled ? "0" : "1") + '">' + (m.handled ? "Mark as waiting" : "Mark handled") + "</button></span></div></li>";
+        }).join("") + "</ul>" : '<p class="adm-none">' + (filter.open ? "Nothing waiting. The crow approves." : "No messages yet.") + "</p>");
+    } else {
+      v.innerHTML = '<div class="adm-card" style="margin-bottom:20px"><h3>Ship feed</h3><p>' + (d.ships.live ? '<span class="st-ok">Live</span> Positions are arriving.' : '<span class="st-no">Off</span> ' + esc(d.ships.reason === "no key" ? "The terminal shows simulated ships until AISSTREAM_API_KEY is set." : d.ships.reason || "")) + '</p></div><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' +
+        d.keys.map(function (k) { return "<tr><td><b>" + esc(k.name) + "</b></td><td>" + esc(k.feeds) + '</td><td class="s">' + esc(k.env) + "</td><td>" + (k.set ? yes : nope) + (k.status === "wired" ? "" : ' <span class="adm-dim">not built yet</span>') + "</td></tr>"; }).join("") +
+        '</tbody></table></div><p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service.</p>';
+    }
+  }
+
+  /* ---------- events */
+  root.addEventListener("submit", function (e) {
+    var f = e.target.closest("[data-adm-form]"); if (!f) return; e.preventDefault();
+    var m = $(".msg", f), b = $("button[type=submit]", f); m.textContent = ""; b.disabled = true;
+    api("POST", "/login", { token: f.elements.token.value }).then(function (r) { b.disabled = false; f.elements.token.value = ""; if (!r.ok) { m.textContent = r.data.error || "That did not work."; m.className = "msg err"; return; } gate(true); show("overview"); });
+  });
+  root.addEventListener("input", function (e) { if (e.target.matches('[data-adm="q"]')) { filter.q = e.target.value; var pos = e.target.selectionStart; draw(); var i = $('[data-adm="q"]'); i.focus(); try { i.setSelectionRange(pos, pos); } catch (x) { /* some browsers refuse on type=search */ } } });
+  root.addEventListener("click", function (e) {
+    var t = e.target.closest("button, a"); if (!t) return; var d = t.dataset;
+    if (d.admTab) return show(d.admTab);
+    if (d.admDo === "refresh") { status("Refreshed.", "ok"); return load(tab); }
+    if (d.admDo === "signout") return api("POST", "/logout", {}).then(function () { cache = {}; gate(false); });
+    if (d.admPlan) { filter.plan = d.admPlan; return draw(); }
+    if (d.admOpen) { filter.open = d.admOpen === "1"; return draw(); }
+    if (d.admPlanSet) {
+      if (d.armed !== "1") { d.armed = "1"; t.textContent = "Confirm: " + (d.plan === "paid" ? "move to paid" : "move to free"); return; }
+      return api("POST", "/users/" + d.admPlanSet + "/plan", { plan: d.plan }).then(function (r) { if (!r.ok) return status(r.data.error, "err"); status("Plan changed for " + r.data.user.email + ".", "ok"); load("accounts"); });
+    }
+    if (d.admOut) {
+      if (d.armed !== "1") { d.armed = "1"; t.textContent = "Confirm sign out"; return; }
+      return api("POST", "/users/" + d.admOut + "/signout", {}).then(function (r) { if (!r.ok) return status(r.data.error, "err"); status(r.data.user.email + " is signed out on every device.", "ok"); load("accounts"); });
+    }
+    if (d.admDone) return api("POST", "/messages/" + d.admDone, { handled: d.to === "1" }).then(function (r) { if (!r.ok) return status(r.data.error, "err"); load("messages"); });
+  });
+
+  api("GET", "/session").then(function (r) {
+    if (PREVIEW) $('[data-adm="previewnote"]').hidden = false;
+    if (r.ok && r.data.enabled === false) { var m = $("[data-adm-form] .msg"); m.textContent = "The admin page is off. Set ADMIN_TOKEN (at least 16 characters) in .env on the server and restart."; m.className = "msg err"; }
+    if (r.ok && r.data.signedIn) { gate(true); show("overview"); }
+  });
+})();

@@ -1,0 +1,91 @@
+// The owner's side of Karasu: who has an account, what plan they are on, what people wrote in, and whether the feeds and keys are in place.
+// Sign-in is the ADMIN_TOKEN from .env. It is exchanged for a short session cookie so the token itself is typed once and never stored in the page.
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { limiter, guardWrites } from "./auth.mjs";
+
+const COOKIE = "karasu_admin", HOURS = 12, MIN_TOKEN = 16;
+const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
+const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
+const readCookie = (req) => { const m = /(?:^|;\s*)karasu_admin=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; };
+
+export function adminRoutes({ store, env, dataDir, apis, fleet, ais, info, started = Date.now() }) {
+  const r = express.Router(), sessions = new Map(), tryOk = limiter(8, 15 * 60_000);
+  const token = String(env.ADMIN_TOKEN || ""), enabled = token.length >= MIN_TOKEN;
+  const setCookie = (req, res, value, seconds) => res.append("Set-Cookie", `${COOKIE}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.secure ? "; Secure" : ""}`);
+  const live = (req) => { const c = readCookie(req); if (!c) return false; const k = sha(c).toString("hex"), exp = sessions.get(k); if (!exp) return false; if (Date.now() > exp) { sessions.delete(k); return false; } return true; };
+  // The plan script on the server sends the token in a header instead of signing in.
+  const header = (req) => enabled && typeof req.headers["x-admin-token"] === "string" && same(req.headers["x-admin-token"], token);
+  const need = (req, res, next) => (live(req) || header(req) ? next() : res.status(401).json({ error: "Sign in as the owner first." }));
+
+  r.use(express.json({ limit: "20kb" }));
+  r.use(guardWrites);
+  r.use((req, res, next) => { res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }); next(); });
+
+  r.get("/session", (req, res) => res.json({ enabled, signedIn: live(req) }));
+  r.post("/login", (req, res) => {
+    if (!enabled) return res.status(503).json({ error: `The admin page is off. Set ADMIN_TOKEN (at least ${MIN_TOKEN} characters) in .env on the server and restart.` });
+    if (!tryOk(req.ip)) return res.status(429).json({ error: "Too many attempts. Wait fifteen minutes and try again." });
+    if (!same(String(req.body.token ?? ""), token)) return res.status(401).json({ error: "That token is not right." });
+    const value = crypto.randomBytes(32).toString("hex"); sessions.set(sha(value).toString("hex"), Date.now() + HOURS * 3_600_000);
+    for (const [k, exp] of sessions) if (Date.now() > exp) sessions.delete(k);
+    setCookie(req, res, value, HOURS * 3600); res.json({ ok: true, hours: HOURS });
+  });
+  r.post("/logout", (req, res) => { const c = readCookie(req); if (c) sessions.delete(sha(c).toString("hex")); setCookie(req, res, "0".repeat(64), 0); res.json({ ok: true }); });
+
+  const users = () => Object.values(store.data.users);
+  const sessionCount = (uid) => Object.values(store.data.sessions).filter((s) => s.uid === uid).length;
+  const row = (u) => ({ id: u.id, email: u.email, name: u.name, plan: u.plan, created: u.created, seen: u.seen || null, sessions: sessionCount(u.id),
+    watching: (u.watch?.tickers?.length || 0) + (u.watch?.points?.length || 0) + (u.watch?.ships?.length || 0) });
+  function messages() {
+    const file = path.join(dataDir, "contact.jsonl"); if (!fs.existsSync(file)) return [];
+    const handled = store.data.handled || {};
+    return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean)
+      .map((m) => { const id = crypto.createHash("sha256").update(m.at + "|" + m.email).digest("hex").slice(0, 16); return { id, ...m, handled: handled[id] || null }; }).reverse();
+  }
+  function top(kind, n = 6) { const c = {}; for (const u of users()) for (const v of u.watch?.[kind] || []) c[v] = (c[v] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n); }
+  const keyRows = () => apis.filter((a) => a.env).map((a) => ({ id: a.id, name: a.name, feeds: a.feeds, env: a.env, status: a.status, set: a.env.split(",").map((s) => s.trim()).every((k) => Boolean(env[k])) }));
+
+  r.get("/overview", need, (req, res) => {
+    const all = users(), now = Date.now(), week = 7 * 86_400_000, msgs = messages(), keys = keyRows();
+    res.json({
+      accounts: { total: all.length, paid: all.filter((u) => u.plan === "paid").length, free: all.filter((u) => u.plan !== "paid").length, new7: all.filter((u) => now - u.created < week).length, seen7: all.filter((u) => u.seen && now - u.seen < week).length },
+      messages: { total: msgs.length, open: msgs.filter((m) => !m.handled).length },
+      watching: { tickers: top("tickers"), points: top("points"), ships: top("ships") },
+      ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null },
+      keys: { set: keys.filter((k) => k.set).length, total: keys.length },
+      pricing: { PRICE_MONTHLY: Boolean(env.PRICE_MONTHLY), PRICE_YEARLY: Boolean(env.PRICE_YEARLY), CHECKOUT_LINK_MONTHLY: Boolean(env.CHECKOUT_LINK_MONTHLY), CHECKOUT_LINK_YEARLY: Boolean(env.CHECKOUT_LINK_YEARLY) },
+      data: info,
+      server: { started, uptime: Math.round((now - started) / 1000), node: process.version, memoryMb: Math.round(process.memoryUsage().rss / 1_048_576) }
+    });
+  });
+  r.get("/users", need, (req, res) => res.json({ users: users().map(row).sort((a, b) => b.created - a.created) }));
+  r.post("/users/:id/plan", need, (req, res) => {
+    const u = store.data.users[req.params.id], plan = req.body.plan;
+    if (!u) return res.status(404).json({ error: "No account with that id." });
+    if (plan !== "free" && plan !== "paid") return res.status(400).json({ error: "Plan must be free or paid." });
+    u.plan = plan; store.save(); res.json({ user: row(u) });
+  });
+  r.post("/users/:id/signout", need, (req, res) => {
+    const u = store.data.users[req.params.id]; if (!u) return res.status(404).json({ error: "No account with that id." });
+    store.closeOthers(u.id, null); res.json({ user: row(u) });
+  });
+  // Kept for scripts/set-plan.mjs, which names the account by email.
+  r.post("/plan", need, (req, res) => {
+    const u = store.byEmail(req.body.email), plan = req.body.plan;
+    if (!u) return res.status(404).json({ error: "No account with that email." });
+    if (plan !== "free" && plan !== "paid") return res.status(400).json({ error: "Plan must be free or paid." });
+    u.plan = plan; store.save(); res.json({ user: { email: u.email, name: u.name, plan: u.plan, created: u.created } });
+  });
+  r.get("/messages", need, (req, res) => res.json({ messages: messages().slice(0, 300) }));
+  r.post("/messages/:id", need, (req, res) => {
+    if (!messages().some((m) => m.id === req.params.id)) return res.status(404).json({ error: "No message with that id." });
+    store.data.handled = store.data.handled || {};
+    if (req.body.handled) store.data.handled[req.params.id] = new Date().toISOString(); else delete store.data.handled[req.params.id];
+    store.save(); res.json({ ok: true, handled: store.data.handled[req.params.id] || null });
+  });
+  r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: { live: ais.live, reason: ais.reason } }));
+  return r;
+}

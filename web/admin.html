@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karasu admin</title>
+<meta name="description" content="Owner tools for Karasu.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body data-stone="hush">
+<div class="stone" aria-hidden="true"><canvas></canvas></div>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/" aria-label="Karasu by BlackCrown, home">
+    <svg aria-hidden="true" width="40" height="36" viewBox="0 0 36 32" fill="none" stroke="#FF2D95" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M35 10 L28 7 L24 4 L18.5 8.5 L2 24 L22 21.5 L26 14.5 L28 12.5 Z"></path><path d="M7 28.5 L28 28.5"></path></svg>
+    <span><b>Karasu</b><i>BY BLACKCROWN</i></span>
+  </a>
+  <nav class="nav" aria-label="Site"><a href="/#read">How it reads</a><a href="/#notes">Field notes</a><a href="/#product">What is inside</a><a href="/#pricing">Pricing</a><a href="/contact">Contact</a></nav>
+  <div class="right">
+    <a class="txt when-out" href="/login">Log in</a>
+    <a class="btn pri sm when-out" href="/signup">Create account</a>
+    <a class="txt when-in" href="/account">Account</a>
+    <a class="btn pri sm when-in" href="/app/">Open the terminal</a>
+  </div>
+</div></header>
+<main>
+<div class="adm" data-admin>
+  <section data-adm="gate"><div class="wrap">
+    <div class="adm-gate">
+      <div>
+        <p class="kick di">Owner</p>
+        <h1 style="margin-top:14px">Karasu admin</h1>
+        <p class="lede" style="margin-top:16px">Accounts, plans, messages and the state of the feeds, in one place. Sign in with the owner token from the server.</p>
+        <p class="aside">The token is the ADMIN_TOKEN line in .env on the server. It is checked there, swapped for a twelve-hour session, and never kept in this page.</p>
+      </div>
+      <form data-adm-form="login" novalidate>
+        <label>Owner token<input type="password" name="token" id="adm-token" autocomplete="off" spellcheck="false" required></label>
+        <p class="msg" role="alert"></p>
+        <button class="btn pri" type="submit">Sign in</button>
+        <p class="hintline" data-adm="previewnote" hidden>Preview: any token opens it, and every account and message shown is a sample.</p>
+      </form>
+    </div>
+  </div></section>
+  <section data-adm="app" hidden><div class="wrap">
+    <div class="adm-top">
+      <div><p class="kick di">Owner</p><h1 style="margin-top:10px;font-size:34px">Karasu admin</h1></div>
+      <div class="adm-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" role="tab" data-adm-tab="overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" data-adm-tab="accounts" aria-selected="false">Accounts</button>
+        <button type="button" role="tab" data-adm-tab="messages" aria-selected="false">Messages</button>
+        <button type="button" role="tab" data-adm-tab="keys" aria-selected="false">Keys and feeds</button>
+      </div>
+      <div class="adm-act"><button class="btn sm" type="button" data-adm-do="refresh">Refresh</button><button class="btn sm" type="button" data-adm-do="signout">Sign out</button></div>
+    </div>
+    <p class="msg" role="status" data-adm="status"></p>
+    <div data-adm-view="overview"></div>
+    <div data-adm-view="accounts" hidden></div>
+    <div data-adm-view="messages" hidden></div>
+    <div data-adm-view="keys" hidden></div>
+  </div></section>
+</div>
+
+</main>
+<footer class="foot"><div class="wrap">
+  <div><p>Karasu is a research tool made by BlackCrownVxJ.LLC. Nothing on this site or in the terminal is investment advice.</p><p style="margin-top:12px">&copy; 2026 BlackCrownVxJ.LLC</p><p class="sig">Karasu is Japanese for crow. Crows notice things.</p></div>
+  <div><h3>Product</h3><a href="/#read">How it reads</a><a href="/#product">What is inside</a><a href="/#pricing">Pricing</a><a href="/signup">Create account</a></div>
+  <div><h3>Company</h3><a href="/contact">Contact</a><a href="https://blackcrownvxj.com">BlackCrown</a><a href="https://korvus.industries">Korvus</a></div>
+  <div><h3>Legal</h3><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a><a href="/disclosure">Disclosure</a></div>
+</div></footer>
+<script src="/site.js"></script>
+<script src="/admin.js"></script>
+<script src="/stone.js"></script>
+</body>
+</html>

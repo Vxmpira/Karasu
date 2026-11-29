@@ -1,0 +1,36 @@
+<!--{"file":"admin.html","path":"/admin","title":"Karasu admin","desc":"Owner tools for Karasu.","head":"<meta name=\"robots\" content=\"noindex\">","js":"admin.js"}-->
+<div class="adm" data-admin>
+  <section data-adm="gate"><div class="wrap">
+    <div class="adm-gate">
+      <div>
+        <p class="kick di">Owner</p>
+        <h1 style="margin-top:14px">Karasu admin</h1>
+        <p class="lede" style="margin-top:16px">Accounts, plans, messages and the state of the feeds, in one place. Sign in with the owner token from the server.</p>
+        <p class="aside">The token is the ADMIN_TOKEN line in .env on the server. It is checked there, swapped for a twelve-hour session, and never kept in this page.</p>
+      </div>
+      <form data-adm-form="login" novalidate>
+        <label>Owner token<input type="password" name="token" id="adm-token" autocomplete="off" spellcheck="false" required></label>
+        <p class="msg" role="alert"></p>
+        <button class="btn pri" type="submit">Sign in</button>
+        <p class="hintline" data-adm="previewnote" hidden>Preview: any token opens it, and every account and message shown is a sample.</p>
+      </form>
+    </div>
+  </div></section>
+  <section data-adm="app" hidden><div class="wrap">
+    <div class="adm-top">
+      <div><p class="kick di">Owner</p><h1 style="margin-top:10px;font-size:34px">Karasu admin</h1></div>
+      <div class="adm-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" role="tab" data-adm-tab="overview" aria-selected="true">Overview</button>
+        <button type="button" role="tab" data-adm-tab="accounts" aria-selected="false">Accounts</button>
+        <button type="button" role="tab" data-adm-tab="messages" aria-selected="false">Messages</button>
+        <button type="button" role="tab" data-adm-tab="keys" aria-selected="false">Keys and feeds</button>
+      </div>
+      <div class="adm-act"><button class="btn sm" type="button" data-adm-do="refresh">Refresh</button><button class="btn sm" type="button" data-adm-do="signout">Sign out</button></div>
+    </div>
+    <p class="msg" role="status" data-adm="status"></p>
+    <div data-adm-view="overview"></div>
+    <div data-adm-view="accounts" hidden></div>
+    <div data-adm-view="messages" hidden></div>
+    <div data-adm-view="keys" hidden></div>
+  </div></section>
+</div>

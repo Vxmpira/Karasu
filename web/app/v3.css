@@ -1,10 +1,10 @@
 /* Karasu terminal, third pass. It stands on the BlackCrown stone (stone.js): the sea is polished marble,
    panels are slabs with a gold inlay edge, text is Manrope, and mono is kept for numbers. */
 :root{--text:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;--rule:rgba(255,255,255,.085);--rule2:rgba(255,255,255,.17);--inlay:rgba(232,199,127,.44);--inlay-soft:rgba(232,199,127,.18);
-  --glass:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0) 28%),rgba(9,8,12,.9);--lift:inset 0 1px 0 rgba(255,255,255,.04),0 24px 60px -34px rgba(0,0,0,.95);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0) 28%),#0b0a0f;--lift:inset 0 1px 0 rgba(255,255,255,.04),0 24px 60px -34px rgba(0,0,0,.95);
   --r:3px;--line:var(--rule);--line2:var(--rule2);--bone:#E6E4EE;--mute:#A3A0B4;--dim:#6F6C80;--ink:#060508}
 body{font-family:var(--text);background:#060508}
-.stone{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:radial-gradient(90% 70% at 82% 38%,rgba(26,107,184,.10),transparent 62%),radial-gradient(70% 60% at 8% 100%,rgba(232,199,127,.05),transparent 60%),#060508}
+.stone{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:radial-gradient(90% 70% at 82% 38%,rgba(26,107,184,.10),transparent 62%),radial-gradient(70% 60% at 8% 100%,rgba(232,199,127,.05),transparent 60%),#060508}
 .stone canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s}
 .stone.live canvas{opacity:1}
 
@@ -20,14 +20,14 @@ th{font:600 11.5px/1.3 var(--text);letter-spacing:0;text-transform:none;color:va
 /* slabs */
 .top,.rail,.cardp,.blotter,.status,.tk-list,.dk-tabs,.mapbar{background:var(--glass)}
 .top{border-bottom-color:var(--inlay-soft)}
-.pulse{background:rgba(9,8,12,.72)}
+.pulse{background:#0a090d}
 .pulse button:hover{background:rgba(255,255,255,.03)}
 .blk,.dp,.kpis,.facts,.minis,.drivers{background:var(--glass);border:1px solid var(--rule);border-top-color:var(--inlay);border-radius:5px;box-shadow:var(--lift)}
 .kpis,.drivers,.minis{background:var(--rule);overflow:hidden}
-.kpi,.drivers div,.minis div{background:rgba(9,8,12,.94)}
+.kpi,.drivers div,.minis div{background:#0b0a0f}
 .read{border-radius:0 var(--r) var(--r) 0;background:rgba(255,255,255,.03)}
 .lock{background:rgba(255,255,255,.025);border-color:var(--rule2)}
-.btn{border-color:var(--rule2);border-radius:var(--r);font-weight:600;font-size:13px;background:rgba(9,8,12,.6);transition:border-color .2s}
+.btn{border-color:var(--rule2);border-radius:var(--r);font-weight:600;font-size:13px;background:#0d0c11;transition:border-color .2s}
 .btn:hover{border-color:var(--inlay)}
 .btn.pink{background:var(--pink);border-color:var(--pink);color:#07050a;box-shadow:0 12px 30px -18px var(--pink)}
 .star,.chip,.fchip{border-radius:var(--r);font-size:12px;font-weight:500}
@@ -37,9 +37,9 @@ th{font:600 11.5px/1.3 var(--text);letter-spacing:0;text-transform:none;color:va
 .tabs a{font-size:14.5px;font-weight:600}
 
 /* the map: the sea is the stone */
-.mapwrap{background:rgba(6,5,8,.38)}
+.mapwrap{background:rgba(6,5,8,.66)}
 .land{fill:#17141D}
-.coast{stroke:rgba(232,199,127,.32)}
+.coast{stroke:rgba(232,199,127,.3)}
 .bord{stroke:rgba(255,255,255,.11)}
 .grat{stroke:rgba(255,255,255,.035)}
 #presets,.mapwrap>.ov.tr,#shipf{display:none!important}
@@ -57,7 +57,7 @@ th{font:600 11.5px/1.3 var(--text);letter-spacing:0;text-transform:none;color:va
 .mapbar .zoom button{width:34px;height:30px;display:grid;place-items:center;font:500 16px/1 var(--mono);color:var(--bone)}
 .mapbar .zoom button:hover{background:rgba(255,255,255,.05)}
 .mapbar .zoom span{min-width:54px;text-align:center;font:500 11.5px/30px var(--mono);color:var(--mute);border-left:1px solid var(--rule);border-right:1px solid var(--rule)}
-.shipstat{border-radius:var(--r);background:rgba(9,8,12,.9)}
+.shipstat{border-radius:var(--r);background:#0b0a0f}
 .peek,.botnav,.srchbtn,.pulsemore,.tk-back{display:none}
 
 /* tickers: a screener beside the page */
@@ -73,8 +73,9 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
 .tk-row td{padding:7px 10px}
 .tk-row.on td:first-child{box-shadow:inset 3px 0 0 var(--pink)}
 
-/* desks: a briefing. The read leads, the numbers follow, then the evidence. */
-#dk-body{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px 20px;align-content:start}
+/* desks: a briefing. The read leads, the numbers follow, then the evidence.
+   The whole desk is drawn a step further back, so more of it fits and nothing crowds the edges. */
+#dk-body{zoom:.9;padding:26px clamp(20px,3vw,44px) 40px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px 20px;align-content:start}
 .dk-grid,.dk-col{display:contents}
 #dk-body>.kpis{grid-column:1/-1;order:2;margin-top:0}
 .dk-col:nth-child(2)>.blk:nth-child(1){grid-column:1/span 7;order:1}
@@ -85,7 +86,7 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
 .dk-col:nth-child(2)>.blk:nth-child(3){grid-column:1/-1;order:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}
 .dk-col:nth-child(2)>.blk:nth-child(3)>h3{grid-column:1/-1}
 .dk-col:nth-child(2)>.blk:nth-child(3) .rowbtn+.rowbtn{border-top:0}
-.dk-col:nth-child(2)>.blk:nth-child(1) .read p{font-size:15.5px;max-width:74ch}
+.dk-col:nth-child(2)>.blk:nth-child(1) .read p{font-size:15px;max-width:76ch}
 .drivers{grid-template-columns:repeat(4,minmax(0,1fr))}
 .dk-tab{font-family:var(--text);font-weight:600}
 
@@ -99,7 +100,8 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
   .drivers{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:920px){
-  body{padding-bottom:64px}
+  .stone{display:none}
+  body{padding-bottom:64px;background:radial-gradient(120% 420px at 88% 0,rgba(26,107,184,.13),transparent 70%),radial-gradient(110% 380px at 0 260px,rgba(255,45,149,.06),transparent 70%),#060508;background-repeat:no-repeat}
   .top{flex-wrap:nowrap;position:sticky;top:0;z-index:30;gap:10px;background:#0a090d}
   .tabs{display:none}
   .search{display:none;position:absolute;left:0;right:0;top:100%;max-width:none;margin:0;padding:8px 12px;background:#0b0a0f;border-bottom:1px solid var(--rule);order:0;flex:none}
@@ -111,7 +113,7 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
   .pulse button{border-bottom:0!important}
   .pulse:not(.open) button:nth-child(n+3){display:none}
   .pulse.open button:nth-child(-n+4){border-bottom:1px solid var(--rule)!important}
-  .pulsemore{display:block;width:100%;padding:6px;border-bottom:1px solid var(--rule);font:600 11.5px var(--text);color:var(--mute);text-align:center;background:rgba(9,8,12,.72)}
+  .pulsemore{display:block;width:100%;padding:6px;border-bottom:1px solid var(--rule);font:600 11.5px var(--text);color:var(--mute);text-align:center;background:#0a090d}
   .mapbar{flex-wrap:nowrap;gap:8px;padding:8px 10px}
   .mapbar .seg,.mapbar .lbl{display:none}
   .mapbar select{display:block;flex:1}
@@ -124,7 +126,7 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
   .mapbar{order:1}.mapwrap{order:2}.cardp{order:3}.blotter{order:4}.rail{order:5}
   .cardp,.tk-detail{scroll-margin-top:62px}
   .shipstat{top:8px;bottom:auto;font-size:11px}
-  .peek{display:flex;position:absolute;left:8px;right:8px;bottom:8px;align-items:center;gap:10px;padding:10px 12px;background:rgba(9,8,12,.95);border:1px solid var(--rule2);border-top-color:var(--inlay);border-radius:5px;box-shadow:var(--lift);text-align:left}
+  .peek{display:flex;position:absolute;left:8px;right:8px;bottom:8px;align-items:center;gap:10px;padding:10px 12px;background:#0b0a0f;border:1px solid var(--rule2);border-top-color:var(--inlay);border-radius:5px;box-shadow:var(--lift);text-align:left}
   .peek b{display:block;font:600 14px/1.25 var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .peek small{display:block;font:500 11.5px var(--text);color:var(--mute)}
   .peek span{min-width:0;flex:1}
@@ -143,7 +145,8 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
   .tk-back{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:1px solid var(--rule2);border-radius:var(--r);font:600 12.5px var(--text);color:var(--bone)}
   .c-eff{display:none}
   .tk-tools select{max-width:none;flex:1}
-  #dk-body{grid-template-columns:minmax(0,1fr);gap:14px}
+  #dk-body{zoom:.88;padding:16px 14px 30px;grid-template-columns:minmax(0,1fr);gap:16px}
+  .dk-col:nth-child(2)>.blk:nth-child(1) .read p{font-size:14.5px}
   #dk-body>*,.dk-col>*{grid-column:1/-1!important}
   .dk-col:nth-child(2)>.blk:nth-child(3){grid-template-columns:minmax(0,1fr)}
   .dk-col:nth-child(2)>.blk:nth-child(3) .rowbtn+.rowbtn{border-top:1px solid var(--rule)}
