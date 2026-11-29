@@ -14,7 +14,7 @@ test("dates read as calendar days", () => { assert.equal(day("2026-11-21"), "Nov
 test("keyless feeds run, keyed feeds wait for their key, and readings are plain facts", async () => {
   const dir = tmp(), calls = [];
   const f = startFeeds({ env: {}, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {} });
-  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["fred", false]]);
+  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false]]);
   assert.equal((await f.run("eia")).tried, null); assert.equal(calls.length, 0);
   const c = await f.run("cftc"); assert.equal(c.ok, true); assert.equal(c.readings, 2); assert.match(c.note, /Natural gas/);
   assert.match(c.note, /Lean hogs \(code 054642 is "BUTTER/, "a code that points at another market is left out and named");
@@ -40,8 +40,8 @@ test("a key turns its feed on, and the key never reaches an error message or the
   const fr = await good.run("fred"); assert.equal(fr.ok, true);
   const fredPub = good.public().find((s) => s.id === "fred"); assert.match(fredPub.notice, /not endorsed or certified by the Federal Reserve Bank of St\. Louis/); assert.ok(fredPub.terms.startsWith("https://fred.stlouisfed.org/"));
   assert.equal(good.public().find((s) => s.id === "eia").notice, undefined);
-  const m = fredPub.readings; assert.deepEqual([m[2].label, m[2].text, m[2].change, m[2].period], ["10-year Treasury yield", "4.21%", "down 0.04 points on the day", "Nov 26th, 2026"]);
-  assert.match(m[5].text, /^\d\.\d%$/);
+  const m = fredPub.readings; assert.equal(m.length, 1, "FRED is kept for the dollar index only");
+  assert.deepEqual([m[0].label, m[0].text, m[0].change, m[0].period], ["US dollar, broad index", "121.84", "up 0.34 on the day", "Nov 20th, 2026"]);
   const bad = startFeeds({ env: { EIA_API_KEY: "wrong-eia-key-123" }, dataDir: dir, fetchFn: async (url) => { throw new Error("connect failed for " + url); }, auto: false, pause: async () => {} });
   const fail = await bad.run("eia"); assert.equal(fail.ok, false); assert.match(fail.error, /\[key\]/); assert.equal(fail.error.includes("wrong-eia-key-123"), false);
   assert.equal(fail.readings, 6, "the last good readings are kept when a run fails");
@@ -57,7 +57,7 @@ test("the terminal gets readings only when signed in, and the owner can run a fe
   await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
   const ran = await adm.post("/api/admin/feeds/cftc/run", {}); assert.equal(ran.json.feed.ok, true);
   assert.equal((await adm.post("/api/admin/feeds/nope/run", {})).status, 404);
-  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "fred"]);
+  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred"]);
   assert.ok(keys.keys.find((k) => k.id === "eia").signup.startsWith("https://www.eia.gov/"));
   assert.equal((await c.get("/api/feeds")).json.sources[0].id, "cftc");
   s.close();
@@ -84,8 +84,10 @@ test("the BLS feed works with no key, uses the key when there is one, and skips 
   const r = f.public().find((s) => s.id === "bls").readings;
   assert.deepEqual([r[0].text, r[0].change, r[0].period], ["4.4%", "up 0.1 points on the month", "October 2026"]);
   assert.deepEqual([r[1].label, r[1].text, r[1].change, r[1].note], ["US jobs added in the month", "+119,000", "after -50,000 the month before", "Total nonfarm payrolls 160.1M."]);
-  assert.deepEqual([r[2].label, r[2].text], ["US core inflation, year on year", "3.0%"]);
-  assert.match(b.note, /US inflation, year on year \(no figure for October 2025\)/); assert.match(b.note, /US hourly pay/);
+  assert.deepEqual([r[2].label, r[2].text, r[2].period], ["US inflation, year on year", "2.8%", "September 2026"]);
+  assert.match(r[2].note, /October 2026 cannot be compared: no figure was published for October 2025/);
+  assert.deepEqual([r[3].label, r[3].text, r[3].period, r[3].note], ["US core inflation, year on year", "3.0%", "October 2026", ""]);
+  assert.match(b.note, /US hourly pay/);
   const k = startFeeds({ env: { BLS_API_KEY: "bls-secret-key-1" }, dataDir: tmp(), fetchFn: seen, auto: false, pause: async () => {}, today: NOW });
   const kb = await k.run("bls"); assert.equal(kb.optSet, true); assert.match(calls[1][0], /\/v2\//); assert.equal(calls[1][1].registrationkey, "bls-secret-key-1");
 });
@@ -99,4 +101,35 @@ test("the cattle on feed readings come from the large-feedlot rows, with the yea
   assert.deepEqual(r.slice(2).map((x) => [x.label, x.text, x.change]), [["Cattle on feed in Texas", "2.70M head", ""], ["Cattle on feed in Nebraska", "2.57M head", "down 2.7% on a year earlier"]]);
   const empty = startFeeds({ env: { NASS_API_KEY: "nass-secret-key" }, dataDir: tmp(), fetchFn: async () => json({ data: [{ short_desc: "CATTLE, ON FEED - SOMETHING ELSE", year: 2026, reference_period_desc: "OCT", Value: "5" }] }), auto: false, pause: async () => {}, today: NOW });
   const bad = await empty.run("nass"); assert.equal(bad.ok, false); assert.match(bad.error, /Items seen: CATTLE, ON FEED - SOMETHING ELSE/);
+});
+
+test("the Korvus feed is off until switched on, shows only the delayed tape, and refuses live prices", async () => {
+  const off = startFeeds({ env: {}, dataDir: tmp(), fetchFn: fake(), auto: false });
+  assert.equal(off.status().find((s) => s.id === "korvus").on, false);
+  const f = startFeeds({ env: { KORVUS_URL: "https://korvus.test/" }, dataDir: tmp(), fetchFn: fake(), auto: false, pause: async () => {}, today: NOW });
+  const k = await f.run("korvus"); assert.equal(k.ok, true); assert.equal(k.readings, 3); assert.match(k.note, /Gold futures/); assert.ok(k.everyHours < 1);
+  assert.equal(f.public().length, 0, "licensed prices are not handed to ordinary accounts");
+  assert.deepEqual([k.ownerOnly, k.open], [true, "KORVUS_SHOW=all"]);
+  const pub = f.public({ owner: true }).find((s) => s.id === "korvus"), r = pub.readings; assert.equal(pub.ownerOnly, true);
+  const all = startFeeds({ env: { KORVUS_URL: "https://korvus.test", KORVUS_SHOW: "All " }, dataDir: tmp(), fetchFn: fake(), auto: false, today: NOW }); await all.run("korvus");
+  assert.deepEqual([all.public().length, all.public()[0].ownerOnly, all.status().find((s) => s.id === "korvus").ownerOnly], [1, undefined, false]);
+  assert.deepEqual([r[0].label, r[0].text, r[0].change, r[0].desk, r[0].sym], ["S&P 500 futures", "6,890.25", "up 0.42% on the day", "macro", undefined]);
+  assert.deepEqual([r[1].label, r[1].text, r[1].change, r[1].desk, r[1].sym], ["WTI crude futures", "61.18", "down 1.20% on the day", "energy", "/CL"]);
+  assert.deepEqual([r[2].text, r[2].change], ["1.0846", "unchanged on the day"]);
+  assert.match(r[0].period, /^Nov 2\dth, 2026, \d{1,2}:\d\d [AP]M ET$/); assert.match(r[0].note, /^Delayed 15 minutes\. Day range 6,850\.00 to 6,901\.50\.$/);
+  assert.match(pub.caveat, /at least 15 minutes behind/); assert.deepEqual(pub.more, ["https://korvus.industries", "Open Korvus"]);
+  const live = startFeeds({ env: { KORVUS_URL: "https://korvus.test/?live=1&x=" }, dataDir: tmp(), fetchFn: fake(), auto: false });
+  const bad = await live.run("korvus"); assert.equal(bad.ok, false); assert.match(bad.error, /did not mark these prices as delayed/); assert.equal(live.public({ owner: true }).length, 0);
+  const http = startFeeds({ env: { KORVUS_URL: "http://korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false });
+  assert.match((await http.run("korvus")).error, /must start with https/);
+});
+
+test("only an owner account is sent the Korvus prices", async () => {
+  const s = await boot({ ADMIN_TOKEN: "owner-secret-for-tests", OWNER_EMAILS: "trader1@example.com", KORVUS_URL: "https://korvus.test" }, { feedOptions: { auto: false, fetchFn: fake(), pause: async () => {} } });
+  const owner = s.client(), other = s.client(); await owner.post("/api/auth/signup", account(1)); await other.post("/api/auth/signup", account(2));
+  await s.feeds.run("korvus"); await s.feeds.run("nyfed");
+  const mine = (await owner.get("/api/feeds")).json.sources, theirs = (await other.get("/api/feeds")).json.sources;
+  assert.deepEqual(mine.map((x) => x.id), ["nyfed", "korvus"]); assert.equal(mine[1].ownerOnly, true);
+  assert.deepEqual(theirs.map((x) => x.id), ["nyfed"]); assert.equal(JSON.stringify(theirs).includes("6,890"), false);
+  s.close();
 });

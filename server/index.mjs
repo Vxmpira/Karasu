@@ -70,8 +70,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   });
   app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id); return s ? res.json(s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
 
-  // The latest reading from every connected source. Facts only, so both plans get them.
-  app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public() }));
+  // The latest reading from every connected source. Facts only, so both plans get them. Licensed prices stay with owner accounts.
+  app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ owner: store.owners.has(req.user.email) }) }));
 
   // Which API keys are set. Reports names only, never values.
   app.get("/api/apis", (req, res) => {

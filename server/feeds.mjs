@@ -107,12 +107,13 @@ const eia = {
 };
 
 /* ---------- FRED, St. Louis Fed: rates, the dollar, jobs and prices. Free key. */
-const FRED = [["DFF", "Fed funds rate", 2, "%", "day"], ["DGS2", "2-year Treasury yield", 2, "%", "day"], ["DGS10", "10-year Treasury yield", 2, "%", "day"], ["DTWEXBGS", "US dollar, broad index", 2, "", "day"], ["UNRATE", "US unemployment rate", 1, "%", "month"], ["CPIAUCSL", "US inflation, year on year", 1, "%", "yoy"]];
+// Rates, jobs and prices come straight from the New York Fed, the Treasury and BLS. FRED is kept for the one figure they do not publish.
+const FRED = [["DTWEXBGS", "US dollar, broad index", 2, "", "day"]];
 const fred = {
   id: "fred", name: "FRED (St. Louis Fed)", env: "FRED_API_KEY", every: 6 * HOUR,
   // The FRED API terms of use ask for this notice, a link to the terms, and a line saying use means agreeing to them.
   notice: "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. By using these figures you agree to the FRED® API terms of use.", terms: "https://fred.stlouisfed.org/docs/api/terms_of_use.html",
-  what: "Rates, the dollar, jobs and inflation",
+  what: "The broad US dollar index, daily",
   async run({ get, key, sleep }) {
     const out = [], missing = [];
     for (const [id, label, dp, unit, kind] of FRED) {
@@ -205,8 +206,13 @@ const bls = {
       if (kind === "level") out.push({ key: id, label, value: a.v, text: fmt(a.v, 1) + "%", change: p ? moved(a.v - p.v, 1, " points", "on the month") : "", period, desk: "macro", note: "" });
       else if (kind === "jobs") { if (!p) { missing.push(label); continue; } const d = (a.v - p.v) * 1000, pp = before(p), dp = pp ? (p.v - pp.v) * 1000 : null;
         out.push({ key: id, label, value: d, text: (d < 0 ? "-" : "+") + fmt(Math.abs(d)), change: dp === null ? "" : `after ${dp < 0 ? "-" : "+"}${fmt(Math.abs(dp))} the month before`, period, desk: "macro", note: `Total nonfarm payrolls ${fmt(a.v / 1000, 1)}M.` }); }
-      else { const base = at(a.y - 1, a.m); if (!base) { missing.push(`${label} (no figure for ${a.name} ${a.y - 1})`); continue; } const now = (a.v / base.v - 1) * 100, pb = p ? at(p.y - 1, p.m) : null, was = p && pb ? (p.v / pb.v - 1) * 100 : null;
-        out.push({ key: id, label, value: now, text: fmt(now, 1) + "%", change: was === null ? "" : moved(now - was, 1, " points", "on the month"), period, desk: "macro", note: "" }); }
+      else {
+        // A month the agency never published (October 2025) leaves a hole a year later, so step back to the newest month that can be compared.
+        const b = rows.find((r) => at(r.y - 1, r.m)); if (!b) { missing.push(`${label} (no year-earlier figures)`); continue; }
+        const base = at(b.y - 1, b.m), now = (b.v / base.v - 1) * 100, bp = before(b), pb = bp ? at(bp.y - 1, bp.m) : null, was = bp && pb ? (bp.v / pb.v - 1) * 100 : null;
+        out.push({ key: id, label, value: now, text: fmt(now, 1) + "%", change: was === null ? "" : moved(now - was, 1, " points", "on the month"), period: `${b.name} ${b.y}`, desk: "macro",
+          note: b === a ? "" : `${a.name} ${a.y} cannot be compared: no figure was published for ${a.name} ${a.y - 1}.` });
+      }
     }
     need(out.length, "BLS answered but no series had usable months.");
     return { readings: out, note: missing.length ? "Left out: " + missing.join(", ") : "" };
@@ -247,11 +253,36 @@ const nass = {
   },
 };
 
-export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, fred];
+/* ---------- Korvus, BlackCrown's futures terminal: its delayed futures tape. Off until KORVUS_URL is set.
+ * Exchange prices are licensed, and showing them to other people is distribution even when delayed. So only owner
+ * accounts see this feed until KORVUS_SHOW=all says the license to show it to everyone is in place. */
+const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 futures", 2, "macro"], ["MYM", "Dow futures", 0, "macro"], ["M2K", "Russell 2000 futures", 1, "macro"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "macro"], ["ZN", "10-year Treasury note futures", 3, "macro"], ["6E", "Euro futures", 4, "macro"]];
+const clock = (sec) => { const d = new Date(sec * 1000), t = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }).format(d), ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d); return `${day(ymd)}, ${t} ET`; };
+const korvus = {
+  id: "korvus", name: "Korvus futures feed", env: "KORVUS_URL", every: HOUR / 12, ownerOnly: (env) => String(env.KORVUS_SHOW || "").trim().toLowerCase() !== "all", open: "KORVUS_SHOW=all",
+  what: "Index, crude, gold, rate and euro futures, at least 15 minutes delayed",
+  caveat: "Prices are at least 15 minutes behind the market. Live prices and scored news are on Korvus, BlackCrown's terminal for index futures traders.", more: ["https://korvus.industries", "Open Korvus"],
+  async run({ get, key }) {
+    const base = key.replace(/\/+$/, ""); need(/^https:\/\//.test(base), "KORVUS_URL must start with https://");
+    const j = await get(`${base}/api/quotes?symbols=${TAPE.map((t) => t[0]).join(",")}`), meta = (j && j.meta) || {}, q = (j && j.quotes) || {};
+    // Only the delayed tape may be shown here. Live exchange prices are licensed to the Korvus owner's own session, not for showing to other people.
+    need(meta.delayed === true && Number(meta.delay_min) >= 10, "Korvus did not mark these prices as delayed, so they are not shown.");
+    const out = [], missing = [];
+    for (const [root, label, dp, desk, sym] of TAPE) {
+      const r = q[root], px = r ? num(r.price) : null; if (px === null || !num(r.delayed_asof)) { missing.push(label); continue; }
+      const pct = num(r.chg_pct);
+      out.push({ key: "kv" + root, label, value: px, text: fmt(px, dp), change: pct === null ? "" : moved(pct, 2, "%", "on the day"), period: clock(num(r.delayed_asof)), desk, sym: sym || undefined, note: `Delayed ${Number(meta.delay_min)} minutes. Day range ${fmt(num(r.low) ?? px, dp)} to ${fmt(num(r.high) ?? px, dp)}.` });
+    }
+    need(out.length, "Korvus answered but had no delayed futures prices yet. Its tape needs about 15 minutes after a restart.");
+    return { readings: out, note: missing.length ? "No price for: " + missing.join(", ") : "" };
+  },
+};
+
+export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred];
 
 /**
  * Starts the feeds. Returns:
- *   public()  what the terminal shows: sources that have readings
+ *   public()  what the terminal shows: sources that have readings. Owner-only sources are left out unless { owner: true }
  *   status()  what the owner sees: every source, its key, last run and any error
  *   run(id)   runs one source now
  */
@@ -259,6 +290,7 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
   const file = path.join(dataDir, "feeds.json");
   let state = {}; try { state = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* first run */ }
   const save = () => { try { fs.mkdirSync(dataDir, { recursive: true }); const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, file); } catch (e) { log(`[feeds] could not save: ${e.message}`); } };
+  const closed = (s) => Boolean(s.ownerOnly && s.ownerOnly(env));
   const keyOf = (s) => (s.env || s.opt ? String(env[s.env || s.opt] || "").trim() : "");
   const on = (s) => !s.env || Boolean(keyOf(s));
   const running = new Set(), timers = new Map();
@@ -289,7 +321,7 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
   }
   function row(s) {
     const st = state[s.id] || {};
-    return { id: s.id, name: s.name, what: s.what, env: s.env || "", opt: s.opt || "", optSet: Boolean(s.opt && keyOf(s)), on: on(s), running: running.has(s.id), everyHours: s.every / HOUR, at: st.at || null, tried: st.tried || null, ok: st.ok ?? null, error: st.error || "", note: st.note || "", readings: (st.readings || []).length };
+    return { id: s.id, name: s.name, what: s.what, env: s.env || "", opt: s.opt || "", optSet: Boolean(s.opt && keyOf(s)), ownerOnly: closed(s), open: s.open || "", on: on(s), running: running.has(s.id), everyHours: s.every / HOUR, at: st.at || null, tried: st.tried || null, ok: st.ok ?? null, error: st.error || "", note: st.note || "", readings: (st.readings || []).length };
   }
   function schedule(s, i) {
     if (!auto || !on(s)) return;
@@ -301,7 +333,7 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
   return {
     run,
     status: () => sources.map(row),
-    public: () => sources.filter((s) => on(s) && state[s.id] && (state[s.id].readings || []).length).map((s) => ({ id: s.id, name: s.name, at: state[s.id].at, readings: state[s.id].readings, ...(s.notice ? { notice: s.notice, terms: s.terms } : {}), ...(s.caveat ? { caveat: s.caveat } : {}) })),
+    public: ({ owner = false } = {}) => sources.filter((s) => on(s) && (owner || !closed(s)) && state[s.id] && (state[s.id].readings || []).length).map((s) => ({ id: s.id, name: s.name, at: state[s.id].at, readings: state[s.id].readings, ...(closed(s) ? { ownerOnly: true } : {}), ...(s.notice ? { notice: s.notice, terms: s.terms } : {}), ...(s.caveat ? { caveat: s.caveat } : {}), ...(s.more ? { more: s.more } : {}) })),
     stop: () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); },
   };
 }
