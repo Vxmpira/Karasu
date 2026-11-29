@@ -14,7 +14,8 @@ Karasu is a research tool. Nothing in it is investment advice.
 | `site-src/stone.js` | The BlackCrown stone backdrop (black marble, gold inlay, slow ink). `npm run site` copies it to `web/` and `web/app/`. |
 | `web/app/data.js` | Data points, ties, tickers, desks and sources. Entered by hand until collectors replace it. |
 | `web/app/apis.json` | The record of every outside service Karasu needs. Single source of truth. |
-| `web/app/companies.json` | Listed companies. A stand-in built from public lists. `npm run companies` rebuilds it from SEC EDGAR. |
+| `web/app/companies.json` | Listed companies. A stand-in built from public lists. `npm run companies` builds the real list from SEC EDGAR into `data/companies.json`, which the server serves in its place. |
+| `web/app/water.json`, `land10.json` | Rivers, lakes and the 1:10m coastline for zoomed-in views, from Natural Earth. `scripts/build-geo.mjs` rebuilds them. |
 | `site-src/` | Source for the public pages. Edit here, then `npm run site`. |
 | `server/` | Node server: accounts, the login gate, plan-aware data, the live ship feed, and the owner's admin routes (`server/admin.mjs`). |
 | `collectors/` | Scripts that pull from outside sources. |
@@ -62,7 +63,7 @@ Known limits: positions come from shore stations, so mid-ocean coverage has gaps
 - Built and tested (21 server tests, plus a browser walk-through of every page): accounts, the login gate, free and paid data, the ship connector and API against a stand-in feed.
 - Built, not yet run against the live service: `collectors/sec-companies.mjs`, and the ship connector against the real aisstream feed.
 - Entered by hand: everything in `web/app/data.js`.
-- Stand-in: `web/app/companies.json`, from third-party public lists. Replace it with the SEC build before launch.
+- Stand-in: `web/app/companies.json`, from third-party public lists. The SEC build in `data/companies.json` replaces it on the server.
 - Drafts that need a lawyer: the terms, privacy policy and disclosure. Placeholders in square brackets must be filled in.
 
 ## Rules for the product
