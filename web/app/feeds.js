@@ -29,7 +29,7 @@
       '<span class="lv-p">' + esc(o.r.period) + (src ? " · " + esc(o.s.name) : "") + "</span>" + (full && o.r.note ? '<span class="lv-n">' + esc(o.r.note) + "</span>" : "") + "</div>";
   }
   /* some sources ask for a notice wherever their figures are shown */
-  function notice(s) { return (s.caveat ? '<p class="lv-notice">' + esc(s.caveat) + "</p>" : "") + (!s.notice ? "" : '<p class="lv-notice">' + esc(s.notice) + (s.terms ? ' <a href="' + esc(s.terms) + '" target="_blank" rel="noopener">Read the terms</a>' : "") + "</p>"); }
+  function notice(s) { return (s.ownerOnly ? '<p class="lv-notice">Only owner accounts see this feed. Other accounts do not get these prices.</p>' : "") + (s.caveat ? '<p class="lv-notice">' + esc(s.caveat) + (s.more ? ' <a href="' + esc(s.more[0]) + '" target="_blank" rel="noopener">' + esc(s.more[1]) + "</a>" : "") + "</p>" : "") + (!s.notice ? "" : '<p class="lv-notice">' + esc(s.notice) + (s.terms ? ' <a href="' + esc(s.terms) + '" target="_blank" rel="noopener">Read the terms</a>' : "") + "</p>"); }
   function notices(rows) { var seen = {}, h = ""; rows.forEach(function (o) { if (!seen[o.s.id]) { seen[o.s.id] = 1; h += notice(o.s); } }); return h; }
   function tag() { return sample ? '<span class="lv-tag sample">Sample values</span>' : '<span class="lv-tag">Live</span>'; }
   function block(title, rows, src) { return rows.length ? '<h3 class="kick lv-h">' + title + tag() + '</h3><div class="lv-grid">' + rows.map(function (o) { return cell(o, src); }).join("") + "</div>" + notices(rows) : ""; }
@@ -40,7 +40,7 @@
     var el = document.createElement("section"); el.className = "blk lv"; el.innerHTML = block("Live readings", rows, true); body.appendChild(el);
   };
   /* Macro has no written desk yet, so its live readings are the desk: one block per source, with what each is for */
-  var MACRO = { nyfed: "The rate banks pay each other overnight, and what the Fed is steering toward.", treasury: "What the government pays to borrow, from three months to thirty years.", bls: "The monthly jobs and prices reports that move rate expectations.", fred: "Series collected by the St. Louis Fed." };
+  var MACRO = { nyfed: "The rate banks pay each other overnight, and what the Fed is steering toward.", treasury: "What the government pays to borrow, from three months to thirty years.", bls: "The monthly jobs and prices reports that move rate expectations.", korvus: "The futures tape: stock indexes, gold, the 10-year note and the euro.", fred: "The dollar against a broad basket of currencies, from the St. Louis Fed." };
   X.extraDesks = function () { return pick(function (r) { return r.desk === "macro"; }).length ? [{ k: "macro", title: "Macro", color: "#B9A6FF" }] : []; };
   X.deskOther = function (k) {
     var src = F.filter(function (s) { return s.readings.some(function (r) { return r.desk === k; }); });
