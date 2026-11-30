@@ -74,6 +74,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // paid accounts are sent the live one, free accounts the delayed one.
   const paid = (req) => req.user.plan === "paid";
   app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ paid: paid(req) }) }));
+  // The history behind the readings: a year of weeks or days per figure, for the charts. Facts, so both plans get them.
+  app.get("/api/series", (req, res) => res.set("Cache-Control", "private, max-age=300").json(feeds.series()));
   // The futures board alone, small enough to ask for every few seconds. `every` tells the page how many seconds to wait before asking again.
   app.get("/api/prices", (req, res) => { const source = feeds.public({ paid: paid(req), only: "korvus" })[0] || null; res.set("Cache-Control", "no-store").json({ source, every: !source ? 300 : source.tier === "live" ? 3 : 60 }); });
 

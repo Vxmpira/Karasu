@@ -1,0 +1,121 @@
+/* Karasu live layer: what the feeds know, written into the parts of the terminal that were typed in by hand.
+   - the Energy desk's chart, positioning panel, key figures and the numbers inside its check lines
+   - map points whose figure now arrives on its own, and rows in the map feed
+   - the header badge and the Sources pipeline, which say what is connected
+   A read is a judgment, so it is never rewritten here. Each desk read carries the date it was written.
+   If a feed goes away, the typed-in version comes back: nothing here is kept past the data behind it. */
+(function () {
+  "use strict";
+  var X = window.KX; if (!X || !X.state || !X.K) return;
+  var K = X.K, fmt = X.fmt, S = { series: {}, detail: {} }, F = [], sample = false;
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function ord(n) { var v = n % 100; return n + (v > 10 && v < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
+  function ymd(iso) { var p = String(iso).slice(0, 10).split("-"); return { y: +p[0], m: +p[1] - 1, d: +p[2] }; }
+  function dshort(iso) { var t = ymd(iso); return MON[t.m] + " " + ord(t.d); }
+  function dlong(iso) { return dshort(iso) + ", " + ymd(iso).y; }
+  function mon(iso) { var t = ymd(iso); return MON[t.m] + " " + t.y; }
+  function two(v) { return v.toFixed(2); }
+  function copy(v) { return JSON.parse(JSON.stringify(v)); }
+  function reading(key) { for (var i = 0; i < F.length; i++) for (var j = 0; j < F[i].readings.length; j++) if (F[i].readings[j].key === key) return { r: F[i].readings[j], s: F[i] }; return null; }
+  function has(id) { return !sample && F.some(function (s) { return s.id === id; }); }
+  /* "Week to Nov 20th, 2026" or "Nov 27th, 2026" -> a date, or null for a period that is not a day */
+  function when(period) { var m = /([A-Z][a-z]{2}) (\d{1,2})(?:st|nd|rd|th)(?:, (\d{4}))?/.exec(period || ""); if (!m) return null; var mi = MON.indexOf(m[1]); if (mi < 0) return null; var now = new Date(), y = m[3] ? +m[3] : now.getFullYear(), d = new Date(Date.UTC(y, mi, +m[2])); if (!m[3] && d.getTime() > now.getTime() + 864e5) d = new Date(Date.UTC(y - 1, mi, +m[2])); return d; }
+
+  /* ---------- the Energy desk ---------- */
+  var desk0 = null;
+  /* where a figure sits in its own year, in words, or nothing when there is too little history to say */
+  function place(v, yr, weeks) { if (!yr || weeks < 26 || yr.hi <= yr.lo) return ""; var r = (v - yr.lo) / (yr.hi - yr.lo); return r <= .12 ? "close to a one-year low" : r >= .88 ? "close to a one-year high" : v > yr.avg * 1.1 ? "above the one-year average" : v < yr.avg * .9 ? "below the one-year average" : "near the one-year average"; }
+  function week(chg) { return chg === null || chg === undefined ? "" : chg === 0 ? "Unchanged on the week. " : (chg > 0 ? "Up " : "Down ") + fmt(Math.abs(chg)) + " on the week. "; }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) + "." : ""; }
+  function energy() {
+    var d = K.desks && K.desks.energy; if (!d) return;
+    if (!desk0) desk0 = copy({ kpis: d.kpis, brent: d.brent, range: d.range, positioning: d.positioning, drivers: d.drivers, checks: d.checks });
+    for (var k in desk0) d[k] = copy(desk0[k]);
+    var driver = function (name, text) { d.drivers.forEach(function (x) { if (x[0] === name) x[1] = text; }); }, check = function (starts, text) { d.checks.forEach(function (c, i) { if (c.indexOf(starts) === 0) d.checks[i] = text; }); };
+    var pos = S.detail["pos/CL"];
+    if (pos) {
+      var pl = place(pos.longs, pos.longsYear, pos.weeks), ps = place(pos.shorts, pos.shortsYear, pos.weeks);
+      d.positioning = { week: "WTI crude · " + pos.week, longs: pos.longs, longsChg: pos.longsChg, shorts: pos.shorts, shortsChg: pos.shortsChg, groups: pos.groups,
+        note: "Managed money in WTI crude futures in New York. Source: CFTC Commitments of Traders, " + pos.week.charAt(0).toLowerCase() + pos.week.slice(1) + "." };
+      d.kpis[1] = ["WTI fund longs", fmt(pos.longs), week(pos.longsChg) + cap(pl)]; d.kpis[2] = ["WTI fund shorts", fmt(pos.shorts), week(pos.shortsChg) + cap(ps)];
+      driver("Positioning", "Funds hold " + fmt(pos.longs) + " longs and " + fmt(pos.shorts) + " shorts in WTI crude, " + pos.week.charAt(0).toLowerCase() + pos.week.slice(1) + "." + (pl && ps ? " Longs are " + pl + " and shorts are " + ps + "." : ""));
+      check("Shorts:", "Shorts: a jump well above " + fmt(pos.shorts) + " would mean new sellers arriving.");
+    }
+    var bz = S.detail["spot/BZ"], days = S.series["spot/BZ"];
+    if (bz && days && days.length > 30) {
+      d.brent = days.map(function (p) { return p[1]; });
+      d.range = { low: bz.low, lowAt: dshort(bz.lowAt), high: bz.high, highAt: dshort(bz.highAt), avg: bz.avg, last: bz.last, from: mon(bz.from), to: mon(bz.lastAt), what: "Brent spot price", title: "Brent spot price, one year",
+        note: "The daily spot price from the US Energy Information Administration, to " + dlong(bz.lastAt) + ". The dashed line is the average over the year shown. The live futures price is in the readings above." };
+      var off = bz.high - bz.last, gap = (bz.last / bz.avg100 - 1) * 100, fromHigh = off > 0.005 ? "down " + two(off) + " from the " + dshort(bz.highAt) + " high" : "at its one-year high";
+      d.kpis[0] = ["Brent spot price", two(bz.last), dshort(bz.lastAt) + ". " + cap(fromHigh)];
+      driver("Price", "Brent spot was " + two(bz.last) + " on " + dshort(bz.lastAt) + ", " + fromHigh + " of " + two(bz.high) + ". It sits " + Math.abs(gap).toFixed(1) + "% " + (gap >= 0 ? "above" : "below") + " its " + bz.avgDays + "-day average of " + two(bz.avg100) + ".");
+      check("Brent holding", "Brent holding its " + bz.avgDays + "-day average near " + two(bz.avg100) + ".");
+    }
+  }
+
+  /* ---------- map points whose figure now arrives on its own ---------- */
+  var POINTS = [
+    { id: "cushing", key: "PET.W_EPC0_SAX_YCUOK_MBBL.W", tied: ["/CL"], detail: function (r) { return r.text + " in storage"; },
+      what: function (r) { return "Crude oil held at Cushing, Oklahoma, the delivery point for WTI futures, stood at " + r.text + " in the " + low(r.period) + (r.change ? ", " + r.change : "") + "."; } },
+    { id: "henryhub", key: "NG.NW2_EPG0_SWO_R48_BCF.W", tied: ["/NG", "LNG"], detail: function (r) { return r.text.trim() + " in storage"; },
+      what: function (r) { var sp = S.detail["spot/NG"]; return "Natural gas in storage across the lower 48 states stood at " + r.text.trim() + " in the " + low(r.period) + (r.change ? ", " + r.change : "") + "." + (sp ? " Henry Hub spot gas was " + two(sp.last) + " on " + dshort(sp.lastAt) + "." : ""); } }
+  ];
+  function low(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+  function points() {
+    var changed = false;
+    POINTS.forEach(function (def) {
+      var p = X.byId[def.id]; if (!p || (p.hot && !p.live)) return; /* a point someone wrote up by hand is left alone */
+      var hit = sample ? null : reading(def.key), t = hit && when(hit.r.period);
+      if (hit && t) {
+        var what = def.what(hit.r); if (p.live && p.what === what) return;
+        p.live = true; p.hot = true; p.when = MON[t.getUTCMonth()] + " " + ord(t.getUTCDate()); p.detail = def.detail(hit.r); p.what = what; p.src = hit.s.name + " · " + low(hit.r.period); p.tied = def.tied.map(function (s) { return [s]; }); changed = true;
+      } else if (p.live) { p.hot = false; delete p.live; changed = true; }
+    });
+    if (changed) { X.draw(); X.renderLayers(); if (X.renderFeed) X.renderFeed(); }
+    return changed;
+  }
+
+  /* ---------- the map feed: the newest figure from each dated source, in with the written entries ---------- */
+  var feed0 = null;
+  function feed() {
+    if (!X.renderFeed) return; if (!feed0) feed0 = K.feed.slice();
+    var rows = feed0.map(function (f, i) { var t = when(f[0]); return { f: f, t: t ? t.getTime() : 0, i: i }; }), pointOf = {}; POINTS.forEach(function (d) { pointOf[d.key] = d.id; });
+    if (!sample) F.forEach(function (s) { if (s.tier) return; s.readings.forEach(function (r) {
+      var t = when(r.period); if (!t || !K.layers[r.desk]) return; /* trailing totals and prices are not events, and a figure needs a layer to sit in */
+      var p = pointOf[r.key] && X.byId[pointOf[r.key]] && X.byId[pointOf[r.key]].live ? pointOf[r.key] : "";
+      rows.push({ f: [MON[t.getUTCMonth()] + " " + ord(t.getUTCDate()), r.desk, r.label + ": " + r.text.trim() + (r.change ? ", " + r.change : ""), "flat", "Figure", p, r.sym || r.desk], t: t.getTime(), i: 1e6 });
+    }); });
+    rows.sort(function (a, b) { return b.t - a.t || a.i - b.i; });
+    K.feed = rows.map(function (x) { return x.f; }); X.renderFeed();
+  }
+
+  /* ---------- what is connected: the header badge and the Sources pipeline ---------- */
+  var STAGE = { "Trader positioning": "cftc", "Federal contract awards": "usaspending", "Oil and gas inventories": "eia", "Cattle, hogs, poultry and dairy": "nass", "Real-time exchange prices": "korvus", "Company results and filings": "sec", "Country economies": "worldbank" };
+  X.liveStage = function (row) { if (row[0] === "Ship positions") return X.ships && X.ships.mode() === "live" ? "live" : row[5]; return STAGE[row[0]] && has(STAGE[row[0]]) ? "live" : row[5]; };
+  function badge() { var chip = document.querySelector(".samplechip"); if (!chip || sample || !F.length) return; var n = F.length + (X.ships && X.ships.mode() === "live" ? 1 : 0); chip.textContent = "Early access · " + n + " live sources"; chip.title = "The map's written data points are entered by hand from named sources. These sources update on their own."; }
+
+  /* ---------- a small history line under a figure ---------- */
+  X.spark = function (key) {
+    var pts = S.series[key]; if (!pts || pts.length < 8) return "";
+    var v = pts.map(function (p) { return p[1]; }), lo = Math.min.apply(0, v), hi = Math.max.apply(0, v), w = 120, h = 26, n = v.length, span = hi - lo || 1;
+    var d = v.map(function (y, i) { return (i ? "L" : "M") + (i / (n - 1) * w).toFixed(1) + " " + (h - 2 - (y - lo) / span * (h - 4)).toFixed(1); }).join("");
+    return '<svg class="lv-sp" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="' + X.esc("History from " + dlong(pts[0][0]) + " to " + dlong(pts[n - 1][0])) + '"><path d="' + d + '"/></svg><span class="lv-sx">' + X.esc(mon(pts[0][0]) + " to " + mon(pts[n - 1][0])) + "</span>";
+  };
+
+  /* ---------- the Brent figure in the strip above the map follows the live price ---------- */
+  function pulse() {
+    var hit = sample ? null : reading("kvBZ"), b = document.querySelector("#pulse button"); if (!hit || !b) return;
+    var k = b.querySelector(".kick"), v = b.querySelector(".v b"), sub = b.querySelector(".v span"); if (!k || !v || !sub) return;
+    k.textContent = "Brent futures"; v.textContent = hit.r.text; sub.textContent = hit.r.change || hit.r.period; b.removeAttribute("data-point"); b.setAttribute("data-sym", "/BZ");
+  }
+
+  function apply() { energy(); points(); feed(); badge(); pulse(); if (X.state.view === "desks" || X.state.view === "sources") X.show(X.state.view); }
+  var asked = 0;
+  function history() {
+    if (sample || Date.now() - asked < 6e4) return; asked = Date.now();
+    fetch("/api/series").then(function (r) { if (!r.ok) throw new Error("none"); return r.json(); }).then(function (j) { S = { series: j.series || {}, detail: j.detail || {} }; apply(); }).catch(function () { /* the terminal works without history */ });
+  }
+  (X.onFeeds = X.onFeeds || []).push(function (list, isSample) { var first = !F.length; F = list; sample = isSample; points(); feed(); badge(); pulse(); if (first || Date.now() - asked > 18e5) history(); });
+  (X.onPrices = X.onPrices || []).push(function () { pulse(); });
+  if (X.feeds) { F = X.feeds(); if (F.length) history(); }
+})();

@@ -186,3 +186,37 @@ test("each account is sent the board its plan allows", async () => {
   assert.equal(JSON.stringify(row).includes("karasu-shared-key-000"), false);
   s.close();
 });
+
+test("feeds keep the history behind each figure, and the week's positions by trader group", async () => {
+  const f = startFeeds({ env: { EIA_API_KEY: "eia-secret-key", FRED_API_KEY: "fred-secret-key" }, dataDir: tmp(), fetchFn: fake(), auto: false, pause: async () => {}, today: NOW });
+  assert.deepEqual(f.series(), { series: {}, detail: {} });
+  for (const id of ["cftc", "eia", "fred", "nyfed", "bls", "treasury"]) assert.equal((await f.run(id)).ok, true, id);
+  const { series, detail } = f.series();
+  assert.deepEqual(series["cot/CL"], [["2026-11-17", 168000], ["2026-11-24", 180000]], "oldest first");
+  const p = detail["pos/CL"];
+  assert.deepEqual([p.week, p.date, p.longs, p.longsChg, p.shorts, p.shortsChg, p.weeks], ["Week to Nov 24th, 2026", "2026-11-24", 250000, 10000, 70000, -2000, 2]);
+  assert.deepEqual(p.groups, [["Producers", -460000, -20000], ["Swap dealers", 280000, 10000], ["Managed money", 180000, 12000], ["Other reportables", 30000, null]]);
+  assert.deepEqual([p.longsYear.lo, p.longsYear.hi, p.shortsYear.avg], [240000, 250000, 71000]);
+  assert.deepEqual(detail["pos/LE"].groups, [["Managed money", -20000, null]], "a group the report did not carry is left out, not guessed");
+  assert.deepEqual(series["PET.WCESTUS1.W"], [["2026-11-13", 424.1], ["2026-11-20", 421]]);
+  const b = detail["spot/BZ"], days = series["spot/BZ"];
+  assert.deepEqual([b.name, b.lastAt, b.high, b.highAt, b.low, b.lowAt, days.length, days[days.length - 1][0]], ["Brent spot", "2026-11-27", 114.29, "2026-10-30", 59.32, "2026-04-01", 260, "2026-11-27"]);
+  assert.equal(days[0][0] < days[1][0], true); assert.equal(Math.abs(b.avg100 - days.slice(-100).reduce((a, d) => a + d[1], 0) / 100) < 1e-9, true); assert.equal(b.avgDays, 100);
+  assert.equal(detail["spot/CL"].name, "WTI spot");
+  assert.equal("spot/NG" in series || "spot/NG" in detail, false, "a price series that stops weeks ago is not shown as current");
+  assert.match(f.status().find((s) => s.id === "eia").note, /No daily price history for: Henry Hub spot gas\./);
+  assert.deepEqual(series.DTWEXBGS, [["2026-11-19", 121.5], ["2026-11-20", 121.84]]);
+  assert.deepEqual(series["unsecured/effr"], [["2026-11-25", 3.83], ["2026-11-27", 3.88]]);
+  assert.deepEqual([series.LNS14000000.length, series.CUUR0000SA0.length, series.BC_10YEAR.length], [2, 1, 2]);
+  assert.equal(series.LNS14000000[0][0] < series.LNS14000000[1][0], true);
+  assert.equal(JSON.stringify(f.public()).includes('"series"'), false, "history stays out of the list the page asks for every few minutes");
+});
+
+test("the history route needs a sign-in and serves both plans", async () => {
+  const s = await boot({}, { feedOptions: { auto: false, fetchFn: fake(), pause: async () => {}, today: NOW } });
+  assert.equal((await s.client().get("/api/series")).status, 401);
+  const c = s.client(); await c.post("/api/auth/signup", account(1)); await s.feeds.run("cftc");
+  const r = await c.get("/api/series");
+  assert.equal(r.status, 200); assert.equal(r.json.series["cot/CL"].length, 2); assert.equal(r.json.detail["pos/CL"].longs, 250000); assert.match(r.headers.get("cache-control"), /private/);
+  s.close();
+});

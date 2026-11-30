@@ -509,7 +509,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
           </div>
         </div>
         <div class="blotter">
-          <div class="bl-h"><h3 class="kick">Live feed</h3><span class="kick" style="color:var(--dim)">Newest first · sample entries until the feeds connect</span></div>
+          <div class="bl-h"><h3 class="kick">Live feed</h3><span class="kick" style="color:var(--dim)">Newest first · written entries, and figures as their sources publish them</span></div>
           <div class="bl-s"><table class="tbl"><tbody id="feed"></tbody></table></div>
         </div>
         </div>
@@ -621,6 +621,13 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
         (b.length ? '<div class="sec"><h3 class="kick">Already linked from</h3>' + b.map(function (c) { return pointRow(c[0], c[1]); }).join("") + "</div>" : "") + "</div>";
     }
     var h = '<div class="card">' + top + '<span class="when">' + esc(p.when) + "</span></div><h2>" + esc(p.name) + '</h2><div class="sec"><h3 class="kick">What we see</h3><p>' + esc(p.what) + '</p><p class="src">' + esc(p.src) + "</p></div>" + xtra;
+    if (p.live && !p.read) {
+      /* a figure that arrived from a feed: shown as reported, with what it is tied to, and no read until one is written */
+      h += '<div class="sec"><h3 class="kick">The read</h3><p class="note">This figure came in from its source on its own. No read has been written for it yet, so it is shown as reported.</p></div>';
+      if (p.tied && p.tied.length) h += '<div class="sec"><h3 class="kick">Tied to</h3><div class="chips">' + p.tied.map(function (t) { return '<button type="button" class="chip" data-sym="' + esc(t[0]) + '">' + esc(t[0]) + "</button>"; }).join("") + "</div></div>";
+      if (p.corr && p.corr.length) h += '<div class="sec"><h3 class="kick">Correlated on the map</h3>' + p.corr.map(function (c) { return pointRow(c[0], c[1]); }).join("") + "</div>";
+      return h + "</div>";
+    }
     if (!paid()) return h + lockHTML() + "</div>";
     h += '<div class="sec"><h3 class="kick">The read</h3>' + readBox(p.readLabel, p.tone, p.weight, p.horizon, p.read, sizeHTML(p)) + "</div>";
     h += '<div class="sec"><h3 class="kick">How to check it</h3>' + checksHTML(p.checks) + "</div>";
@@ -876,7 +883,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     $("#layers").innerHTML = h;
   }
   function renderFeed() {
-    $("#feed").innerHTML = K.feed.map(function (f) { return '<tr class="fd" tabindex="0" data-point="' + f[5] + '"><td>' + esc(f[0]) + '</td><td class="ly"><span class="dot" style="--c:' + LAY[f[1]][1] + '"></span>' + LAY[f[1]][0] + "</td><td>" + esc(f[2]) + '</td><td class="tg" style="--tone:' + K.tones[f[3]] + '">' + esc(f[4]) + "</td></tr>"; }).join("");
+    $("#feed").innerHTML = K.feed.map(function (f) { return '<tr class="fd' + (f[6] ? " fd-live" : "") + '" tabindex="0" ' + (f[5] ? 'data-point="' + f[5] + '"' : f[6] && f[6].charAt(0) === "/" ? 'data-sym="' + esc(f[6]) + '"' : 'data-desk="' + esc(f[6] || f[1]) + '"') + '><td>' + esc(f[0]) + '</td><td class="ly"><span class="dot" style="--c:' + LAY[f[1]][1] + '"></span>' + LAY[f[1]][0] + "</td><td>" + esc(f[2]) + '</td><td class="tg" style="--tone:' + K.tones[f[3]] + '">' + esc(f[4]) + "</td></tr>"; }).join("");
     $("#heavy").innerHTML = P.filter(function (p) { return p.hot && p.weight === "High"; }).map(function (p) { return '<button type="button" class="hv" data-point="' + p.id + '">' + glyph(p.layer, true, 5.5) + "<span><b>" + esc(p.lab) + '</b><small style="--tone:' + K.tones[p.tone] + '">' + esc(p.readLabel || "Read on the paid plan") + "</small></span></button>"; }).join("");
   }
   var PULSE = [["Brent, Jan 2027", "92.40", "+0.45 on the day", "energy", "point", "hormuz"], ["Port of LA, October", "1.03M", "a record October", "goods", "point", "la"], ["Cattle on feed", "11.59M", "99% of last year", "livestock", "point", "ne"], ["Tyson beef unit", "-$171M", "quarter to Oct 3rd", "livestock", "point", "tsnq4"], ["Largest award", "$20.7B", "RTX, Sep 28th", "contracts", "point", "tucson"], ["PLTR US government", "$953M", "+96% on the year", "contracts", "sym", "PLTR"]];
@@ -938,26 +945,32 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   /* ================= DESKS ================= */
   function hbars(rows, color, max) { max = max || Math.max.apply(0, rows.map(function (r) { return r[1]; })); return rows.map(function (r) { return '<div class="hb" style="--c:' + color + '"><span>' + esc(r[0]) + '</span><span class="tr"><i style="width:' + (r[1] / max * 100).toFixed(1) + '%"></i></span><span class="vl num">' + (r[2] || fmt(r[1])) + "</span></div>"; }).join(""); }
   function chainHTML(ch) { return '<div class="chain">' + ch.map(function (n) { return '<div class="node"><h4>' + esc(n[0]) + "</h4><p>" + esc(n[1]) + '</p><div class="chips">' + n[2].map(function (s) { return '<button type="button" class="chip" data-sym="' + esc(s) + '">' + esc(s) + "</button>"; }).join("") + "</div></div>"; }).join("") + "</div>"; }
+  /* The one-year price chart. It began as a sketch between exact points; when a daily series arrives the same code draws the real line,
+     so the scale, the gridlines and the labels all follow the data. */
   function brentChart(d) {
-    var w = 680, h = 250, l = 40, r = 96, tp = 22, b = 30, lo = 50, hi = 120, n = d.brent.length;
+    var w = 680, h = 250, l = 40, r = 96, tp = 22, b = 30, n = d.brent.length, R = d.range, two = function (v) { return typeof v === "number" ? v.toFixed(2) : v; };
+    var lo = Math.floor(Math.min.apply(0, d.brent.concat([R.low])) / 10) * 10, hi = Math.ceil(Math.max.apply(0, d.brent.concat([R.high])) / 10) * 10, step = hi - lo <= 40 ? 10 : 20;
     var x = function (i) { return l + i / (n - 1) * (w - l - r); }, y = function (v) { return tp + (hi - v) / (hi - lo) * (h - tp - b); };
     var pts = d.brent.map(function (v, i) { return [x(i), y(v)]; }), ln = d3.line().curve(d3.curveMonotoneX)(pts), ar = ln + "L" + x(n - 1) + " " + y(lo) + "L" + x(0) + " " + y(lo) + "Z";
-    var iH = d.brent.indexOf(d.range.high), iL = d.brent.indexOf(d.range.low), g = "";
-    [60, 80, 100, 120].forEach(function (v) { g += '<line x1="' + l + '" x2="' + (w - r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="rgba(228,226,236,.08)"/><text x="' + (l - 8) + '" y="' + (y(v) + 3.5) + '" text-anchor="end">' + v + "</text>"; });
-    return '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="Brent crude over one year: low 59.32 on Jan 8th, high 114.29 on Oct 30th, last 92.40"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF2D95" stop-opacity=".28"/><stop offset="1" stop-color="#FF2D95" stop-opacity="0"/></linearGradient></defs>' + g +
-      '<path d="' + ar + '" fill="url(#bg1)"/><line x1="' + l + '" x2="' + (w - r) + '" y1="' + y(d.range.avg) + '" y2="' + y(d.range.avg) + '" stroke="#E8C77F" stroke-dasharray="4 4" opacity=".7"/><text x="' + (w - r + 8) + '" y="' + (y(d.range.avg) + 3.5) + '" fill="#E8C77F" style="fill:#E8C77F">Avg ' + d.range.avg + "</text>" +
+    var iH = d.brent.indexOf(R.high), iL = d.brent.indexOf(R.low), g = ""; if (iH < 0) iH = d.brent.indexOf(Math.max.apply(0, d.brent)); if (iL < 0) iL = d.brent.indexOf(Math.min.apply(0, d.brent));
+    for (var v = Math.floor(lo / step) * step + step; v <= hi; v += step) g += '<line x1="' + l + '" x2="' + (w - r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="rgba(228,226,236,.08)"/><text x="' + (l - 8) + '" y="' + (y(v) + 3.5) + '" text-anchor="end">' + v + "</text>";
+    /* a label sits on whichever side of its point has room */
+    var hEnd = x(iH) > w * .4, lEnd = x(iL) > w * .62, lastY = y(R.last) - 8, avgY = y(R.avg) + 3.5; if (Math.abs(avgY - lastY) < 13) avgY = lastY + 15; /* the average label steps aside when the last price sits on the average */
+    return '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc((R.what || "Brent crude") + " over one year: low " + two(R.low) + " on " + R.lowAt + ", high " + two(R.high) + " on " + R.highAt + ", last " + two(R.last)) + '"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF2D95" stop-opacity=".28"/><stop offset="1" stop-color="#FF2D95" stop-opacity="0"/></linearGradient></defs>' + g +
+      '<path d="' + ar + '" fill="url(#bg1)"/><line x1="' + l + '" x2="' + (w - r) + '" y1="' + y(R.avg) + '" y2="' + y(R.avg) + '" stroke="#E8C77F" stroke-dasharray="4 4" opacity=".7"/><text x="' + (w - r + 8) + '" y="' + avgY + '" fill="#E8C77F" style="fill:#E8C77F">Avg ' + two(R.avg) + "</text>" +
       '<path d="' + ln + '" fill="none" stroke="#FF2D95" stroke-width="2"/>' +
-      '<circle cx="' + x(iH) + '" cy="' + y(d.range.high) + '" r="3.5" fill="#08070B" stroke="#E4E2EC" stroke-width="1.5"/><text class="b" x="' + (x(iH) - 12) + '" y="' + (y(d.range.high) - 4) + '" text-anchor="end">High ' + d.range.high + " · " + d.range.highAt + "</text>" +
-      '<circle cx="' + x(iL) + '" cy="' + y(d.range.low) + '" r="3.5" fill="#08070B" stroke="#E4E2EC" stroke-width="1.5"/><text class="b" x="' + (x(iL) + 8) + '" y="' + (y(d.range.low) + 14) + '">Low ' + d.range.low + " · " + d.range.lowAt + "</text>" +
-      '<circle cx="' + x(n - 1) + '" cy="' + y(d.range.last) + '" r="5" fill="#FF2D95" stroke="#08070B" stroke-width="2"/><text class="b" x="' + (w - r + 8) + '" y="' + (y(d.range.last) - 8) + '" style="font-size:13px;font-weight:700">' + d.range.last.toFixed(2) + "</text>" +
-      '<text x="' + l + '" y="' + (h - 8) + '">Nov 2025</text><text x="' + (w - r) + '" y="' + (h - 8) + '" text-anchor="end">Nov 2026</text></svg>';
+      '<circle cx="' + x(iH) + '" cy="' + y(R.high) + '" r="3.5" fill="#08070B" stroke="#E4E2EC" stroke-width="1.5"/><text class="b" x="' + (x(iH) + (hEnd ? -12 : 10)) + '" y="' + (y(R.high) - 4) + '" text-anchor="' + (hEnd ? "end" : "start") + '">High ' + two(R.high) + " · " + esc(R.highAt) + "</text>" +
+      '<circle cx="' + x(iL) + '" cy="' + y(R.low) + '" r="3.5" fill="#08070B" stroke="#E4E2EC" stroke-width="1.5"/><text class="b" x="' + (x(iL) + (lEnd ? -8 : 8)) + '" y="' + (y(R.low) + 14) + '" text-anchor="' + (lEnd ? "end" : "start") + '">Low ' + two(R.low) + " · " + esc(R.lowAt) + "</text>" +
+      '<circle cx="' + x(n - 1) + '" cy="' + y(R.last) + '" r="5" fill="#FF2D95" stroke="#08070B" stroke-width="2"/><text class="b" x="' + (w - r + 8) + '" y="' + (y(R.last) - 8) + '" style="font-size:13px;font-weight:700">' + R.last.toFixed(2) + "</text>" +
+      '<text x="' + l + '" y="' + (h - 8) + '">' + esc(R.from || "Nov 2025") + '</text><text x="' + (w - r) + '" y="' + (h - 8) + '" text-anchor="end">' + esc(R.to || "Nov 2026") + "</text></svg>";
   }
   function posHTML(p) {
     var mx = Math.max.apply(0, p.groups.map(function (g) { return Math.abs(g[1]); }));
     var sg = function (v) { return (v > 0 ? "+" : "") + fmt(v); };
-    return hbars([["Fund longs", p.longs, fmt(p.longs) + " (" + sg(p.longsChg) + ")"], ["Fund shorts", p.shorts, fmt(p.shorts) + " (" + sg(p.shortsChg) + ")"]], "#FF6FB6") +
+    var wk = function (v) { return v === null || v === undefined ? "" : " (" + sg(v) + ")"; }; /* a week with no earlier week to compare shows no change, not a zero */
+    return hbars([["Fund longs", p.longs, fmt(p.longs) + wk(p.longsChg)], ["Fund shorts", p.shorts, fmt(p.shorts) + wk(p.shortsChg)]], "#FF6FB6") +
       '<p class="kick" style="margin:14px 0 6px">Net position by trader group</p>' + p.groups.map(function (g) {
-        var pc = Math.abs(g[1]) / mx * 50; return '<div class="div"><span>' + esc(g[0]) + '</span><span class="tr"><i style="' + (g[1] < 0 ? "right:50%;background:#FF7A90" : "left:50%;background:#35E08F") + ";width:" + pc.toFixed(1) + '%"></i></span><span class="vl num">' + sg(g[1]) + "<small>" + sg(g[2]) + " on the week</small></span></div>";
+        var pc = Math.abs(g[1]) / mx * 50; return '<div class="div"><span>' + esc(g[0]) + '</span><span class="tr"><i style="' + (g[1] < 0 ? "right:50%;background:#FF7A90" : "left:50%;background:#35E08F") + ";width:" + pc.toFixed(1) + '%"></i></span><span class="vl num">' + sg(g[1]) + (g[2] === null || g[2] === undefined ? "" : "<small>" + sg(g[2]) + " on the week</small>") + "</span></div>";
       }).join("");
   }
   function awardsTable() {
@@ -975,12 +988,12 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function deskHTML(k) {
     var d = D[k], c = d.color, pts = P.filter(function (p) { return p.layer === k && p.hot; });
     var h = kpisHTML(d.kpis), left = "", right = "";
-    right += '<div class="blk"><h3 class="kick">The desk read</h3>' + (paid() ? readBox(d.read.label, d.read.tone, d.read.weight, d.read.horizon, d.read.text) + '<h3 class="kick" style="margin:16px 0 6px">How to check it</h3>' + checksHTML(d.checks) : lockHTML()) + "</div>";
+    right += '<div class="blk"><h3 class="kick">The desk read</h3>' + (paid() ? readBox(d.read.label, d.read.tone, d.read.weight, d.read.horizon, d.read.text) + '<h3 class="kick" style="margin:16px 0 6px">How to check it</h3>' + checksHTML(d.checks) + (d.readAt ? '<p class="note" style="margin-top:14px">Read written ' + esc(d.readAt) + ". The figures on this page update on their own. The read does not, yet.</p>" : "") : lockHTML()) + "</div>";
     right += '<div class="blk"><h3 class="kick">Tickers on this desk</h3>' + d.tied.map(function (g) { return '<div class="hb" style="grid-template-columns:118px 1fr"><span style="color:var(--mute)">' + esc(g[0]) + '</span><span class="chips">' + g[1].map(function (s) { return '<button type="button" class="chip" data-sym="' + esc(s) + '">' + esc(s) + "</button>"; }).join("") + "</span></div>"; }).join("") + "</div>";
     right += '<div class="blk"><h3 class="kick">Live points on the map</h3>' + pts.map(function (p) { return pointRow(p.id); }).join("") + "</div>";
     if (k === "energy") {
-      left += '<div class="blk"><h3 class="kick">Brent crude, one year</h3>' + brentChart(d) + '<p class="note">High, low, average and last are exact. The line between them is a sketch of the path, not tick data.</p></div>';
-      left += '<div class="blk"><h3 class="kick">Positioning · ' + esc(d.positioning.week) + "</h3>" + posHTML(d.positioning) + "</div>";
+      left += '<div class="blk"><h3 class="kick">' + esc(d.range.title || "Brent crude, one year") + "</h3>" + brentChart(d) + '<p class="note">' + esc(d.range.note || "High, low, average and last are exact. The line between them is a sketch of the path, not tick data.") + "</p></div>";
+      left += '<div class="blk"><h3 class="kick">Positioning · ' + esc(d.positioning.week) + "</h3>" + posHTML(d.positioning) + (d.positioning.note ? '<p class="note">' + esc(d.positioning.note) + "</p>" : "") + "</div>";
       left += '<div class="blk"><h3 class="kick">Chokepoints</h3><div class="scroller"><table class="tbl"><thead><tr><th>Passage</th><th class="r">Typical oil flow, barrels a day</th><th>Now</th><th></th></tr></thead><tbody>' + d.choke.map(function (r) { var live = byId[r[3]] && byId[r[3]].hot; return "<tr><td>" + esc(r[0]) + '</td><td class="r mn num">' + esc(r[1]) + '</td><td class="sm"' + (live ? ' style="color:var(--bone)"' : "") + ">" + esc(r[2]) + '</td><td><button type="button" class="lnk" data-point="' + r[3] + '">Map</button></td></tr>'; }).join("") + '</tbody></table></div><p class="note">Typical flows are US Energy Information Administration estimates for 2023, rounded. Live counts replace them when the ship feed connects.</p></div>';
       left += '<div class="blk"><h3 class="kick">Flagged tanker</h3><dl class="spec">' + d.tanker.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") + '</dl><p class="note">Parked for 76 days and then silent. One ship is an anomaly, not a trend.</p><button type="button" class="btn" style="margin-top:10px" data-point="albateen">Show on map</button></div>';
     } else if (k === "goods") {
@@ -1095,7 +1108,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     .then(function (w) { setWorld(w, true); draw(); return get("water.json"); })
     .then(setWater)
     .catch(function () { if (!mapReady) { var d = document.createElement("div"); d.className = "maperr"; d.textContent = "The map outline did not load. Reload the page to try again. Data points still work."; $("#mapwrap").appendChild(d); } });
-  var core = { K: K, P: P, T: T, D: D, tix: tix, byId: byId, LAY: LAY, POSTAL: POSTAL, state: state, proj: proj, path: path, svg: svg, zoom: zoom, esc: esc, fmt: fmt, glyph: glyph, wbar: wbar, readBox: readBox, checksHTML: checksHTML, tiesHTML: tiesHTML, pointRow: pointRow, lockHTML: lockHTML, paid: paid, kpisHTML: kpisHTML, renderCard: renderCard, renderLayers: renderLayers, renderTicker: renderTicker, renderSources: renderSources, draw: draw, go: go, flyTo: flyTo, boundsT: boundsT, goPoint: goPoint, goTicker: goTicker, show: show, home: home, reduce: reduce, dims: function () { return { W: W, H: H, k0: k0, kmax: KMAX }; } };
+  var core = { K: K, P: P, T: T, D: D, tix: tix, byId: byId, LAY: LAY, POSTAL: POSTAL, state: state, proj: proj, path: path, svg: svg, zoom: zoom, esc: esc, fmt: fmt, glyph: glyph, wbar: wbar, readBox: readBox, checksHTML: checksHTML, tiesHTML: tiesHTML, pointRow: pointRow, lockHTML: lockHTML, paid: paid, kpisHTML: kpisHTML, renderCard: renderCard, renderLayers: renderLayers, renderTicker: renderTicker, renderSources: renderSources, renderFeed: renderFeed, draw: draw, go: go, flyTo: flyTo, boundsT: boundsT, goPoint: goPoint, goTicker: goTicker, show: show, home: home, reduce: reduce, dims: function () { return { W: W, H: H, k0: k0, kmax: KMAX }; } };
   Object.keys(core).forEach(function (k) { KX[k] = core[k]; });
   window.__karasu = KX;
 })();
@@ -1105,6 +1118,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script src="v3.js"></script>
 <script src="profile.js"></script>
 <script src="feeds.js"></script>
+<script src="live.js"></script>
 <script src="stone.js"></script>
 </body>
 </html>

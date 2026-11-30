@@ -33,7 +33,7 @@
     /* a price cell keeps every part in the page, so a new price can be written into it without redrawing the view */
     var live = Boolean(o.s.tier && o.r.key);
     return '<div class="lv-c"' + (live ? ' data-rk="' + esc(o.r.key) + '"' : "") + (o.r.note && !full ? ' title="' + esc(o.r.note) + '"' : "") + '><span class="lv-l">' + esc(o.r.label) + '</span><b>' + esc(o.r.text) + '</b>' + (o.r.change || live ? '<span class="lv-d' + tone(o.r.change || "") + '"' + (o.r.change ? "" : " hidden") + ">" + esc(o.r.change || "") + "</span>" : "") +
-      '<span class="lv-p"><span class="lv-pt">' + esc(o.r.period) + "</span>" + (src ? " · " + esc(o.s.name) : "") + "</span>" + (full && o.r.note ? '<span class="lv-n">' + esc(o.r.note) + "</span>" : "") + "</div>";
+      '<span class="lv-p"><span class="lv-pt">' + esc(o.r.period) + "</span>" + (src ? " · " + esc(o.s.name) : "") + "</span>" + (full && X.spark && o.r.key ? X.spark(o.r.key) : "") + (full && o.r.note ? '<span class="lv-n">' + esc(o.r.note) + "</span>" : "") + "</div>";
   }
   /* some sources ask for a notice wherever their figures are shown */
   function notice(s) { return (s.caveat ? '<p class="lv-notice">' + esc(s.caveat) + (s.more ? ' <a href="' + esc(s.more[0]) + '" target="_blank" rel="noopener">' + esc(s.more[1]) + "</a>" : "") + "</p>" : "") + (!s.notice ? "" : '<p class="lv-notice">' + esc(s.notice) + (s.terms ? ' <a href="' + esc(s.terms) + '" target="_blank" rel="noopener">Read the terms</a>' : "") + "</p>"); }
@@ -98,7 +98,7 @@
       var s = j.source, i = board(F), was = i >= 0 ? F[i] : null;
       if (!s) { if (was) { F.splice(i, 1); redraw(); } }
       else if (!was) load(); /* the board just came up: take the whole list so it lands in its place */
-      else { F[i] = s; if (shape(s) === shape(was)) patch(was, s); else redraw(); }
+      else { F[i] = s; if (shape(s) === shape(was)) patch(was, s); else redraw(); ticked(); }
       wait(Math.max(2, Number(j.every) || 60));
     }).catch(function () { wait(30); });
   }
@@ -111,10 +111,13 @@
       var next = j.sources || [], i = board(F), was = i >= 0 ? F[i] : null, n = board(next), now = n >= 0 ? next[n] : null;
       /* prices move all day, so they alone never count as a reason to redraw a view someone is reading */
       var same = rest(next) === rest(F) && shape(now) === shape(was);
-      F = next; sample = false; if (same) patch(was, now); else redraw();
+      F = next; sample = false; told(); if (same) patch(was, now); else redraw();
       if (!ticking) { ticking = true; prices(); }
-    }).catch(function () { if (!window.KARASU_PLAN && !F.length) { F = SAMPLE; sample = true; redraw(); } });
+    }).catch(function () { if (!window.KARASU_PLAN && !F.length) { F = SAMPLE; sample = true; told(); redraw(); } });
   }
+  /* other parts of the terminal that build on the figures are told when a new list arrives, and when a price moves */
+  function told() { (X.onFeeds || []).forEach(function (fn) { try { fn(F, sample); } catch (e) { /* one listener failing does not stop the figures */ } }); }
+  function ticked() { (X.onPrices || []).forEach(function (fn) { try { fn(); } catch (e) { /* as above */ } }); }
   X.feeds = function () { return F; };
   load(); setInterval(function () { if (!document.hidden && !sample) load(); }, 10 * 60000);
 })();

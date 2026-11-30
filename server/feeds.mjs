@@ -33,15 +33,18 @@ const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 /* ---------- CFTC Commitments of Traders: who is long and short each futures contract. No key. */
 const COT = [["067651", "/CL", "WTI crude", "energy", /CRUDE|WTI/i], ["023651", "/NG", "Natural gas", "energy", /NAT(URAL)?\.? GAS|HENRY HUB/i], ["057642", "/LE", "Live cattle", "livestock", /LIVE CATTLE/i], ["061641", "/GF", "Feeder cattle", "livestock", /FEEDER CATTLE/i], ["054642", "/HE", "Lean hogs", "livestock", /LEAN HOGS/i]];
+// The report names its columns unevenly (one has a doubled underscore), so each side lists the spellings it may come under.
+const COT_GROUPS = [["Producers", ["prod_merc_positions_long", "prod_merc_positions_long_all"], ["prod_merc_positions_short", "prod_merc_positions_short_all"]], ["Swap dealers", ["swap_positions_long_all", "swap_positions_long"], ["swap__positions_short_all", "swap_positions_short_all", "swap__positions_short", "swap_positions_short"]],
+  ["Managed money", ["m_money_positions_long_all"], ["m_money_positions_short_all"]], ["Other reportables", ["other_rept_positions_long", "other_rept_positions_long_all"], ["other_rept_positions_short", "other_rept_positions_short_all"]]];
 const cftc = {
   id: "cftc", name: "CFTC Commitments of Traders", env: null, every: 6 * HOUR,
   what: "Funds' long and short positions in each futures contract, weekly",
   async run({ get }) {
     const where = `cftc_contract_market_code in(${COT.map((c) => `'${c[0]}'`).join(",")})`;
-    const rows = await get("https://publicreporting.cftc.gov/resource/72hh-3qpy.json?$where=" + encodeURIComponent(where) + "&$order=" + encodeURIComponent("report_date_as_yyyy_mm_dd DESC") + "&$limit=40");
+    const rows = await get("https://publicreporting.cftc.gov/resource/72hh-3qpy.json?$where=" + encodeURIComponent(where) + "&$order=" + encodeURIComponent("report_date_as_yyyy_mm_dd DESC") + "&$limit=" + COT.length * 60);
     need(Array.isArray(rows) && rows.length, "CFTC returned no rows for the contract codes asked for.");
     need("m_money_positions_long_all" in rows[0], "CFTC rows have no managed money columns. Columns seen: " + Object.keys(rows[0]).slice(0, 14).join(", "));
-    const out = [], missing = [];
+    const out = [], missing = [], series = {}, detail = {};
     for (const [code, sym, name, desk, expect] of COT) {
       const r = rows.filter((x) => x.cftc_contract_market_code === code).sort((a, b) => String(b.report_date_as_yyyy_mm_dd).localeCompare(String(a.report_date_as_yyyy_mm_dd)));
       if (!r.length) { missing.push(name); continue; }
@@ -52,9 +55,19 @@ const cftc = {
       out.push({ key: "cot" + sym, label: `Funds in ${name === "WTI crude" ? name : name.toLowerCase()} futures`, value: now, text: `${fmt(Math.abs(now))} contracts net ${now >= 0 ? "long" : "short"}`,
         change: was === null ? "" : netMoved(now, was), period: "Week to " + day(r[0].report_date_as_yyyy_mm_dd), desk, sym,
         note: `${market ? market + ". " : ""}Managed money: ${fmt(num(r[0].m_money_positions_long_all))} long, ${fmt(num(r[0].m_money_positions_short_all))} short. Open interest ${fmt(num(r[0].open_interest_all) || 0)}.` });
+      // A year of weeks behind the figure, and the week's positions by trader group, for the desks.
+      const yr = r.slice(0, 52), iso = (x) => String(x.report_date_as_yyyy_mm_dd).slice(0, 10);
+      series["cot" + sym] = yr.map((x) => [iso(x), net(x)]).reverse();
+      const L = (x) => num(x.m_money_positions_long_all), S = (x) => num(x.m_money_positions_short_all), span = (fn) => { const v = yr.map(fn).filter((n) => n !== null); return { lo: Math.min(...v), hi: Math.max(...v), avg: v.reduce((a, b) => a + b, 0) / v.length }; };
+      const groups = [];
+      for (const [who, longs, shorts] of COT_GROUPS) {
+        const side = (x, names) => { for (const n of names) if (num(x[n]) !== null) return num(x[n]); return null; }, g = (x) => { const a = side(x, longs), b = side(x, shorts); return a === null || b === null ? null : a - b; };
+        const nowG = g(r[0]), wasG = r[1] ? g(r[1]) : null; if (nowG !== null) groups.push([who, nowG, wasG === null ? null : nowG - wasG]);
+      }
+      detail["pos" + sym] = { name, market, date: iso(r[0]), week: "Week to " + day(r[0].report_date_as_yyyy_mm_dd), weeks: yr.length, longs: L(r[0]), longsChg: r[1] ? L(r[0]) - L(r[1]) : null, shorts: S(r[0]), shortsChg: r[1] ? S(r[0]) - S(r[1]) : null, longsYear: span(L), shortsYear: span(S), groups };
     }
     need(out.length, "None of the contract codes matched a row.");
-    return { readings: out, note: missing.length ? "Left out: " + missing.join(", ") : "" };
+    return { readings: out, series, detail, note: missing.length ? "Left out: " + missing.join(", ") : "" };
   },
 };
 
@@ -88,21 +101,37 @@ const usaspending = {
 /* ---------- US Energy Information Administration: the weekly petroleum and gas numbers. Free key. */
 const EIA = [["PET.WCESTUS1.W", "US crude oil in storage", 1e-3, 1, "M barrels", "energy", "/CL"], ["PET.W_EPC0_SAX_YCUOK_MBBL.W", "Crude at Cushing, Oklahoma", 1e-3, 1, "M barrels", "energy", "/CL"], ["PET.WGTSTUS1.W", "US gasoline in storage", 1e-3, 1, "M barrels", "energy", null],
   ["PET.WPULEUS3.W", "US refineries running at", 1, 1, "%", "energy", null], ["PET.WCRFPUS2.W", "US crude production", 1e-3, 2, "M barrels a day", "energy", "/CL"], ["NG.NW2_EPG0_SWO_R48_BCF.W", "Natural gas in storage, lower 48", 1, 0, " Bcf", "energy", "/NG"]];
+const EIA_SPOT = [["PET.RBRTE.D", "Brent spot", "spot/BZ", 2], ["PET.RWTC.D", "WTI spot", "spot/CL", 2], ["NG.RNGWHHD.D", "Henry Hub spot gas", "spot/NG", 2]];
 const eia = {
   id: "eia", name: "US Energy Information Administration", env: "EIA_API_KEY", every: 3 * HOUR,
   what: "Oil and gas inventories, refinery runs and output, weekly",
-  async run({ get, key, sleep }) {
-    const out = [], missing = [];
+  async run({ get, key, sleep, today }) {
+    const out = [], missing = [], hist = {}, detail = {};
     for (const [series, label, scale, dp, unit, desk, sym] of EIA) {
       const j = await get(`https://api.eia.gov/v2/seriesid/${series}?api_key=${encodeURIComponent(key)}`);
       const rows = ((j && j.response && j.response.data) || []).filter((r) => num(r.value) !== null).sort((a, b) => String(b.period).localeCompare(String(a.period)));
       if (!rows.length) { missing.push(label); continue; }
       const now = num(rows[0].value) * scale, was = rows[1] ? num(rows[1].value) * scale : null, pct = unit === "%";
       out.push({ key: series, label, value: now, text: fmt(now, dp) + unit, change: was === null ? "" : moved(now - was, dp, pct ? " points" : unit.startsWith("M") ? "M" : unit, "on the week"), period: "Week to " + day(rows[0].period), desk, sym: sym || undefined, note: "" });
+      hist[series] = rows.slice(0, 52).map((r) => [String(r.period).slice(0, 10), num(r.value) * scale]).reverse();
       await sleep(250);
     }
     need(out.length, "EIA returned no data for any series.");
-    return { readings: out, note: missing.length ? "No data for: " + missing.join(", ") : "" };
+    // A year of daily spot prices for the charts. Kept apart from the weekly numbers above, so a problem here costs only the charts.
+    const t = today(), from = new Date(t.getTime() - 372 * 24 * HOUR).toISOString().slice(0, 10), noSpot = [];
+    for (const [id, name, keyAs, dp] of EIA_SPOT) {
+      try {
+        const j = await get(`https://api.eia.gov/v2/seriesid/${id}?api_key=${encodeURIComponent(key)}&start=${from}`);
+        const rows = ((j && j.response && j.response.data) || []).filter((r) => num(r.value) !== null && /^\d{4}-\d\d-\d\d/.test(String(r.period))).map((r) => [String(r.period).slice(0, 10), num(r.value)]).sort((a, b) => a[0].localeCompare(b[0])).filter((r) => r[0] >= from);
+        // If the date filter was ignored and the answer was cut short, the newest day would be missing. An old series is not shown as a current one.
+        if (rows.length < 30 || (t.getTime() - Date.parse(rows[rows.length - 1][0])) / (24 * HOUR) > 12) { noSpot.push(name); continue; }
+        const v = rows.map((r) => r[1]), hi = Math.max(...v), lo = Math.min(...v), last = rows[rows.length - 1], tail = v.slice(-100);
+        hist[keyAs] = rows;
+        detail[keyAs] = { name, dp, last: last[1], lastAt: last[0], high: hi, highAt: rows[v.indexOf(hi)][0], low: lo, lowAt: rows[v.indexOf(lo)][0], avg: v.reduce((a, b) => a + b, 0) / v.length, avg100: tail.reduce((a, b) => a + b, 0) / tail.length, avgDays: tail.length, from: rows[0][0], days: rows.length };
+      } catch (e) { noSpot.push(name); }
+      await sleep(250);
+    }
+    return { readings: out, series: hist, detail, note: [missing.length ? "No data for: " + missing.join(", ") + "." : "", noSpot.length ? "No daily price history for: " + noSpot.join(", ") + "." : ""].filter(Boolean).join(" ") };
   },
 };
 
@@ -115,19 +144,20 @@ const fred = {
   notice: "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. By using these figures you agree to the FRED® API terms of use.", terms: "https://fred.stlouisfed.org/docs/api/terms_of_use.html",
   what: "The broad US dollar index, daily",
   async run({ get, key, sleep }) {
-    const out = [], missing = [];
+    const out = [], missing = [], hist = {};
     for (const [id, label, dp, unit, kind] of FRED) {
-      const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${encodeURIComponent(key)}&file_type=json&sort_order=desc&limit=${kind === "yoy" ? 14 : 6}`);
+      const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${encodeURIComponent(key)}&file_type=json&sort_order=desc&limit=${kind === "yoy" ? 14 : 260}`);
       const obs = ((j && j.observations) || []).map((o) => ({ date: o.date, v: num(o.value) })).filter((o) => o.v !== null);
       if (!obs.length || (kind === "yoy" && obs.length < 14)) { missing.push(label); continue; }
       let now, was, period, span;
       if (kind === "yoy") { const yoy = (i) => (obs[i].v / obs[i + 12].v - 1) * 100; now = yoy(0); was = yoy(1); period = monthOf(obs[0].date); span = "on the month"; }
       else { now = obs[0].v; was = obs[1] ? obs[1].v : null; period = kind === "month" ? monthOf(obs[0].date) : day(obs[0].date); span = kind === "month" ? "on the month" : "on the day"; }
       out.push({ key: id, label, value: now, text: fmt(now, dp) + unit, change: was === null ? "" : moved(now - was, dp, unit === "%" ? " points" : "", span), period, desk: "macro", note: "" });
+      if (kind !== "yoy") hist[id] = obs.map((o) => [o.date, o.v]).reverse();
       await sleep(250);
     }
     need(out.length, "FRED returned no observations for any series.");
-    return { readings: out, note: missing.length ? "No data for: " + missing.join(", ") : "" };
+    return { readings: out, series: hist, note: missing.length ? "No data for: " + missing.join(", ") : "" };
   },
 };
 
@@ -137,7 +167,7 @@ const nyfed = {
   id: "nyfed", name: "Federal Reserve Bank of New York", env: null, every: 6 * HOUR,
   what: "The effective fed funds rate and SOFR, daily",
   async run({ get, sleep, today }) {
-    const iso = (d) => d.toISOString().slice(0, 10), end = today(), start = new Date(end.getTime() - 14 * 24 * HOUR), out = [], missing = [];
+    const iso = (d) => d.toISOString().slice(0, 10), end = today(), start = new Date(end.getTime() - 372 * 24 * HOUR), out = [], missing = [], hist = {};
     for (const [route, label] of NYFED) {
       const j = await get(`https://markets.newyorkfed.org/api/rates/${route}/search.json?startDate=${iso(start)}&endDate=${iso(end)}`);
       const rows = ((j && j.refRates) || []).filter((r) => num(r.percentRate) !== null).sort((a, b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)));
@@ -145,10 +175,11 @@ const nyfed = {
       const now = num(rows[0].percentRate), was = rows[1] ? num(rows[1].percentRate) : null, lo = num(rows[0].targetRateFrom), hi = num(rows[0].targetRateTo), vol = num(rows[0].volumeInBillions);
       out.push({ key: route, label, value: now, text: fmt(now, 2) + "%", change: was === null ? "" : moved(now - was, 2, " points", "on the day"), period: day(rows[0].effectiveDate), desk: "macro",
         note: [lo !== null && hi !== null ? `Fed target range ${fmt(lo, 2)}% to ${fmt(hi, 2)}%.` : "", vol !== null ? `Volume $${fmt(vol)}B.` : ""].filter(Boolean).join(" ") });
+      hist[route] = rows.slice(0, 260).map((r) => [String(r.effectiveDate).slice(0, 10), num(r.percentRate)]).reverse();
       await sleep(250);
     }
     need(out.length, "The New York Fed returned no rates.");
-    return { readings: out, note: missing.length ? "No data for: " + missing.join(", ") : "" };
+    return { readings: out, series: hist, note: missing.length ? "No data for: " + missing.join(", ") : "" };
   },
 };
 
@@ -184,7 +215,9 @@ const treasury = {
       else note = "The debt figure was empty.";
     } catch (e) { note = "The debt figure did not load: " + String((e && e.message) || e).slice(0, 120); }
     need(out.length, "The Treasury feed had days but no yields in them.");
-    return { readings: out, note };
+    const hist = {}, asc = days.slice().reverse();
+    for (const [tag] of CURVE) { const pts = asc.filter((d) => d[tag] !== null).map((d) => [String(d.date).slice(0, 10), d[tag]]); if (pts.length > 1) hist[tag] = pts; }
+    return { readings: out, series: hist, note };
   },
 };
 
@@ -197,12 +230,15 @@ const bls = {
     const y = today().getUTCFullYear(), body = { seriesid: BLS.map((s) => s[0]), startyear: String(y - 2), endyear: String(y) }; if (key) body.registrationkey = key;
     const j = await get(`https://api.bls.gov/publicAPI/${key ? "v2" : "v1"}/timeseries/data/`, { method: "POST", body: JSON.stringify(body) });
     need(j && j.status === "REQUEST_SUCCEEDED", "BLS did not accept the request: " + String((j && j.message && j.message[0]) || (j && j.status) || "no status").slice(0, 160));
-    const out = [], missing = [];
+    const out = [], missing = [], hist = {};
     for (const [id, label, kind] of BLS) {
       const s = ((j.Results && j.Results.series) || []).find((x) => x.seriesID === id);
       const rows = ((s && s.data) || []).filter((r) => /^M(0[1-9]|1[0-2])$/.test(r.period) && num(r.value) !== null).map((r) => ({ y: Number(r.year), m: Number(r.period.slice(1)), v: num(r.value), name: r.periodName })).sort((a, b) => b.y - a.y || b.m - a.m);
       if (!rows.length) { missing.push(label); continue; }
       const at = (yy, mm) => rows.find((r) => r.y === yy && r.m === mm) || null, before = (r) => (r.m === 1 ? at(r.y - 1, 12) : at(r.y, r.m - 1)), a = rows[0], p = before(a), period = `${a.name} ${a.y}`;
+      const ym = (r) => `${r.y}-${String(r.m).padStart(2, "0")}-01`;
+      if (kind === "level") hist[id] = rows.slice(0, 36).map((r) => [ym(r), r.v]).reverse();
+      if (kind === "yoy") hist[id] = rows.slice(0, 24).map((r) => { const base = at(r.y - 1, r.m); return base ? [ym(r), (r.v / base.v - 1) * 100] : null; }).filter(Boolean).reverse();
       if (kind === "level") out.push({ key: id, label, value: a.v, text: fmt(a.v, 1) + "%", change: p ? moved(a.v - p.v, 1, " points", "on the month") : "", period, desk: "macro", note: "" });
       else if (kind === "jobs") { if (!p) { missing.push(label); continue; } const d = (a.v - p.v) * 1000, pp = before(p), dp = pp ? (p.v - pp.v) * 1000 : null;
         out.push({ key: id, label, value: d, text: (d < 0 ? "-" : "+") + fmt(Math.abs(d)), change: dp === null ? "" : `after ${dp < 0 ? "-" : "+"}${fmt(Math.abs(dp))} the month before`, period, desk: "macro", note: `Total nonfarm payrolls ${fmt(a.v / 1000, 1)}M.` }); }
@@ -215,7 +251,7 @@ const bls = {
       }
     }
     need(out.length, "BLS answered but no series had usable months.");
-    return { readings: out, note: missing.length ? "Left out: " + missing.join(", ") : "" };
+    return { readings: out, series: hist, note: missing.length ? "Left out: " + missing.join(", ") : "" };
   },
 };
 
@@ -309,6 +345,7 @@ export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korv
 
 /**
  * Starts the feeds. Returns:
+ *   series()  the history behind those readings, for charts
  *   public()  what the terminal shows: sources that have readings. A source with two boards gives the live one only to { paid: true }
  *   status()  what the owner sees: every source, its key, last run and any error
  *   run(id)   runs one source now
@@ -345,7 +382,7 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
     running.add(id); const prev = state[id] || {};
     try {
       const out = await s.run({ get: getter(s), getText: getter(s, true), key: keyOf(s), key2: key2Of(s), sleep: pause, today });
-      state[id] = { at: now(), tried: now(), ok: true, error: "", note: out.note || "", readings: out.readings, ...(out.live ? { live: out.live } : {}) };
+      state[id] = { at: now(), tried: now(), ok: true, error: "", note: out.note || "", readings: out.readings, ...(out.live ? { live: out.live } : {}), ...(out.series ? { series: out.series } : {}), ...(out.detail ? { detail: out.detail } : {}) };
       // A board that answers every few seconds would bury the log, so it is logged when it comes up and when it goes down.
       if (!s.volatile || !prev.ok) log(`[feeds] ${id}: ${(out.live || out.readings).length} readings`);
     } catch (e) {
@@ -374,6 +411,8 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
       const st = state[s.id], live = paid && st.live && st.live.length ? st.live : null, readings = live || st.readings || [];
       return !readings.length ? null : { id: s.id, name: s.name, at: st.at, readings, ...(s.caveats ? { tier: live ? "live" : "delayed", caveat: s.caveats[live ? "live" : st.live && st.live.length ? "delayed" : "only"] } : {}), ...(s.notice ? { notice: s.notice, terms: s.terms } : {}), ...(s.caveat ? { caveat: s.caveat } : {}), ...(s.more ? { more: s.more } : {}) };
     }).filter(Boolean),
+    /** The history behind the readings, and the fuller tables some desks draw: { series: { key: [[date, value], ...] }, detail: { name: {...} } }. */
+    series: () => { const series = {}, detail = {}; for (const s of sources) if (on(s) && state[s.id] && fresh(s)) { Object.assign(series, state[s.id].series || {}); Object.assign(detail, state[s.id].detail || {}); } return { series, detail }; },
     stop: () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); },
   };
 }

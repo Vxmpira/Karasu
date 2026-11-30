@@ -330,7 +330,7 @@
   ];
 
   var desks = {
-    energy: { title: "Energy", color: "#FF2D95",
+    energy: { title: "Energy", color: "#FF2D95", readAt: "Nov 24th, 2026",
       kpis: [["Brent, Jan 2027 contract", "92.40", "Up 0.45 on the day. Down 21.89 from the Oct 30th high."], ["Managed money longs", "266,349", "Down 23,740 on the week. Close to a one-year low."], ["Managed money shorts", "135,118", "Up 16,632 on the week. A little above the one-year average."], ["Flagged tankers", "1", "AL BATEEN: parked 76 days, then went silent."]],
       brent: [64, 63, 61.5, 60.4, 59.32, 62, 66, 72, 80, 88, 82, 80, 89, 90, 86, 85, 78, 72, 74, 80, 77, 80, 83, 88, 100, 108, 114.29, 100, 94, 92.4],
       range: { low: 59.32, lowAt: "Jan 8th", high: 114.29, highAt: "Oct 30th", avg: 82.81, last: 92.40 },
@@ -341,7 +341,7 @@
       read: { label: "Bearish drift, not a rout", tone: "bear", weight: "High", horizon: "Weeks", text: "The market has priced out the supply scare. For the fall to become a rout, shorts would have to pile in, and they have not. For it to reverse, the ships off Fujairah would have to turn out to be stranded supply." },
       checks: ["Shorts: a jump well above 135,118 would mean new sellers arriving.", "The Fujairah anchorage: is the count rising or clearing?", "Brent holding its 101-day average near 90.88."],
       tied: [["Futures", ["BZ", "CL"]], ["Producers", ["XOM", "CVX", "SHEL", "BP", "COP"]], ["Tanker owners", ["FRO", "DHT", "INSW", "STNG"]], ["Refiners", ["VLO", "MPC"]], ["Fuel buyers", ["DAL"]]] },
-    goods: { title: "Goods", color: "#49D7FF",
+    goods: { title: "Goods", color: "#49D7FF", readAt: "Nov 24th, 2026",
       kpis: [["Port of Los Angeles, October", "1,026,872", "Container units. The busiest October on record."], ["Loaded imports", "538,620", "Up 25% on the year, and 30% above the five-year October average."], ["Loaded exports", "114,981", "Down 7% on the year. The soft spot."], ["Rail intermodal, Q3", "Up 11%", "Union Pacific moved 956,000 containers and trailers."]],
       bars: { title: "Port of Los Angeles, monthly container units, 2026", rows: [["June", 1002734], ["July", 960464], ["August", 955907], ["September", 1042652], ["October", 1026872]], note: "Nearly 5 million units in five months, the strongest such run in the port's history. Year to date: 9,108,497, which is 5% ahead of last year." },
       split: [["Loaded imports", 538620, "#49D7FF"], ["Loaded exports", 114981, "#ECEAF4"], ["Empties and other", 373271, "#6F6B80"]],
@@ -350,7 +350,7 @@
       read: { label: "Bullish for US goods demand", tone: "bull", weight: "High", horizon: "Weeks to a quarter", text: "Imports at a record pace mean retailers are still stocking shelves, and the railroad's own count agrees. That supports the carriers that move the boxes. Exports falling 7% says US producers are selling less abroad." },
       checks: ["November volume: the port says it is shaping up strong. A drop would end the run.", "Labor talks: a strike would stop the flow outright.", "If Suez and Panama clear, some of this volume goes back to other ports."],
       tied: [["Rail", ["UNP", "BRK.B"]], ["Trucking", ["JBHT", "KNX"]], ["Forwarding", ["EXPD"]], ["Ocean", ["ZIM", "MATX"]], ["Retail", ["WMT", "TGT", "COST", "HD", "AMZN"]]] },
-    livestock: { title: "Livestock", color: "#E8C77F",
+    livestock: { title: "Livestock", color: "#E8C77F", readAt: "Nov 29th, 2026",
       kpis: [["On feed, Dec 1st, 2025", "11.73M head", "98% of a year earlier."], ["Placed in November", "1.60M", "89% of a year earlier. Fewer cattle are going in."], ["Marketed in November", "1.52M", "88% of a year earlier, the second-lowest November since 1996."], ["Tyson beef unit, latest quarter", "Lost $171M", "Reported Nov 16th, 2026. Volume down 6%."]],
       bars: { title: "Cattle on feed by state, Nov 1st, 2025", rows: [["Nebraska", 2640000], ["Texas", 2630000], ["Kansas", 2460000]], note: "These three states hold about two thirds of the national total of 11.7 million. Nebraska passed Texas for the lead." },
       chain: [["The herd", "At a 74-year low", []], ["Feeder supply", "Mexican imports stalled", ["GF"]], ["Feedyards", "11.73M head, 98% of last year", ["LE"]], ["Packers", "Tyson beef unit lost $171M", ["TSN", "JBS"]], ["Menus and shelves", "Beef costs more, chicken gains", ["TXRH", "DRI", "MCD", "WEN", "KR", "PPC"]]],
@@ -359,7 +359,7 @@
       read: { label: "Bullish for cattle", tone: "bull", weight: "High", horizon: "Months", text: "Fewer cattle entering feedyards now means less beef in the months ahead. Tight supply supports cattle prices and squeezes the companies that buy cattle: packers first, then restaurants and grocers. Tyson's latest results show that squeeze is already here." },
       checks: ["Next monthly report: do placements keep falling?", "A reopening of Mexican imports would add supply and weaken the read.", "Tyson's next beef result against its own guide shows whether the squeeze is easing."],
       tied: [["Futures", ["LE", "GF"]], ["Packers", ["TSN", "JBS"]], ["Poultry", ["PPC"]], ["Restaurants", ["TXRH", "DRI", "MCD", "WEN"]], ["Grocery", ["KR"]]] },
-    contracts: { title: "Contracts", color: "#35E08F",
+    contracts: { title: "Contracts", color: "#35E08F", readAt: "Nov 24th, 2026",
       kpis: [["Awards on the map", "14", "Across eight companies, military and civilian."], ["Largest", "$20.7B", "RTX, for Air Force missiles."], ["Shipbuilding", "$17.0B", "Two Navy awards to GD and HII."], ["Order books, five companies", "$888B", "Record backlogs at RTX and LMT."]],
       books: [["RTX", 340, "$164B of it defense"], ["LMT", 292, "Up 27% in one quarter"], ["GD", 220.3, "After $98.8B of orders in the quarter"], ["KBR", 23.1, "Backlog and options"], ["VVX", 12.8, "About 10 quarters of revenue"]],
       drivers: [["Size against the company", "$5.1B is more than a full quarter of revenue for a shipbuilder. $45M is under 5% of a quarter for Palantir."], ["Obligated against ceiling", "The ceiling is the most that can be spent. Obligated dollars are what has been committed."], ["New against renewal", "A new customer or a new use says more than an option year on old work."], ["Signal against noise", "A $17.5M radar upkeep order is on the map on purpose, to show what noise looks like."]],
