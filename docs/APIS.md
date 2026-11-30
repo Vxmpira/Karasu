@@ -6,7 +6,7 @@ Keys go in `.env` on the server under the setting names below. They never go in 
 
 Key requirements are as each provider documents them to the best of our knowledge. Lines with a date under Checked were confirmed against the provider documentation on that date. The rest get confirmed when their feed is built.
 
-Totals: 45 services. 23 need no key, 15 need a free key, 7 need a decision.
+Totals: 46 services. 24 need no key, 15 need a free key, 7 need a decision.
 
 ## Free key needed
 
@@ -42,6 +42,7 @@ Public data. These can be built without anything from the owner.
 | Federal Reserve Bank of New York | The effective fed funds rate and SOFR, daily | Macro |  | Built | Nov 29th, 2026 | Feed live on the server since Nov 29th, 2026: fed funds and SOFR with the target range. Every 6 hours. |
 | US Treasury | The daily Treasury yield curve and the federal debt | Macro |  | Built | Nov 29th, 2026 | Feed built: 3-month, 2, 10 and 30 year yields, the 10 minus 2 spread, and total public debt. Runs every 6 hours. |
 | Korvus futures feed | Index, energy, livestock, metal, crop, rate and euro futures: live for paid accounts, 15 minutes delayed for free ones | Macro, Energy, Livestock, Metals, Crops | `KORVUS_URL`, `KORVUS_KEY` | Built | Nov 29th, 2026 | Korvus carries a live CME feed through Databento: its own eight contracts plus the ones in DATABENTO_EXTRA_ROOTS on the Korvus box, which it streams for Karasu on a separate session. Karasu shows natural gas, Brent, cattle and hogs, and also silver, copper, corn, soybeans and wheat once SI,HG,ZC,ZS,ZW are added to that setting. With KORVUS_KEY set, Karasu asks Korvus's keyed route every 3 seconds and sends paid accounts the live board and free accounts the delayed one. KORVUS_KEY must match KARASU_FEED_KEY in Korvus's .env. A price says Live only while that contract is trading. Prices are never written to disk. The owner confirmed on Nov 29th, 2026 that he holds the licenses to redistribute these prices. |
+| Crown (BlackCrown Intelligence) | Writes each desk's read from its live figures, then approves it | Every desk | `CROWN_URL`, `CROWN_KEY`, `CROWN_WORKSPACE` | Built | Nov 30th, 2026 | The reader. Crown is reached through its developer API: CROWN_URL is where Crown's server answers, CROWN_KEY is a developer API key made in Crown's settings, CROWN_WORKSPACE is the slug of the workspace that writes. A read is shown only if every number in it is in the desk's figures, it gives no advice, and Crown approves it on a second pass. READER_HOURS sets the shortest gap between two reads of one desk (default 6). |
 | ICE Futures Europe reports | Brent positioning by trader group | Energy |  | To build |  | Weekly files, no API. Parsed from the published reports. |
 | Port authority releases | Monthly container counts at Los Angeles, Long Beach, New York, Savannah, Houston and others | Goods |  | To build |  | No API. Each port publishes its own page or file. |
 | Railroad weekly traffic reports | Rail carloads and intermodal units | Goods |  | To build |  | No API. Parsed from the weekly release. |

@@ -21,6 +21,11 @@
       { id: "usaspending", name: "USAspending.gov", what: "Federal contract dollars by company over the last twelve months", env: "", on: true, everyHours: 24, at: now - 9 * 3.6e6, ok: false, error: "api.usaspending.gov answered 503.", note: "", readings: 12 },
       { id: "eia", name: "US Energy Information Administration", what: "Oil and gas inventories, refinery runs and output, weekly", env: "EIA_API_KEY", on: false, everyHours: 3, at: null, ok: null, error: "", note: "", readings: 0 },
       { id: "fred", name: "FRED (St. Louis Fed)", what: "Rates, the dollar, jobs and inflation", env: "FRED_API_KEY", on: false, everyHours: 6, at: null, ok: null, error: "", note: "", readings: 0 }],
+    reader: { on: true, missing: [], workspace: "karasu-reader", hours: 6, busy: null, desks: [
+      { id: "energy", name: "Energy", figures: 9, read: { label: "Sample read", tone: "flat", text: "A sample. On the live site Crown writes this from the desk's figures.", when: "Nov 30th, 2:10 PM ET", at: now - 3.6e6 }, last: { at: now - 3.6e6, ok: true, reason: "Published." }, paused: false, busy: false },
+      { id: "goods", name: "Goods", figures: 0, read: null, last: null, paused: false, busy: false },
+      { id: "livestock", name: "Livestock", figures: 6, read: null, last: { at: now - 2 * 3.6e6, ok: false, reason: "It used numbers that are not in the figures: 12. Every number has to appear in the figures exactly as written." }, paused: false, busy: false },
+      { id: "macro", name: "Macro", figures: 14, read: null, last: null, paused: false, busy: false }] },
     keys: [{ id: "aisstream", name: "aisstream.io", feeds: "Live ship positions", env: "AISSTREAM_API_KEY", status: "wired", set: false }, { id: "sec", name: "SEC EDGAR", feeds: "Listed companies and filings", env: "SEC_USER_AGENT", status: "wired", set: false },
       { id: "fred", name: "FRED (St. Louis Fed)", feeds: "Rates, inflation and jobs", env: "FRED_API_KEY", status: "wired", set: false, signup: "https://fredaccount.stlouisfed.org/apikeys" }, { id: "eia", name: "EIA", feeds: "Oil and gas inventories", env: "EIA_API_KEY", status: "wired", set: false, signup: "https://www.eia.gov/opendata/register.php" }, { id: "nass", name: "USDA NASS Quick Stats", feeds: "Livestock and crop reports", env: "NASS_API_KEY", status: "planned", set: false, signup: "https://quickstats.nass.usda.gov/api" }] };
   function fake(method, url, body) {
@@ -39,7 +44,9 @@
     if (url === "/messages" && method === "GET") return ok({ messages: demo.messages });
     m = /^\/messages\/(\w+)$/.exec(url);
     if (m) { var g = demo.messages.filter(function (x) { return x.id === m[1]; })[0]; g.handled = body.handled ? new Date().toISOString() : null; return ok({ ok: true, handled: g.handled }); }
-    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds });
+    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader });
+    m = /^\/reader\/(\w+)\/(run|pull)$/.exec(url);
+    if (m) { var dk = demo.reader.desks.filter(function (x) { return x.id === m[1]; })[0]; if (m[2] === "pull") { dk.read = null; dk.paused = true; dk.last = { at: Date.now(), ok: false, reason: "Pulled by the owner. It stays down until Write now is pressed." }; return ok({ desk: dk, reader: demo.reader }); } dk.paused = false; dk.last = { at: Date.now(), ok: true, reason: "Published." }; dk.read = { label: "Sample read", tone: "flat", text: "A sample. On the live site Crown writes this from the desk's figures.", when: "just now", at: Date.now() }; return ok({ started: true, reader: demo.reader }); }
     m = /^\/feeds\/(\w+)\/run$/.exec(url);
     if (m) { var fd = demo.feeds.filter(function (x) { return x.id === m[1]; })[0]; fd.at = Date.now(); fd.ok = true; fd.error = ""; return ok({ feed: fd }); }
     return no(404, "Unknown route.");
@@ -62,6 +69,15 @@
   function show(name) { tab = name; status(""); $$("[data-adm-tab]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.admTab === name ? "true" : "false"); }); $$("[data-adm-view]").forEach(function (v) { v.hidden = v.dataset.admView !== name; }); draw(); load(name); }
   function agoShort(ms) { if (!ms) return "never"; var m = (Date.now() - ms) / 60000; return m < 2 ? "just now" : m < 90 ? Math.round(m) + " minutes ago" : m < 2880 ? Math.round(m / 60) + " hours ago" : Math.round(m / 1440) + " days ago"; }
   var yes = '<span class="st-ok">Set</span>', nope = '<span class="st-no">Missing</span>';
+  /* the reader: Crown writes each desk's read and approves it. This table shows what is published, why a draft was not, and lets the owner write or pull one */
+  function readerHTML(rd) {
+    if (!rd) return "";
+    var last = function (x) { return x.busy ? "Writing now" : !x.last ? "Not tried yet" : (x.last.ok ? '<span class="st-ok">Published</span>' : '<span class="st-no">Not published</span>' + esc(x.last.reason)) + ' <span class="s">' + agoShort(x.last.at) + "</span>"; };
+    return '<h3 class="adm-h">The reader</h3><p class="fine" style="max-width:80ch;margin-top:0">' + (rd.on ? "On. Crown's workspace " + esc(rd.workspace) + " writes each desk's read from its live figures, then approves it. A desk is written again when its figures change, at most every " + rd.hours + " hours, and once a day otherwise." : "Off. Missing in .env on the server: " + esc(rd.missing.join(", ")) + ".") + "</p>" +
+      '<div class="scroller"><table><thead><tr><th>Desk</th><th>Live figures</th><th>Published read</th><th>Last attempt</th><th></th></tr></thead><tbody>' +
+      rd.desks.map(function (x) { return "<tr><td><b>" + esc(x.name) + "</b></td><td>" + x.figures + "</td><td>" + (x.read ? "<b>" + esc(x.read.label) + "</b><br>" + esc(x.read.text) + '<br><span class="s">' + esc(x.read.when) + "</span>" : x.paused ? "Pulled" : "None") + "</td><td>" + last(x) + '</td><td><div class="adm-row-act" style="flex-wrap:nowrap">' + (rd.on && x.figures >= 2 ? '<button class="btn sm" type="button" data-adm-read="' + esc(x.id) + '">Write now</button>' : "") + (x.read ? '<button class="btn sm" type="button" data-adm-pull="' + esc(x.id) + '">Pull</button>' : "") + "</div></td></tr>"; }).join("") +
+      '</tbody></table></div><p class="fine" style="max-width:80ch">No draft is shown to anyone unless every number in it is in the desk\'s figures, it gives no advice, and Crown approves it on a second pass. A draft that fails is asked for once more with the reason. Pull takes a read down and keeps that desk quiet until Write now is pressed. A desk needs two live figures before it can be written.</p>';
+  }
   function tile(v, label, note) { return "<div><b>" + esc(v) + "</b><span>" + esc(label) + "</span>" + (note ? "<small>" + esc(note) + "</small>" : "") + "</div>"; }
   function topList(rows, empty) { return rows && rows.length ? '<ol class="adm-top5">' + rows.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + r[1] + "</b></li>"; }).join("") + "</ol>" : '<p class="adm-none">' + empty + "</p>"; }
   function draw() {
@@ -95,6 +111,7 @@
         '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
         feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours * 60 < 1 ? Math.round(f.everyHours * 3600) + " seconds" : f.everyHours < 1 ? (Math.round(f.everyHours * 60) === 1 ? "minute" : Math.round(f.everyHours * 60) + " minutes") : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
+        readerHTML(d.reader) +
         '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
         '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
         '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';
@@ -124,6 +141,11 @@
       return api("POST", "/users/" + d.admOut + "/signout", {}).then(function (r) { if (!r.ok) return status(r.data.error, "err"); status(r.data.user.email + " is signed out on every device.", "ok"); load("accounts"); });
     }
     if (d.admFeed) { t.disabled = true; t.textContent = "Running"; return api("POST", "/feeds/" + d.admFeed + "/run", {}).then(function (r) { if (!r.ok) status(r.data.error, "err"); else status(r.data.feed.ok ? r.data.feed.name + " answered with " + r.data.feed.readings + " readings." : r.data.feed.name + " failed: " + r.data.feed.error, r.data.feed.ok ? "ok" : "err"); load("keys"); }); }
+    if (d.admRead) { t.disabled = true; t.textContent = "Writing"; return api("POST", "/reader/" + d.admRead + "/run", {}).then(function (r) { if (!r.ok) { status(r.data.error, "err"); return load("keys"); } status("Crown is writing. A model can take a minute or two. This page checks again on its own.", "ok"); load("keys"); [15000, 45000, 120000].forEach(function (ms) { setTimeout(function () { if (!$('[data-adm-read]')) return; load("keys"); }, ms); }); }); }
+    if (d.admPull) {
+      if (d.armed !== "1") { d.armed = "1"; t.textContent = "Confirm pull"; return; }
+      return api("POST", "/reader/" + d.admPull + "/pull", {}).then(function (r) { if (!r.ok) return status(r.data.error, "err"); status("The " + r.data.desk.name + " read is down.", "ok"); load("keys"); });
+    }
     if (d.admDone) return api("POST", "/messages/" + d.admDone, { handled: d.to === "1" }).then(function (r) { if (!r.ok) return status(r.data.error, "err"); load("messages"); });
   });
 

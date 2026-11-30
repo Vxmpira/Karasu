@@ -989,7 +989,9 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function deskHTML(k) {
     var d = D[k], c = d.color, pts = P.filter(function (p) { return p.layer === k && p.hot; });
     var h = kpisHTML(d.kpis), left = "", right = "";
-    right += '<div class="blk"><h3 class="kick">The desk read</h3>' + (paid() ? readBox(d.read.label, d.read.tone, d.read.weight, d.read.horizon, d.read.text) + '<h3 class="kick" style="margin:16px 0 6px">How to check it</h3>' + checksHTML(d.checks) + (d.readAt ? '<p class="note" style="margin-top:14px">Read written ' + esc(d.readAt) + ". The figures on this page update on their own. The read does not, yet.</p>" : "") : lockHTML()) + "</div>";
+    /* a read Crown wrote from the live figures and approved takes the place of the typed-in one, and says so */
+    var cr = paid() && KX.crownFor ? KX.crownFor(k) : null, rd = cr || d.read;
+    right += '<div class="blk"><h3 class="kick">The desk read</h3>' + (paid() ? readBox(rd.label, rd.tone, rd.weight, rd.horizon, rd.text) + '<h3 class="kick" style="margin:16px 0 6px">How to check it</h3>' + checksHTML(cr ? cr.checks : d.checks) + (cr ? KX.crownNote(cr) : d.readAt ? '<p class="note" style="margin-top:14px">Read written ' + esc(d.readAt) + ". The figures on this page update on their own. The read does not, yet.</p>" : "") : lockHTML()) + "</div>";
     right += '<div class="blk"><h3 class="kick">Tickers on this desk</h3>' + d.tied.map(function (g) { return '<div class="hb" style="grid-template-columns:118px 1fr"><span style="color:var(--mute)">' + esc(g[0]) + '</span><span class="chips">' + g[1].map(function (s) { return '<button type="button" class="chip" data-sym="' + esc(s) + '">' + esc(s) + "</button>"; }).join("") + "</span></div>"; }).join("") + "</div>";
     right += '<div class="blk"><h3 class="kick">Live points on the map</h3>' + pts.map(function (p) { return pointRow(p.id); }).join("") + "</div>";
     if (k === "energy") {
@@ -1121,6 +1123,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script src="feeds.js"></script>
 <script src="live.js"></script>
 <script src="filings.js"></script>
+<script src="reader.js"></script>
 <script src="stone.js"></script>
 </body>
 </html>

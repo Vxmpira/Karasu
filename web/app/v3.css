@@ -314,3 +314,69 @@ tr.fd-live td:nth-child(3){color:var(--mute)}
 .fil-src{margin-top:12px}
 .blk.fil{margin-top:14px}
 .spec.facts .yr{color:var(--dim);font:400 11px var(--mono);margin-left:4px}
+
+/* ---------- fits any window ----------
+   Between a phone and a wide desk the columns give way before anything is cut off or drawn over.
+   The side panels scale with the window, the map takes what is left and never spills under the card,
+   and each part folds itself by the room it has (its container), not by the width of the screen. */
+.center{grid-template-columns:minmax(0,1fr)}
+.center>*{min-width:0}
+.mapwrap{min-width:0;overflow:hidden}
+@media (min-width:921px) and (max-width:2799px){
+  .mapgrid{grid-template-columns:clamp(200px,17vw,232px) minmax(0,1fr) clamp(300px,29vw,392px)}
+}
+/* the control bar: when the map column is narrow, the ship filter becomes a menu like the view already does */
+@container (max-width:620px){
+  .mapbar .seg,.mapbar .lbl{display:none}
+  .mapbar select{display:block;flex:1;min-width:0}
+  .mapbar .grp{flex:1;min-width:0}
+  .mapbar .zoom{margin-left:0;flex:none}
+  /* the live feed keeps its date, a dot for the layer, the entry and its tag, and lets the tag wrap */
+  .bl-h span.kick{display:none}
+  .fd .ly{font-size:0;padding-right:2px}
+  .fd .ly .dot{margin-right:0}
+  .fd .tg{white-space:normal;width:auto;max-width:104px;padding-right:10px}
+}
+/* the left rail: nothing in it may push sideways, and its counts tighten when it is narrow */
+.rail{overflow-x:hidden;container-type:inline-size}
+.rail section{min-width:0}
+.rail .hv,.rail .lyr-row{min-width:0}
+.rail .hv span{min-width:0;overflow-wrap:anywhere}
+.rail .lyr-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail .lyr-row[data-act="soon"] .nm{white-space:normal;overflow:visible}
+@container (max-width:230px){
+  .rail section{padding:12px 10px}
+  .lyr-row{gap:5px;padding:6px 0}
+  .lyr-row .nm{font-size:14px}
+  .lyr-row .ct{font-size:9.5px}
+}
+/* the ticker list drops its market value column before it would have to scroll sideways */
+.tk-list{container-type:inline-size}
+@container (max-width:470px){
+  .tk-list th:nth-child(3),.tk-list td:nth-child(3){display:none}
+}
+/* a short window: the strip above the map keeps to one row and the feed gives height back to the map */
+@media (min-width:921px) and (max-width:1180px) and (max-height:800px){
+  .pulse button:nth-child(n+4){display:none}
+  .pulse button:nth-child(-n+3){border-bottom:0}
+}
+@media (min-width:921px) and (max-height:700px){
+  .bl-s{max-height:104px}
+}
+/* a data point's effect line wraps instead of pushing its page sideways */
+.effline{flex-wrap:wrap;min-width:0}
+.dp>div{min-width:0}
+/* on a phone a long tag wraps under its entry instead of widening the feed */
+@media (max-width:920px){
+  .fd td.tg{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+}
+
+/* ---------- the reader: a read Crown wrote, the note that says so, and the figures under it ---------- */
+.crn{margin-top:14px}
+.crn-f{margin-top:8px;font-size:12.5px;color:var(--mute)}
+.crn-f summary{cursor:pointer;color:var(--bone);font-weight:500;padding:4px 0}
+.crn-f ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px}
+.crn-f li{line-height:1.45;overflow-wrap:anywhere}
+.crn-f li b{color:var(--bone);font-weight:500}
+.crn-f li span{display:block;color:var(--dim);font:400 11px var(--mono)}
+.crn-b{max-width:860px}
