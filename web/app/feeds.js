@@ -59,7 +59,8 @@
   X.deskOther = function (k) {
     var D = DESKS[k]; if (!D) return "";
     var src = F.filter(function (s) { return s.readings.some(function (r) { return r.desk === k; }); });
-    return '<section class="blk lv dk-intro"><h3 class="kick lv-h">' + D[0] + tag() + '</h3><p class="lede">' + D[2] + " This desk shows figures only. It has no written read yet, so nothing here says what the numbers mean for a stock.</p></section>" +
+    var read = X.crownBlock ? X.crownBlock(k) : "";
+    return '<section class="blk lv dk-intro"><h3 class="kick lv-h">' + D[0] + tag() + '</h3><p class="lede">' + D[2] + (read ? "" : " This desk shows figures only. It has no written read yet, so nothing here says what the numbers mean for a stock.") + "</p></section>" + read +
       src.map(function (s) { var rows = s.readings.filter(function (r) { return r.desk === k; }); return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + when(s) + "</h3>" + (D[3][s.id] ? '<p class="lv-about">' + D[3][s.id] + "</p>" : "") + '<div class="lv-grid">' + rows.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("");
   };
   /* a ticker or a future: the readings tied to it */

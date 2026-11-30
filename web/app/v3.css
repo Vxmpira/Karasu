@@ -370,3 +370,13 @@ tr.fd-live td:nth-child(3){color:var(--mute)}
 @media (max-width:920px){
   .fd td.tg{white-space:normal;max-width:100%;overflow-wrap:anywhere}
 }
+
+/* ---------- the reader: a read Crown wrote, the note that says so, and the figures under it ---------- */
+.crn{margin-top:14px}
+.crn-f{margin-top:8px;font-size:12.5px;color:var(--mute)}
+.crn-f summary{cursor:pointer;color:var(--bone);font-weight:500;padding:4px 0}
+.crn-f ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px}
+.crn-f li{line-height:1.45;overflow-wrap:anywhere}
+.crn-f li b{color:var(--bone);font-weight:500}
+.crn-f li span{display:block;color:var(--dim);font:400 11px var(--mono)}
+.crn-b{max-width:860px}

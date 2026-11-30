@@ -11,6 +11,7 @@ import { authRoutes, readCookie, limiter } from "./auth.mjs";
 import { adminRoutes } from "./admin.mjs";
 import { startFeeds } from "./feeds.mjs";
 import { startFilings } from "./filings.mjs";
+import { startReader } from "./reader.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -41,6 +42,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const feeds = startFeeds({ env, dataDir, log, ...feedOptions });
   const filings = startFilings({ env, dataDir, log, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn, gap: 0 } : {}) });
   if (feedOptions.auto !== false) filings.warm(); // the ticker list is fetched at start, so the first ticker page does not wait for it
+  // Crown writes each desk's read from the figures the feeds hold, and approves it. Off until its three settings are in .env.
+  const reader = startReader({ env, dataDir, log, feeds, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.readerFirst ? { first: feedOptions.readerFirst } : {}) });
   const apis = JSON.parse(fs.readFileSync(path.join(appDir, "apis.json"), "utf8"));
   const data = loadTerminalData();
   const app = express();
@@ -49,7 +52,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
   app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, info: data.info }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, info: data.info }));
   app.use("/api", authRoutes({ store, env, dataDir }));
 
   // Everything below this line in /api needs an account.
@@ -89,6 +92,9 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // The futures board alone, small enough to ask for every few seconds. `every` tells the page how many seconds to wait before asking again.
   app.get("/api/prices", (req, res) => { const source = feeds.public({ paid: paid(req), only: "korvus" })[0] || null; res.set("Cache-Control", "no-store").json({ source, every: !source ? 300 : source.tier === "live" ? 3 : 60 }); });
 
+  // The desk reads Crown has written and approved. A read is a judgment, so only paid accounts are sent them. A free account is told which desks have one.
+  app.get("/api/reads", (req, res) => res.set("Cache-Control", "no-store").json(reader.public({ paid: paid(req) })));
+
   // Which API keys are set. Reports names only, never values.
   app.get("/api/apis", (req, res) => {
     const set = {};
@@ -111,7 +117,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds, filings };
+  return { app, fleet, ais, store, feeds, filings, reader };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

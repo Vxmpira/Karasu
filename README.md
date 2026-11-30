@@ -59,6 +59,26 @@ AISSTREAM_API_KEY=dev AISSTREAM_URL=ws://127.0.0.1:8790 npm start
 
 Known limits: positions come from shore stations, so mid-ocean coverage has gaps. Ship state lives in memory and starts empty after a restart. AIS does not carry a ship's design draught, so telling a loaded tanker from an empty one needs a ship registry (see the API record).
 
+## The reader
+
+`server/reader.mjs` has Crown, BlackCrown's own model, write each desk's read from the figures the feeds hold, and then approve it. Nobody has to press anything. Code never edits a read. It only decides whether one may be shown:
+
+1. Every number in the draft must be in the figures it was given, exactly as published.
+2. It may not tell anyone what to do with their money, and it may not name another firm's product.
+3. Crown has to approve it in a second pass, with the figures in front of it.
+
+A draft that fails is asked for once more with the reason. If that fails too, nothing is published and the last approved read stays, with its own time. A read older than seven days is no longer shown. Paid accounts see the read with the time it was written and the figures it was written from. Free accounts see the lock.
+
+Crown is an AnythingLLM server, reached through its developer API (`POST /api/v1/workspace/<slug>/chat`). Three lines in `.env` turn the reader on:
+
+```
+CROWN_URL=        # where Crown's server answers, for example https://crown.example.com
+CROWN_KEY=        # a developer API key made in Crown's settings
+CROWN_WORKSPACE=  # the slug of the workspace that writes and approves
+```
+
+`READER_HOURS` (default 6) is the shortest gap between two reads of one desk. A desk is written when its figures change, and once a day otherwise. A price tick alone is not a reason to write. A desk needs two live figures before it is written at all. The admin page shows each desk's published read and why a draft was turned down, with Write now and Pull.
+
 ## Status
 
 - Built and tested (21 server tests, plus a browser walk-through of every page): accounts, the login gate, free and paid data, the ship connector and API against a stand-in feed.
