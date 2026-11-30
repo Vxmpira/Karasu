@@ -79,8 +79,10 @@ Rules:
 - These figures are all you know. Do not call anything a record, a high or a low for any period, or unusual, unless a figure says so in those words.
 - This is research, not advice. Never tell anyone to buy, sell or hold anything, and give no price targets.
 - Give a read, not a recap. Open with the one thing these figures add up to, in your own words. Do not list the figures one after another.
-- Back that with the two or three figures that matter most, then say what would change it. If the figures point in different directions, say which way each side points and use the tone "open".
-- Plain words and short sentences. No long dashes.
+- Work the two or three figures that matter most into your sentences as the evidence, and close with the one development that would change the read. If the figures point in different directions, say which way each side points and use the tone "open".
+- Write it the way a desk analyst would say it to a colleague: plain, direct sentences that follow from one another. No signposts or labels inside the text, such as "Key figures:" or "What would change this picture is". Just say it.
+- The label is a verdict, not a topic, and it does not name the desk. "Stocks falling, runs high" is a verdict. "Energy update" is a topic.
+- No long dashes.
 - Reply with one JSON object and nothing else, in this shape:
 {"label": "five words or fewer", "tone": "bull" or "bear" or "flat" or "open", "weight": "High" or "Medium" or "Low", "horizon": "Days" or "Weeks" or "Months" or "Quarters", "text": "two to four sentences", "checks": ["two to four things to watch next, one sentence each"]}
 ${why ? `\nYour last draft was turned down: ${why}\n` : ""}
