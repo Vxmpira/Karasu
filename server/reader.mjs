@@ -71,7 +71,8 @@ const draftPrompt = (name, figures, why) => `You write the desk read for Karasu,
 Rules:
 - Use only the figures listed below. Every number you write must appear in them exactly as written. Do not round, add, subtract or estimate.
 - This is research, not advice. Never tell anyone to buy, sell or hold anything, and give no price targets.
-- Say what the figures show when read together and what would change that. If they point in different directions, say so and use the tone "open".
+- Give a read, not a recap. Open with the one thing these figures add up to, in your own words. Do not list the figures one after another.
+- Back that with the two or three figures that matter most, then say what would change it. If the figures point in different directions, say which way each side points and use the tone "open".
 - Plain words and short sentences. No long dashes.
 - Reply with one JSON object and nothing else, in this shape:
 {"label": "five words or fewer", "tone": "bull" or "bear" or "flat" or "open", "weight": "High" or "Medium" or "Low", "horizon": "Days" or "Weeks" or "Months" or "Quarters", "text": "two to four sentences", "checks": ["two to four things to watch next, one sentence each"]}
@@ -86,6 +87,7 @@ Approve it only if all of this is true:
 - no number appears in it that is not in the figures
 - it gives no advice to buy, sell or hold and no price target
 - its tone matches what its text says (bull, bear, flat, or open when the figures disagree)
+- it says what the figures add up to and what would change that. A draft that only restates the figures one after another is not approved
 
 Reply with one JSON object and nothing else: {"approve": true or false, "reason": "one sentence"}
 

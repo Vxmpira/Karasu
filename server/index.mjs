@@ -52,7 +52,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
   app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, info: data.info }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
   app.use("/api", authRoutes({ store, env, dataDir }));
 
   // Everything below this line in /api needs an account.

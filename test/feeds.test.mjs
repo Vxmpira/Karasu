@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { startFeeds, day } from "../server/feeds.mjs";
-import { boot, account } from "./helpers.mjs";
+import { boot, account, wait } from "./helpers.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "karasu-feeds-"));
 import { json, fake, NOW } from "./fake-sources.mjs";
@@ -236,4 +236,21 @@ test("state and country panels get their figures: jobs and awards by state, and 
   assert.equal("jobless" in c.Germany, false, "a figure a country has not published is left out"); assert.equal("World" in c || "Russian Federation" in c, false); assert.equal("trade" in c["United States"], false);
   const wb = f.status().find((s) => s.id === "worldbank"); assert.match(wb.note, /Thin or missing: NE\.TRD\.GNFS\.ZS/);
   assert.deepEqual(f.public().find((s) => s.id === "worldbank").readings.map((r) => [r.label, r.text, r.period, r.desk]), [["World economy, growth in the year", "3.9%", "2025", "macro"], ["World inflation in the year", "4.1%", "2025", "macro"]]);
+});
+
+test("Run now answers within seconds even when a source takes minutes, and the run carries on", async () => {
+  const slow = { id: "slow", name: "Slow source", every: 3_600_000, what: "A source that takes its time",
+    run: async () => { await wait(350); return { readings: [{ key: "x", label: "X", value: 1, text: "1", change: "", period: "Today", desk: "macro", note: "" }], note: "" }; } };
+  const s = await boot({ ADMIN_TOKEN: "owner-token-for-tests-0001" }, { feedOptions: { auto: false, sources: [slow], runWait: 60 } });
+  try {
+    const c = s.client(), tok = { "X-Admin-Token": "owner-token-for-tests-0001" };
+    const first = (await c.post("/api/admin/feeds/slow/run", {}, tok)).json;
+    assert.deepEqual([first.started, first.feed.running, first.feed.name], [true, true, "Slow source"], "the page is told the run is still going");
+    assert.equal((await c.post("/api/admin/feeds/nonsense/run", {}, tok)).status, 404);
+    await wait(500);
+    const row = (await c.get("/api/admin/keys", tok)).json.feeds.find((f) => f.id === "slow");
+    assert.deepEqual([row.running, row.ok, row.readings], [false, true, 1], "and the run finished on its own");
+    const again = (await c.post("/api/admin/feeds/slow/run", {}, tok)).json;
+    assert.equal(again.started, true);
+  } finally { await wait(450); s.close(); }
 });

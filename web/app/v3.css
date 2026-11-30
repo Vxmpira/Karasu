@@ -379,4 +379,6 @@ tr.fd-live td:nth-child(3){color:var(--mute)}
 .crn-f li{line-height:1.45;overflow-wrap:anywhere}
 .crn-f li b{color:var(--bone);font-weight:500}
 .crn-f li span{display:block;color:var(--dim);font:400 11px var(--mono)}
-.crn-b{max-width:860px}
+/* on a figures desk the read is a section of its own: full width, straight under the intro */
+#dk-body>.crn-b{grid-column:1/-1;order:0;padding:16px 18px 18px}
+.crn-b .read p,.crn-b .checks,.crn-b .crn{max-width:110ch}

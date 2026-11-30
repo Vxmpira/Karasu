@@ -11,7 +11,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const readCookie = (req) => { const m = /(?:^|;\s*)karasu_admin=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; };
 
-export function adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, info, started = Date.now() }) {
+export function adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, info, started = Date.now(), runWait = 8000 }) {
   const r = express.Router(), sessions = new Map(), tryOk = limiter(8, 15 * 60_000);
   const token = String(env.ADMIN_TOKEN || ""), enabled = token.length >= MIN_TOKEN;
   const setCookie = (req, res, value, seconds) => res.append("Set-Cookie", `${COOKIE}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.secure ? "; Secure" : ""}`);
@@ -88,8 +88,16 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, read
     store.save(); res.json({ ok: true, handled: store.data.handled[req.params.id] || null });
   });
   r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: { live: ais.live, reason: ais.reason }, feeds: feeds ? feeds.status() : [], reader: reader ? reader.status() : null, owners: store.owners ? store.owners.size : 0 }));
-  // Runs one feed now, so a new key can be checked without waiting for its timer.
-  r.post("/feeds/:id/run", need, async (req, res) => { const out = feeds ? await feeds.run(req.params.id) : null; return out ? res.json({ feed: out }) : res.status(404).json({ error: "No feed with that name." }); });
+  // Runs one feed now, so a new key can be checked without waiting for its timer. A source can take minutes to answer, which is longer
+  // than the web server in front will hold a request open, so this waits a few seconds and then answers that the run is still going.
+  r.post("/feeds/:id/run", need, async (req, res) => {
+    const gone = () => res.status(404).json({ error: "No feed with that name." });
+    if (!feeds) return gone();
+    const job = Promise.resolve(feeds.run(req.params.id)).catch(() => null), late = Symbol("late");
+    const out = await Promise.race([job, new Promise((ok) => setTimeout(ok, runWait, late))]);
+    if (out === late) { const row = feeds.status().find((f) => f.id === req.params.id); return row ? res.json({ feed: row, started: true }) : gone(); }
+    return out ? res.json({ feed: out }) : gone();
+  });
   // The reader. Write now starts one desk and answers at once, because a model can take minutes: the page asks again for the result.
   r.post("/reader/:desk/run", need, (req, res) => {
     const st = reader ? reader.status() : null, known = st && st.desks.some((d) => d.id === req.params.desk);
