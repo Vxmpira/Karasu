@@ -937,7 +937,8 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
         (paid() ? '<div class="kick lbl">What it means for ' + esc(sym) + '</div><div class="effline"><span class="eff ' + e[1] + '">' + e[0] + '</span><span class="meta">Weight ' + wbar(p.weight) + "<b>" + esc(p.weight) + '</b></span><span class="meta">Horizon <b>' + esc(p.horizon) + "</b></span></div><p>" + esc(x.w) + "</p>" + (p.co === sym ? sizeHTML(p) : "")
           : lockHTML()) + "</div></div>";
     }).join("");
-    h += '<h3 class="kick sect">This page adds at launch</h3><div class="chips">' + ["Earnings dates and results", "Filings as they post", "Insider trades", "Fund holdings", "Suppliers and customers", "Shipment records", "Hiring and layoffs", "Patents"].map(function (x) { return '<span class="chip" style="border-style:dashed">' + x + "</span>"; }).join("") + "</div>";
+    if (KX.tickerMore) h += KX.tickerMore(sym); /* blocks that load after the page is drawn, such as SEC filings */
+    h += '<h3 class="kick sect">This page adds at launch</h3><div class="chips">' + ["Earnings dates and estimates", "Fund holdings", "Suppliers and customers", "Shipment records", "Hiring and layoffs", "Patents"].map(function (x) { return '<span class="chip" style="border-style:dashed">' + x + "</span>"; }).join("") + "</div>";
     return h;
   }
   function renderTicker() { renderTkList(); $("#tk-detail").innerHTML = T[state.ticker] ? tickerHTML(state.ticker) : KX.companyHTML ? KX.companyHTML(state.ticker) : ""; $("#tk-detail").scrollTop = 0; }
@@ -1119,6 +1120,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script src="profile.js"></script>
 <script src="feeds.js"></script>
 <script src="live.js"></script>
+<script src="filings.js"></script>
 <script src="stone.js"></script>
 </body>
 </html>

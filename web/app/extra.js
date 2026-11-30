@@ -30,12 +30,12 @@
     var f = [["Exchange", c.x], ["Country", c.c], ["Headquarters", c.city ? c.city + (c.st ? ", " + c.st : "") : null], ["Sector", c.sec], ["Industry", c.ind], ["Market value", c.cap ? cap(c.cap) + " (list snapshot)" : null]].filter(function (x) { return x[1]; });
     return '<dl class="spec facts">' + f.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl>";
   };
-  var TK_ADDS = ["Earnings dates and results", "Filings as they post", "Insider trades", "Fund holdings", "Suppliers and customers", "Contract awards", "Shipment records", "Hiring and layoffs", "Patents"];
+  var TK_ADDS = ["Earnings dates and estimates", "Fund holdings", "Suppliers and customers", "Contract awards", "Shipment records", "Hiring and layoffs", "Patents"];
   X.companyHTML = function (sym) {
     var c = X.company(sym); if (!c) return "";
     var where = c.st ? '<button type="button" class="btn" data-x="st:' + c.st + '">See ' + esc(c.st) + " on the map</button>" : c.c ? '<button type="button" class="btn" data-x="co:' + esc(c.c) + '">See ' + esc(c.c) + " on the map</button>" : "";
     return '<div class="tk-head"><span class="big">' + esc(c.s) + "</span><div><h2>" + esc(c.n) + '</h2><div class="sub">' + esc(c.sec || "Listed company") + "</div></div></div>" + (X.tickerTop ? X.tickerTop(c.s) : "") + X.companyFacts(sym) +
-      '<div class="grid2"><div class="blk"><h3 class="kick">No data points tied yet</h3><p>Nothing on the map touches ' + esc(c.s) + ' yet. Data points attach on their own as feeds connect: a contract award names the company, a shipment record names the importer, a filing names the customer.</p><p class="note">The company is listed here so its page is ready the day the first data point lands.</p><div style="margin-top:12px">' + where + '</div></div><div class="blk"><h3 class="kick">This page adds at launch</h3><div class="chips">' + TK_ADDS.map(function (x) { return '<span class="chip" style="border-style:dashed">' + x + "</span>"; }).join("") + "</div></div></div>";
+      '<div class="grid2"><div class="blk"><h3 class="kick">No data points tied yet</h3><p>Nothing on the map touches ' + esc(c.s) + ' yet. Data points attach on their own as feeds connect: a contract award names the company, a shipment record names the importer, a filing names the customer.</p><p class="note">The company is listed here so its page is ready the day the first data point lands.</p><div style="margin-top:12px">' + where + '</div></div><div class="blk"><h3 class="kick">This page adds at launch</h3><div class="chips">' + TK_ADDS.map(function (x) { return '<span class="chip" style="border-style:dashed">' + x + "</span>"; }).join("") + "</div></div></div>" + (X.tickerMore ? X.tickerMore(c.s) : "");
   };
   X.tkRows = function (q, filter) {
     if (filter !== "all" || !coReady) return "";

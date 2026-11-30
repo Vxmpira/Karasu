@@ -111,7 +111,7 @@
       var next = j.sources || [], i = board(F), was = i >= 0 ? F[i] : null, n = board(next), now = n >= 0 ? next[n] : null;
       /* prices move all day, so they alone never count as a reason to redraw a view someone is reading */
       var same = rest(next) === rest(F) && shape(now) === shape(was);
-      F = next; sample = false; told(); if (same) patch(was, now); else redraw();
+      F = next; sample = false; X.extras = j.extras || []; told(); if (same) patch(was, now); else redraw();
       if (!ticking) { ticking = true; prices(); }
     }).catch(function () { if (!window.KARASU_PLAN && !F.length) { F = SAMPLE; sample = true; told(); redraw(); } });
   }

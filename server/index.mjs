@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 import { Fleet } from "./fleet.mjs";
 import { startAis } from "./ais.mjs";
 import { Store } from "./store.mjs";
-import { authRoutes, readCookie } from "./auth.mjs";
+import { authRoutes, readCookie, limiter } from "./auth.mjs";
 import { adminRoutes } from "./admin.mjs";
 import { startFeeds } from "./feeds.mjs";
+import { startFilings } from "./filings.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -38,6 +39,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // Accounts with these emails are the owner's: always on the paid plan. It grants the plan only, never the admin page.
   store.owners = new Set(String(env.OWNER_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean));
   const feeds = startFeeds({ env, dataDir, log, ...feedOptions });
+  const filings = startFilings({ env, dataDir, log, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn, gap: 0 } : {}) });
+  if (feedOptions.auto !== false) filings.warm(); // the ticker list is fetched at start, so the first ticker page does not wait for it
   const apis = JSON.parse(fs.readFileSync(path.join(appDir, "apis.json"), "utf8"));
   const data = loadTerminalData();
   const app = express();
@@ -73,7 +76,14 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // The latest reading from every connected source. Facts only, so both plans get them. Futures prices come as two boards:
   // paid accounts are sent the live one, free accounts the delayed one.
   const paid = (req) => req.user.plan === "paid";
-  app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ paid: paid(req) }) }));
+  app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ paid: paid(req) }), extras: filings.status().tickers ? ["sec"] : [] }));
+  // Company filings from the SEC for one ticker: material events, reports and insider trades. Public record, so both plans get them.
+  const filingsOk = limiter(40, 60_000);
+  app.get("/api/filings/:symbol", async (req, res) => {
+    if (!filingsOk(req.user.id)) return res.status(429).json({ ok: false, error: "That is a lot of companies in a minute. Give it a moment." });
+    const r = await filings.company(req.params.symbol);
+    res.status(r.ok ? 200 : r.status || 502).set("Cache-Control", r.ok ? "private, max-age=600" : "no-store").json(r);
+  });
   // The history behind the readings: a year of weeks or days per figure, for the charts. Facts, so both plans get them.
   app.get("/api/series", (req, res) => res.set("Cache-Control", "private, max-age=300").json(feeds.series()));
   // The futures board alone, small enough to ask for every few seconds. `every` tells the page how many seconds to wait before asking again.
@@ -101,7 +111,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds };
+  return { app, fleet, ais, store, feeds, filings };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
