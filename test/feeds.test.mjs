@@ -52,7 +52,7 @@ test("the terminal gets readings only when signed in, and the owner can run a fe
   const s = await boot({ ADMIN_TOKEN: "owner-secret-for-tests" }, { feedOptions: { auto: false, fetchFn: fake(), pause: async () => {} } });
   assert.equal((await s.client().get("/api/feeds")).status, 401);
   const c = s.client(); await c.post("/api/auth/signup", account());
-  assert.deepEqual((await c.get("/api/feeds")).json, { sources: [] });
+  assert.deepEqual((await c.get("/api/feeds")).json, { sources: [], extras: [] });
   const adm = s.client(); assert.equal((await adm.post("/api/admin/feeds/cftc/run", {})).status, 401);
   await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
   const ran = await adm.post("/api/admin/feeds/cftc/run", {}); assert.equal(ran.json.feed.ok, true);

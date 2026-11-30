@@ -91,7 +91,7 @@
 
   /* ---------- what is connected: the header badge and the Sources pipeline ---------- */
   var STAGE = { "Trader positioning": "cftc", "Federal contract awards": "usaspending", "Oil and gas inventories": "eia", "Cattle, hogs, poultry and dairy": "nass", "Real-time exchange prices": "korvus", "Company results and filings": "sec", "Country economies": "worldbank" };
-  X.liveStage = function (row) { if (row[0] === "Ship positions") return X.ships && X.ships.mode() === "live" ? "live" : row[5]; return STAGE[row[0]] && has(STAGE[row[0]]) ? "live" : row[5]; };
+  X.liveStage = function (row) { if (row[0] === "Ship positions") return X.ships && X.ships.mode() === "live" ? "live" : row[5]; var id = STAGE[row[0]]; return id && (has(id) || (!sample && (X.extras || []).indexOf(id) >= 0)) ? "live" : row[5]; };
   function badge() { var chip = document.querySelector(".samplechip"); if (!chip || sample || !F.length) return; var n = F.length + (X.ships && X.ships.mode() === "live" ? 1 : 0); chip.textContent = "Early access · " + n + " live sources"; chip.title = "The map's written data points are entered by hand from named sources. These sources update on their own."; }
 
   /* ---------- a small history line under a figure ---------- */
