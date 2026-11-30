@@ -32,6 +32,10 @@ test("a draft may only use numbers that are in its figures, and may not give adv
   assert.match(check({ ...good, label: "Stocks falling \u2014 runs high" }, figs), /long dash/);
   assert.match(check({ ...good, text: good.text + " A Bloomberg screen would show the same." }, figs), /another firm/);
   assert.equal(check({ ...good, text: good.text + " Funds that are short would feel that, and refiners buy more crude when runs rise." }, figs), null, "describing what traders do is not advice");
+  assert.match(check({ ...good, text: good.text + " That leaves a record short in the market." }, figs), /calls something "record", and the figures do not say that/);
+  assert.match(check({ ...good, checks: ["This is the lowest level of stocks since the spring."] }, figs), /claim about history \("lowest level of stocks since"\)/);
+  assert.equal(check({ ...good, text: good.text + " That is a record draw." }, [...figs, { label: "Weekly draw", text: "a record for November", period: "Week to Nov 20th", source: "EIA" }]), null, "a record is fine when a figure says so");
+  assert.equal(check({ ...good, text: good.text + " Refinery use is the larger of the two moves." }, figs), null, "comparing the figures with each other is fine");
 });
 
 test("Crown writes a read, Crown approves it, and it is published with the figures it came from", async () => {
