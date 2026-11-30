@@ -306,7 +306,7 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 .adm-row-act{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .adm td{vertical-align:middle}
 .pill.paid{color:var(--green)}.pill.free{color:var(--mute)}
-.st-ok,.st-no{display:inline-block;font:500 11.5px var(--mono);padding:1px 7px;border:1px solid currentColor;border-radius:2px;margin-right:6px}
+.st-ok,.st-no{display:inline-block;white-space:nowrap;font:500 11.5px var(--mono);padding:1px 7px;border:1px solid currentColor;border-radius:2px;margin-right:6px}
 .st-ok{color:var(--green)}.st-no{color:var(--gold)}
 .adm-msgs li{padding:20px 22px;margin-bottom:14px;background:var(--glass);border:1px solid var(--rule);border-top-color:var(--inlay);border-radius:var(--r-lg)}
 .adm-msgs li.done{opacity:.62}

@@ -24,6 +24,9 @@ const NUM = /\d[\d,]*(?:\.\d+)?/g;
 const nums = (s) => (String(s).match(NUM) || []).map((t) => Number(t.replace(/,/g, ""))).filter(Number.isFinite);
 const ADVICE = /\b(you should|we recommend|i recommend|i would (?:buy|sell)|recommend(?:s|ed)? (?:buying|selling|holding)|price target|target price|buy (?:now|the dip|signal|rating)|sell (?:now|signal|rating)|strong (?:buy|sell)|take profits?|stop[- ]loss|guaranteed?|risk[- ]free|sure thing)\b/i;
 const NAMES = /\b(aladdin|blackrock|bloomberg)\b/i;
+// Claims about history. The writer is handed this week's figures and nothing else, so it cannot know what is a record.
+const HISTORY = /\b(record|all[- ]time|unprecedented|historic|historical|historically)\b/i;
+const SINCE = /\b(?:highest|lowest|most|least|fewest|largest|smallest|biggest|strongest|weakest|first)\b[^.]{0,40}\bsince\b/i;
 const DASH = /[\u2013\u2014]/;
 const line = (f) => `${f.label}: ${f.text}${f.change ? ", " + f.change : ""} (${[f.period, f.source].filter(Boolean).join("; ")})${f.note ? " Note: " + f.note : ""}`;
 
@@ -53,6 +56,9 @@ export function check(j, figures) {
   const have = new Set(figures.flatMap((f) => nums([f.label, f.text, f.change, f.period, f.note].join(" "))));
   const extra = [...new Set(nums(said).filter((n) => !have.has(n)))];
   if (extra.length) return `It used numbers that are not in the figures: ${extra.slice(0, 6).join(", ")}. Every number has to appear in the figures exactly as written.`;
+  const facts = figures.map((f) => [f.label, f.text, f.change, f.period, f.note].join(" ")).join(" ").toLowerCase();
+  const hist = HISTORY.exec(said); if (hist && !facts.includes(hist[0].toLowerCase())) return `It calls something "${hist[0]}", and the figures do not say that. You know only these figures, so make no claim about history.`;
+  const since = SINCE.exec(said); if (since && !facts.includes("since")) return `It makes a claim about history ("${since[0]}") that the figures do not make. You know only these figures.`;
   const adv = ADVICE.exec(said); if (adv) return `It reads as advice ("${adv[0]}"). A read says what the figures show. It never says what to do.`;
   if (NAMES.test(said)) return "It names another firm's product.";
   if (DASH.test(said)) return "It used a long dash. Use commas and full stops.";
@@ -70,6 +76,7 @@ const draftPrompt = (name, figures, why) => `You write the desk read for Karasu,
 
 Rules:
 - Use only the figures listed below. Every number you write must appear in them exactly as written. Do not round, add, subtract or estimate.
+- These figures are all you know. Do not call anything a record, a high or a low for any period, or unusual, unless a figure says so in those words.
 - This is research, not advice. Never tell anyone to buy, sell or hold anything, and give no price targets.
 - Give a read, not a recap. Open with the one thing these figures add up to, in your own words. Do not list the figures one after another.
 - Back that with the two or three figures that matter most, then say what would change it. If the figures point in different directions, say which way each side points and use the tone "open".
