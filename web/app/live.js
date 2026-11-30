@@ -94,6 +94,25 @@
   X.liveStage = function (row) { if (row[0] === "Ship positions") return X.ships && X.ships.mode() === "live" ? "live" : row[5]; var id = STAGE[row[0]]; return id && (has(id) || (!sample && (X.extras || []).indexOf(id) >= 0)) ? "live" : row[5]; };
   function badge() { var chip = document.querySelector(".samplechip"); if (!chip || sample || !F.length) return; var n = F.length + (X.ships && X.ships.mode() === "live" ? 1 : 0); chip.textContent = "Early access · " + n + " live sources"; chip.title = "The map's written data points are entered by hand from named sources. These sources update on their own."; }
 
+  /* ---------- state and country panels: the latest figures for the place ---------- */
+  function big(n) { var a = Math.abs(n); return a >= 1e12 ? (n / 1e12).toFixed(2) + "T" : a >= 1e9 ? (n / 1e9).toFixed(1) + "B" : a >= 1e6 ? (n / 1e6).toFixed(1) + "M" : a >= 1e3 ? Math.round(n / 1e3) + "K" : String(Math.round(n)); }
+  function pct(v) { return v.toFixed(1) + "%"; }
+  function facts(rows, src) { return rows.length ? '<div class="sec"><h3 class="kick">Latest figures</h3><dl class="spec facts">' + rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + X.esc(r[1]) + ' <span class="yr">' + X.esc(r[2]) + "</span></dd>"; }).join("") + '</dl><p class="src">' + src + "</p></div>" : ""; }
+  function stateRows(ab) {
+    var rows = [], j = S.detail.stateJobs && S.detail.stateJobs.by[ab], a = S.detail.stateAwards && S.detail.stateAwards.by[ab];
+    if (j) rows.push(["Unemployment", pct(j.rate), j.month + (j.was !== null && j.was !== undefined && j.was !== j.rate ? ", from " + pct(j.was) + " the month before" : "")]);
+    if (a) rows.push(["Federal contracts", a.text, S.detail.stateAwards.asOf + (a.perPerson ? ", about $" + fmt(Math.round(a.perPerson)) + " a person" : "")]);
+    return rows;
+  }
+  function countryRows(name) {
+    var c = S.detail.countries && S.detail.countries[name], rows = []; if (!c) return rows;
+    if (c.gdp) rows.push(["Size of the economy", "$" + big(c.gdp[0]), c.gdp[1]]); if (c.growth) rows.push(["Growth in the year", pct(c.growth[0]), c.growth[1]]); if (c.inflation) rows.push(["Inflation", pct(c.inflation[0]), c.inflation[1]]);
+    if (c.jobless) rows.push(["Unemployment", pct(c.jobless[0]), c.jobless[1]]); if (c.people) rows.push(["People", big(c.people[0]), c.people[1]]); if (c.trade) rows.push(["Trade, share of the economy", Math.round(c.trade[0]) + "%", c.trade[1]]);
+    return rows;
+  }
+  X.regionFacts = function (kind, name, ab) { if (sample) return ""; return kind === "state" ? facts(stateRows(ab), "Bureau of Labor Statistics and USAspending.gov. Contract dollars count work done in the state.") : facts(countryRows(name), "World Bank. Each figure is the latest year it publishes."); };
+  X.regionHas = function (kind, name, ab) { if (sample) return []; if (kind === "state") return S.detail.stateJobs && S.detail.stateJobs.by[ab] ? ["Jobs and unemployment"] : []; return countryRows(name).length ? ["GDP, inflation and rates"] : []; };
+
   /* ---------- a small history line under a figure ---------- */
   X.spark = function (key) {
     var pts = S.series[key]; if (!pts || pts.length < 8) return "";

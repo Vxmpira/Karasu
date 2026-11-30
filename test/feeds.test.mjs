@@ -14,9 +14,11 @@ test("dates read as calendar days", () => { assert.equal(day("2026-11-21"), "Nov
 test("keyless feeds run, keyed feeds wait for their key, and readings are plain facts", async () => {
   const dir = tmp(), calls = [];
   const f = startFeeds({ env: {}, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {} });
-  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false]]);
+  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false], ["worldbank", true]]);
   assert.equal((await f.run("eia")).tried, null); assert.equal(calls.length, 0);
-  const c = await f.run("cftc"); assert.equal(c.ok, true); assert.equal(c.readings, 2); assert.match(c.note, /Natural gas/);
+  const c = await f.run("cftc"); assert.equal(c.ok, true); assert.equal(c.readings, 4); assert.match(c.note, /Natural gas/);
+  const funds = f.public()[0].readings; assert.deepEqual(funds.map((r) => [r.key, r.desk, r.sym]), [["cot/CL", "energy", "/CL"], ["cot/LE", "livestock", "/LE"], ["cot/GC", "metals", undefined], ["cot/ZC", "crops", undefined]], "metals and crops carry a desk and no futures page");
+  assert.deepEqual([funds[2].label, funds[2].text, funds[3].text], ["Funds in gold futures", "180,000 contracts net long", "110,000 contracts net short"]);
   assert.match(c.note, /Lean hogs \(code 054642 is "BUTTER/, "a code that points at another market is left out and named");
   const u = await f.run("usaspending"); assert.equal(u.ok, true); assert.equal(u.readings, 3);
   const pub = f.public(); assert.deepEqual(pub.map((s) => s.id), ["cftc", "usaspending"]);
@@ -57,7 +59,7 @@ test("the terminal gets readings only when signed in, and the owner can run a fe
   await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
   const ran = await adm.post("/api/admin/feeds/cftc/run", {}); assert.equal(ran.json.feed.ok, true);
   assert.equal((await adm.post("/api/admin/feeds/nope/run", {})).status, 404);
-  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred"]);
+  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred", "worldbank"]);
   assert.ok(keys.keys.find((k) => k.id === "eia").signup.startsWith("https://www.eia.gov/"));
   assert.equal((await c.get("/api/feeds")).json.sources[0].id, "cftc");
   s.close();
@@ -89,7 +91,8 @@ test("the BLS feed works with no key, uses the key when there is one, and skips 
   assert.deepEqual([r[3].label, r[3].text, r[3].period, r[3].note], ["US core inflation, year on year", "3.0%", "October 2026", ""]);
   assert.match(b.note, /US hourly pay/);
   const k = startFeeds({ env: { BLS_API_KEY: "bls-secret-key-1" }, dataDir: tmp(), fetchFn: seen, auto: false, pause: async () => {}, today: NOW });
-  const kb = await k.run("bls"); assert.equal(kb.optSet, true); assert.match(calls[1][0], /\/v2\//); assert.equal(calls[1][1].registrationkey, "bls-secret-key-1");
+  const kb = await k.run("bls"); assert.equal(kb.optSet, true); const keyed = calls.filter((c) => /\/v2\//.test(c[0])); assert.equal(keyed.length, 3, "with a key: the national series, then the states in two requests of 50 and 1");
+  assert.equal(keyed[0][1].registrationkey, "bls-secret-key-1"); assert.deepEqual(keyed.slice(1).map((c) => c[1].seriesid.length), [50, 1]);
 });
 
 test("the cattle on feed readings come from the large-feedlot rows, with the year-earlier comparison", async () => {
@@ -127,10 +130,10 @@ test("without its key the Korvus feed reads the delayed board for everyone and r
 test("with its key, paid accounts get the live board and free accounts the delayed one", async () => {
   const calls = [], dir = tmp(), f = startFeeds({ env: KV, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {}, today: NOW });
   const k = await f.run("korvus"); assert.equal(k.ok, true); assert.equal(calls.at(-1), "https://korvus.test/api/feed/tape");
-  assert.deepEqual([k.readings, k.key2Set, Math.round(k.everyHours * 3600)], [7, true, 3]); assert.match(k.note, /^No live price for: .*Gold futures.*\. No delayed price for: Nasdaq 100 futures/);
+  assert.deepEqual([k.readings, k.key2Set, Math.round(k.everyHours * 3600)], [8, true, 3]); assert.match(k.note, /^No live price for: .*Gold futures.*\. No delayed price for: Nasdaq 100 futures/);
   const paid = f.public({ paid: true })[0], free = f.public()[0];
   assert.deepEqual([paid.tier, free.tier], ["live", "delayed"]);
-  assert.deepEqual(paid.readings.map((r) => [r.key, r.text]), [["kvMES", "6,891.00"], ["kvMNQ", "25,110.50"], ["kvCL", "61.31"], ["kv6E", "1.0846"], ["kvBZ", "65.02"], ["kvNG", "4.523"], ["kvLE", "228.450"]]);
+  assert.deepEqual(paid.readings.map((r) => [r.key, r.text]), [["kvMES", "6,891.00"], ["kvMNQ", "25,110.50"], ["kvCL", "61.31"], ["kv6E", "1.0846"], ["kvBZ", "65.02"], ["kvNG", "4.523"], ["kvLE", "228.450"], ["kvZC", "450.25"]]);
   assert.deepEqual([paid.readings[0].change, paid.readings[0].period, paid.readings[0].note], ["up 0.43% on the day", "Live, 9:15:04 AM ET", "Day range 6,850.00 to 6,901.50."]);
   // each contract is judged by its own last trade: crude 30 seconds ago is live, Brent 7 minutes ago and cattle since yesterday are not
   const when = Object.fromEntries(paid.readings.map((r) => [r.key, r.period]));
@@ -178,11 +181,11 @@ test("each account is sent the board its plan allows", async () => {
   assert.deepEqual([mine.map((x) => x.id), mine[1].tier, mine[1].readings[0].text], [["nyfed", "korvus"], "live", "6,891.00"]);
   assert.deepEqual([theirs.map((x) => x.id), theirs[1].tier, theirs[1].readings[0].text], [["nyfed", "korvus"], "delayed", "6,885.00"]);
   const fast = await owner.get("/api/prices"), slow = await free.get("/api/prices");
-  assert.deepEqual([fast.json.every, fast.json.source.tier, fast.json.source.readings.length, fast.headers.get("cache-control")], [3, "live", 7, "no-store"]);
+  assert.deepEqual([fast.json.every, fast.json.source.tier, fast.json.source.readings.length, fast.headers.get("cache-control")], [3, "live", 8, "no-store"]);
   assert.deepEqual([slow.json.every, slow.json.source.tier, slow.json.source.readings.length], [60, "delayed", 3]);
   assert.equal(JSON.stringify(slow.json).includes("6,891"), false);
   const adm = s.client(); await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
-  const row = (await adm.get("/api/admin/keys")).json.feeds.find((x) => x.id === "korvus"); assert.deepEqual([row.key2, row.key2Set, row.readings], ["KORVUS_KEY", true, 7]);
+  const row = (await adm.get("/api/admin/keys")).json.feeds.find((x) => x.id === "korvus"); assert.deepEqual([row.key2, row.key2Set, row.readings], ["KORVUS_KEY", true, 8]);
   assert.equal(JSON.stringify(row).includes("karasu-shared-key-000"), false);
   s.close();
 });
@@ -219,4 +222,18 @@ test("the history route needs a sign-in and serves both plans", async () => {
   const r = await c.get("/api/series");
   assert.equal(r.status, 200); assert.equal(r.json.series["cot/CL"].length, 2); assert.equal(r.json.detail["pos/CL"].longs, 250000); assert.match(r.headers.get("cache-control"), /private/);
   s.close();
+});
+
+test("state and country panels get their figures: jobs and awards by state, and the World Bank's latest year by country", async () => {
+  const calls = [], f = startFeeds({ env: {}, dataDir: tmp(), fetchFn: fake(calls), auto: false, pause: async () => {}, today: NOW });
+  for (const id of ["usaspending", "bls", "worldbank"]) assert.equal((await f.run(id)).ok, true, id);
+  const { detail } = f.series();
+  assert.deepEqual([Object.keys(detail.stateAwards.by).length, detail.stateAwards.by.TX, detail.stateAwards.asOf], [51, { text: "$48.2B", perPerson: 1580.5 }, "12 months to Nov 29th, 2026"]);
+  assert.deepEqual([Object.keys(detail.stateJobs.by).length, detail.stateJobs.by.TX, detail.stateJobs.by.CA.rate], [51, { rate: 4.1, month: "October 2026", was: 4.0 }, 3.5], "the newest month is taken, and an annual average is never mistaken for one");
+  assert.equal(calls.filter((u) => u.includes("api.bls.gov")).length, 4, "without a key: one request for the national series and three of 25 for the states");
+  const c = detail.countries;
+  assert.deepEqual([c["United States"].gdp, c["United States"].growth, c.Russia.people[1], c["South Korea"].inflation[1]], [[2.9e13, "2025"], [2.8, "2025"], "2025", "2025"], "World Bank names are matched to the map's by country code");
+  assert.equal("jobless" in c.Germany, false, "a figure a country has not published is left out"); assert.equal("World" in c || "Russian Federation" in c, false); assert.equal("trade" in c["United States"], false);
+  const wb = f.status().find((s) => s.id === "worldbank"); assert.match(wb.note, /Thin or missing: NE\.TRD\.GNFS\.ZS/);
+  assert.deepEqual(f.public().find((s) => s.id === "worldbank").readings.map((r) => [r.label, r.text, r.period, r.desk]), [["World economy, growth in the year", "3.9%", "2025", "macro"], ["World inflation in the year", "4.1%", "2025", "macro"]]);
 });
