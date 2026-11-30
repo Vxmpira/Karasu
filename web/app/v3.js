@@ -100,15 +100,18 @@
   };
 
   /* ---------- sources: a pipeline, grouped by how close each one is to live */
-  var STG = [["sample", "Sampled now", "Real figures from the named source, entered by hand until its feed connects.", "var(--green)"], ["next", "Connects next", "The first automatic feeds to go live.", "var(--gold)"], ["later", "On the list", "Each one adds a layer or deepens one.", "var(--dim)"]];
+  var STG0 = [["live", "Connected", "Feeding the terminal now, each on its own timer.", "var(--pink)"], ["sample", "Sampled now", "Real figures from the named source, entered by hand until its feed connects.", "var(--green)"], ["next", "Connects next", "The first automatic feeds to go live.", "var(--gold)"], ["later", "On the list", "Each one adds a layer or deepens one.", "var(--dim)"]];
   X.srcView = function () {
-    var S = K.sources, n = { sample: 0, next: 0, later: 0 }, f = state.srcFilter || "all"; S.forEach(function (s) { n[s[5]]++; });
+    /* a source moves to Connected the moment its feed is live, so the line never lists a working feed as still to come */
+    var stage = function (s) { return X.liveStage ? X.liveStage(s) : s[5]; };
+    var S = K.sources, n = { live: 0, sample: 0, next: 0, later: 0 }, f = state.srcFilter || "all"; S.forEach(function (s) { n[stage(s)]++; });
+    var STG = STG0.filter(function (g) { return n[g[0]] > 0 || g[0] !== "live"; }); if (f === "live" && !n.live) f = "all";
     var row = function (s) { return '<div class="srcr"><div><b>' + esc(s[0]) + "</b><span>" + esc(s[2]) + '</span></div><div class="m"><span class="mono">' + esc(s[4]) + " · " + esc(s[3]) + "</span><span>" + esc(s[1]) + "</span></div></div>"; };
     return '<span class="kick">Sources</span><h2 style="margin-top:6px">Where every number comes from</h2><p class="lede">Each one is a public source that can be pinned to a place and tied to a ticker. All but one are free. Pick a stage to see only that part of the line.</p>' +
       '<div class="pipe" role="group" aria-label="Sources by stage">' + STG.map(function (g) { return '<button type="button" data-srcf="' + g[0] + '" aria-pressed="' + (f === g[0]) + '" style="flex:' + n[g[0]] + ";--c:" + g[3] + '"><b>' + n[g[0]] + "</b><span>" + g[1] + "</span></button>"; }).join("") + "</div>" +
       (f !== "all" ? '<button type="button" class="fchip" data-srcf="all" style="margin-top:10px">Show all ' + S.length + "</button>" : "") +
       STG.filter(function (g) { return f === "all" || f === g[0]; }).map(function (g) {
-        return '<section class="srcg" style="--c:' + g[3] + '"><h3><i></i>' + g[1] + "<b>" + n[g[0]] + "</b></h3><p>" + g[2] + '</p><div class="srcl">' + S.filter(function (s) { return s[5] === g[0]; }).map(row).join("") + "</div></section>";
+        return '<section class="srcg" style="--c:' + g[3] + '"><h3><i></i>' + g[1] + "<b>" + n[g[0]] + "</b></h3><p>" + g[2] + '</p><div class="srcl">' + S.filter(function (s) { return stage(s) === g[0]; }).map(row).join("") + "</div></section>";
       }).join("");
   };
 
