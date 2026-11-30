@@ -69,13 +69,14 @@ Known limits: positions come from shore stations, so mid-ocean coverage has gaps
 
 A draft that fails is asked for once more with the reason. If that fails too, nothing is published and the last approved read stays, with its own time. A read older than seven days is no longer shown. Paid accounts see the read with the time it was written and the figures it was written from. Free accounts see the lock.
 
-Crown is an AnythingLLM server, reached through its developer API (`POST /api/v1/workspace/<slug>/chat`). Three lines in `.env` turn the reader on:
+Crown's room engine is private to Crown's own box, so Karasu asks through one keyed door on Crown's server (`POST /api/feed/read` in Vxmpira/Crown), which hands the question to one room and returns its answer. Two lines in `.env` turn the reader on:
 
 ```
-CROWN_URL=        # where Crown's server answers, for example https://crown.example.com
-CROWN_KEY=        # a developer API key made in Crown's settings
-CROWN_WORKSPACE=  # the slug of the workspace that writes and approves
+CROWN_URL=https://blackcrown-intelligence.com
+CROWN_KEY=        # a shared key: openssl rand -hex 24. The same value is KARASU_READER_KEY in Crown's crown.env
 ```
+
+Crown picks the room that writes (`KARASU_READER_ROOM` on its box, default `deep-logic`).
 
 `READER_HOURS` (default 6) is the shortest gap between two reads of one desk. A desk is written when its figures change, and once a day otherwise. A price tick alone is not a reason to write. A desk needs two live figures before it is written at all. The admin page shows each desk's published read and why a draft was turned down, with Write now and Pull.
 
