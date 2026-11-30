@@ -81,6 +81,17 @@ export function fake(calls = []) {
       if (kind === "pushy") draft.text += " You should buy before the next report.";
       return say(kind === "think" ? `<think>The figures are few. I will keep it short: 12345.</think>\n\`\`\`json\n${JSON.stringify(draft, null, 1)}\n\`\`\`` : JSON.stringify(draft));
     }
+    // Stripe. Checkout and the billing portal answer with a page to send the customer to.
+    if (url.startsWith("https://api.stripe.com/v1/")) {
+      if ((opts.headers || {}).Authorization !== "Bearer sk_test_karasu_0000") return json({ error: { message: "Invalid API Key provided" } }, 401);
+      const p = new URLSearchParams(opts.body);
+      if (url.endsWith("/checkout/sessions")) {
+        if (p.get("mode") !== "subscription" || !p.get("line_items[0][price]") || p.get("line_items[0][quantity]") !== "1" || !p.get("client_reference_id") || p.get("subscription_data[metadata][karasu_user]") !== p.get("client_reference_id")) return json({ error: { message: "bad session" } }, 400);
+        return json({ id: "cs_test_1", url: `https://checkout.stripe.test/c/cs_test_1?price=${p.get("line_items[0][price]")}&who=${p.get("customer") || p.get("customer_email")}&back=${encodeURIComponent(p.get("success_url"))}` });
+      }
+      if (url.endsWith("/billing_portal/sessions")) return p.get("customer") ? json({ id: "bps_1", url: `https://billing.stripe.test/p/${p.get("customer")}` }) : json({ error: { message: "no customer" } }, 400);
+      return json({ error: { message: "unknown route" } }, 404);
+    }
     return json({}, 404);
   };
 }

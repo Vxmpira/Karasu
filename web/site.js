@@ -65,13 +65,28 @@
     var wl = $("[data-wl]"); wl.textContent = "";
     if (!rows.length) { var li0 = document.createElement("li"); li0.innerHTML = "<small>Nothing perched here yet. Press Watch on a ticker, ship or data point in the terminal.</small>"; wl.appendChild(li0); }
     rows.forEach(function (r) { var li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("small"), x = document.createElement("button"); a.textContent = r[1]; b.textContent = r[2]; x.type = "button"; x.textContent = "Remove"; x.onclick = function () { me.watch[r[0]] = me.watch[r[0]].filter(function (v) { return v !== r[1]; }); api("PUT", "/api/watchlist", me.watch).then(paint); }; li.appendChild(a); li.appendChild(b); li.appendChild(x); wl.appendChild(li); });
-    if (paid) $("[data-upgrade]").innerHTML = '<p style="color:var(--mute)">You are on the paid plan. Thank you.</p>';
+    var up0 = $("[data-upgrade]"), bl = bill && bill.billing, dayOf = function (ms) { var d = new Date(ms), n = d.getDate(), th = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"; return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + n + th + ", " + d.getFullYear(); };
+    if (paid) {
+      var line = "You are on the paid plan. Thank you.";
+      if (bl && bl.periodEnd) line += bl.cancelAtPeriodEnd ? " It is set to end on " + dayOf(bl.periodEnd) + " and will not renew." : " It renews on " + dayOf(bl.periodEnd) + (bl.interval ? ", billed each " + bl.interval + "." : ".");
+      if (bl && bl.status === "past_due") line += " The last payment did not go through. Update your card to keep the plan.";
+      up0.innerHTML = '<p style="color:var(--mute)"></p>'; up0.firstChild.textContent = line;
+      if (bl && bl.portal) { var mb = document.createElement("button"); mb.type = "button"; mb.className = "btn sm"; mb.dataset.do = "portal"; mb.textContent = "Manage billing"; up0.appendChild(mb); }
+    }
+    else if (cfg && cfg.checkout && (cfg.checkout.monthly || cfg.checkout.yearly)) {
+      up0.textContent = "";
+      if (/[?&]paid=1/.test(location.search)) { var ty = document.createElement("p"); ty.style.color = "var(--mute)"; ty.textContent = "Thank you. Your plan switches to paid as soon as Stripe confirms the payment, usually within a few seconds."; up0.appendChild(ty); }
+      else {
+        [["monthly", "priceMonthly"], ["yearly", "priceYearly"]].forEach(function (k) { if (!cfg.checkout[k[0]]) return; var b = document.createElement("button"); b.type = "button"; b.className = "btn pri sm"; b.style.marginRight = "10px"; b.dataset.do = "checkout"; b.dataset.plan = k[0]; var lbl = cfg[k[1]] || k[0]; if (k[0] === "yearly" && cfg[k[1]] && !/year/i.test(lbl)) lbl += " a year"; b.textContent = "Upgrade, " + lbl; up0.appendChild(b); });
+        var fine = document.createElement("p"); fine.className = "fine"; fine.textContent = "Payment is taken by Stripe. Cancel any time. A full refund if you ask within 14 days of your first payment."; up0.appendChild(fine);
+      }
+    }
     else if (cfg && (cfg.linkMonthly || cfg.linkYearly)) { var up = $("[data-upgrade]"); up.textContent = ""; [["linkMonthly", "priceMonthly", "monthly"], ["linkYearly", "priceYearly", "yearly"]].forEach(function (k) { if (!cfg[k[0]]) return; var a = document.createElement("a"); a.className = "btn pri sm"; a.style.marginRight = "10px"; a.href = cfg[k[0]]; a.textContent = "Upgrade, " + (cfg[k[1]] || k[2]); up.appendChild(a); }); }
   }
-  var cfg = null;
+  var cfg = null, bill = null;
   function pricing() {
     if (!cfg) return; var p = $("[data-price]"); if (!p) return;
-    if (cfg.priceMonthly) { p.textContent = cfg.priceMonthly; var n = $("[data-price-note]"); if (n) n.textContent = cfg.priceYearly ? "Or " + cfg.priceYearly + " billed yearly. Cancel any time." : "Cancel any time."; var b = $("[data-buy]"); if (b) b.textContent = "Start free, upgrade any time"; }
+    if (cfg.priceMonthly) { p.textContent = cfg.priceMonthly; var n = $("[data-price-note]"); if (n) n.textContent = (cfg.priceYearly ? "Or " + cfg.priceYearly + " billed yearly. " : "") + "Cancel any time. A full refund if you ask within 14 days of your first payment."; var b = $("[data-buy]"); if (b) b.textContent = "Start free, upgrade any time"; }
   }
 
   var FORMS = {
@@ -87,9 +102,20 @@
     var b = $("button[type=submit]", f); say(f, ""); b.disabled = true;
     FORMS[f.dataset.form](f, vals(f)).then(function () { b.disabled = false; });
   });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-do='checkout'],[data-do='portal']"); if (!b) return;
+    b.disabled = true; var was = b.textContent; b.textContent = "Opening Stripe";
+    api("POST", "/api/billing/" + b.dataset.do, b.dataset.do === "checkout" ? { plan: b.dataset.plan } : {}).then(function (r) {
+      if (r.ok && r.data.url) { location.href = r.data.url; return; }
+      b.disabled = false; b.textContent = was; var m = document.createElement("p"); m.className = "msg err"; m.textContent = (r.data && r.data.error) || "That did not work. Try again in a moment."; b.parentNode.appendChild(m);
+    });
+  });
   document.addEventListener("click", function (e) { if (e.target.closest("[data-do='signout']")) api("POST", "/api/auth/logout", {}).then(function () { me = null; go("/"); paint(); }); });
 
   api("GET", "/api/config").then(function (r) { if (r.ok) { cfg = r.data; pricing(); paint(); } });
-  api("GET", "/api/me").then(function (r) { me = r.ok ? r.data : null; paint(); });
+  function who() { return api("GET", "/api/me").then(function (r) { me = r.ok ? r.data : null; if (!me || PREVIEW) return paint(); return api("GET", "/api/billing").then(function (b) { bill = b.ok ? b.data : null; paint(); }); }); }
+  who();
+  /* back from Stripe: the webhook lands a moment after the redirect, so look again a few times */
+  if (/[?&]paid=1/.test(location.search)) [3000, 8000, 20000].forEach(function (ms) { setTimeout(who, ms); });
   window.KARASU_SITE = { paint: paint };
 })();

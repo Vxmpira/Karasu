@@ -28,7 +28,7 @@ export function guardWrites(req, res, next) {
   next();
 }
 
-export function authRoutes({ store, env, dataDir }) {
+export function authRoutes({ store, env, dataDir, billing }) {
   const r = express.Router();
   const loginOk = limiter(10, 10 * 60_000), signupOk = limiter(6, 60 * 60_000), contactOk = limiter(5, 60 * 60_000);
   r.use(express.json({ limit: "20kb" }));
@@ -95,7 +95,7 @@ export function authRoutes({ store, env, dataDir }) {
   });
 
   // What the public pages need to know about pricing. Empty until the owner sets it.
-  r.get("/config", (req, res) => res.json({ priceMonthly: env.PRICE_MONTHLY || null, priceYearly: env.PRICE_YEARLY || null, linkMonthly: env.CHECKOUT_LINK_MONTHLY || null, linkYearly: env.CHECKOUT_LINK_YEARLY || null }));
+  r.get("/config", (req, res) => res.json({ priceMonthly: env.PRICE_MONTHLY || null, priceYearly: env.PRICE_YEARLY || null, linkMonthly: env.CHECKOUT_LINK_MONTHLY || null, linkYearly: env.CHECKOUT_LINK_YEARLY || null, checkout: billing ? billing.plans() : null }));
 
   return r;
 }
