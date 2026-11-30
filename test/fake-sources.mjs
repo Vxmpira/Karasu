@@ -65,20 +65,21 @@ export function fake(calls = []) {
       <nonDerivativeTransaction><transactionDate><value>2026-11-18</value></transactionDate><transactionCoding><transactionFormType>4</transactionFormType><transactionCode>S</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>30000</value></transactionShares><transactionPricePerShare><value>150.00</value></transactionPricePerShare><transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction>
       <nonDerivativeTransaction><transactionCoding><transactionCode>S</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>10000</value></transactionShares><transactionPricePerShare><value>154.00</value></transactionPricePerShare></transactionAmounts></nonDerivativeTransaction>
       <nonDerivativeTransaction><transactionCoding><transactionCode>M</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>40000</value></transactionShares><transactionPricePerShare><value>0</value></transactionPricePerShare></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>` };
-    // Crown, an AnythingLLM workspace. The slug picks how the stand-in behaves, so each rule of the reader can be seen at work.
-    if (url.includes("crown.test/api/v1/workspace/")) {
-      if ((opts.headers || {}).Authorization !== "Bearer crown-key-0000") return json({ error: "No valid api key found." }, 403);
-      const slug = (/workspace\/([\w.-]+)\/chat/.exec(url) || [])[1], body = JSON.parse(opts.body), msg = body.message, say = (text) => json({ id: "chat-1", type: "textResponse", textResponse: text, sources: [], close: true, error: null });
-      if (!["desk-reader", "think-reader", "loose-reader", "pushy-reader", "strict-reader"].includes(slug)) return json({ error: `Workspace ${slug} is not a valid workspace.` }, 400);
-      if (body.mode !== "chat" || !/^karasu-\w+-(draft|review)-\d+$/.test(body.sessionId)) return json({ error: "bad request" }, 400);
-      if (msg.startsWith("You approve desk reads")) return say(JSON.stringify(slug === "strict-reader" ? { approve: false, reason: "The second sentence claims more than the figures show." } : { approve: true, reason: "Every claim follows from the figures." }));
+    // Crown's keyed door for the reader. The host picks how the stand-in behaves, so each rule of the reader can be seen at work.
+    if (/crown\.test\/api\/feed\/read$/.test(url)) {
+      const host = new URL(url).hostname, kind = host.split(".")[0], body = JSON.parse(opts.body), msg = body.message, say = (text) => json({ text, room: "deep-logic" });
+      if (kind === "old") return json({ error: "not_found", message: "No such endpoint." }, 404);
+      if ((opts.headers || {})["X-Karasu-Key"] !== "karasu-reader-shared-key-0000") return json({ error: "forbidden" }, 403);
+      if (kind === "asleep") return json({ error: "rooms_off", message: "The room engine is not set up on this box." }, 503);
+      if (opts.method !== "POST" || !/^\w+-(draft|review)$/.test(body.tag) || typeof msg !== "string") return json({ error: "bad_message" }, 400);
+      if (msg.startsWith("You approve desk reads")) return say(JSON.stringify(kind === "strict" ? { approve: false, reason: "The second sentence claims more than the figures show." } : { approve: true, reason: "Every claim follows from the figures." }));
       const figs = [...msg.matchAll(/^\d+\. (.+?): (.+?) \(/gm)].map((m) => [m[1], m[2]]), again = msg.includes("Your last draft was turned down");
       const draft = { label: "Figures agree for now", tone: "flat", weight: "Medium", horizon: "Weeks",
         text: `${figs[0][0]} stands at ${figs[0][1]}, and ${figs[1][0]} stands at ${figs[1][1]}. Read together they do not point to a change yet.`,
         checks: [`Watch whether ${figs[0][0]} moves in its next release.`, "A move in the opposite direction by the second figure would change this read."] };
-      if (slug === "loose-reader" && !again) draft.text += " That is about 77.7% of the usual level.";
-      if (slug === "pushy-reader") draft.text += " You should buy before the next report.";
-      return say(slug === "think-reader" ? `<think>The figures are few. I will keep it short: 12345.</think>\n\`\`\`json\n${JSON.stringify(draft, null, 1)}\n\`\`\`` : JSON.stringify(draft));
+      if (kind === "loose" && !again) draft.text += " That is about 77.7% of the usual level.";
+      if (kind === "pushy") draft.text += " You should buy before the next report.";
+      return say(kind === "think" ? `<think>The figures are few. I will keep it short: 12345.</think>\n\`\`\`json\n${JSON.stringify(draft, null, 1)}\n\`\`\`` : JSON.stringify(draft));
     }
     return json({}, 404);
   };

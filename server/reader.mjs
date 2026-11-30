@@ -7,11 +7,11 @@
 // A draft that fails is asked for once more with the reason. If that fails too, nothing is published and the last
 // approved read stays, with its own date. The owner can pull a read from the admin page at any time.
 //
-// Crown is an AnythingLLM workspace, reached through its developer API. Settings, in .env only:
-//   CROWN_URL        where Crown's server answers, for example https://crown.example.com
-//   CROWN_KEY        a developer API key made in Crown's settings
-//   CROWN_WORKSPACE  the slug of the workspace that writes and approves
-//   READER_HOURS     optional: the shortest gap between two reads of one desk (default 6)
+// Crown's room engine is private to Crown's own box, so Karasu asks through the one keyed door Crown's server
+// keeps for it: POST /api/feed/read, which hands the question to one room and returns its answer. Settings, in .env only:
+//   CROWN_URL     where Crown answers: https://blackcrown-intelligence.com
+//   CROWN_KEY     the shared key. It must equal KARASU_READER_KEY in Crown's crown.env
+//   READER_HOURS  optional: the shortest gap between two reads of one desk (default 6)
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -103,11 +103,12 @@ ${JSON.stringify(j)}`;
  *   public({paid}) what the terminal is sent: the reads for a paid account, only the desk names for a free one
  */
 export function startReader({ env = process.env, dataDir, log = console.log, fetchFn = fetch, feeds, now = Date.now, auto = true, every = 30 * 60_000, first = 90_000 } = {}) {
-  const url = String(env.CROWN_URL || "").trim().replace(/\/+$/, ""), key = String(env.CROWN_KEY || "").trim(), slug = String(env.CROWN_WORKSPACE || "").trim();
-  const missing = [["CROWN_URL", /^https?:\/\/[^\s/]+/.test(url)], ["CROWN_KEY", key.length >= 8], ["CROWN_WORKSPACE", /^[\w.-]+$/.test(slug)]].filter((x) => !x[1]).map((x) => x[0]);
-  const on = !missing.length, gap = Math.max(1, Number(env.READER_HOURS) || 6) * HOUR, timeout = Math.max(20, Number(env.READER_TIMEOUT_S) || 180) * 1000;
+  const url = String(env.CROWN_URL || "").trim().replace(/\/+$/, ""), key = String(env.CROWN_KEY || "").trim();
+  const missing = [["CROWN_URL", /^https?:\/\/[^\s/]+/.test(url)], ["CROWN_KEY", key.length >= 24]].filter((x) => !x[1]).map((x) => x[0]);
+  // Crown answers within 110 seconds or says it could not, so waiting a little longer than that always gets Crown's own reason.
+  const on = !missing.length, gap = Math.max(1, Number(env.READER_HOURS) || 6) * HOUR, timeout = Math.max(20, Number(env.READER_TIMEOUT_S) || 125) * 1000;
   const file = dataDir ? path.join(dataDir, "reader.json") : null;
-  let state = {}, busy = null;
+  let state = {}, busy = null, room = "";
   try { if (file && fs.existsSync(file)) state = JSON.parse(fs.readFileSync(file, "utf8")).desks || {}; } catch { state = {}; }
   const save = () => { if (!file) return; try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file + ".tmp", JSON.stringify({ desks: state })); fs.renameSync(file + ".tmp", file); } catch (e) { log(`[reader] could not save: ${e.message}`); } };
 
@@ -125,15 +126,18 @@ export function startReader({ env = process.env, dataDir, log = console.log, fet
   async function ask(message, tag) {
     let res;
     try {
-      res = await fetchFn(`${url}/api/v1/workspace/${encodeURIComponent(slug)}/chat`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ message, mode: "chat", sessionId: `karasu-${tag}-${now()}` }), signal: AbortSignal.timeout(timeout) });
+      res = await fetchFn(`${url}/api/feed/read`, { method: "POST", headers: { "X-Karasu-Key": key, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ message, tag }), signal: AbortSignal.timeout(timeout) });
     } catch (e) { throw new Error(e.name === "TimeoutError" ? `Crown did not answer within ${timeout / 1000} seconds.` : "Crown could not be reached. Check CROWN_URL and that Crown is running."); }
-    if (res.status === 401 || res.status === 403) throw new Error("Crown turned the key down. Check CROWN_KEY.");
-    if (res.status === 400 || res.status === 404) throw new Error("Crown has no workspace by that name. Check CROWN_WORKSPACE.");
-    if (!res.ok) throw new Error(`Crown answered with an error (${res.status}).`);
-    let j; try { j = await res.json(); } catch { throw new Error("Crown's answer was not readable."); }
-    if (j.type === "abort" || (j.error && j.error !== "null")) throw new Error("Crown could not write: " + String(j.error || "it stopped").slice(0, 160));
-    return String(j.textResponse || "");
+    if (res.status === 403) throw new Error("Crown turned the key down. CROWN_KEY here must equal KARASU_READER_KEY in Crown's crown.env.");
+    if (res.status === 404) throw new Error("Crown has no door for the reader yet. Its server needs the update that adds /api/feed/read.");
+    if (res.status === 503) throw new Error("Crown's room engine is not set up on its box.");
+    if (res.status === 429) throw new Error("Crown is turning requests away for now. It allows 120 questions an hour.");
+    let j = null; try { j = await res.json(); } catch { /* not JSON */ }
+    if (!res.ok) throw new Error(`Crown could not write${j && j.message ? ": " + String(j.message).slice(0, 160) : ` (${res.status}).`}`);
+    if (!j || typeof j.text !== "string") throw new Error("Crown's answer was not readable.");
+    if (j.room) room = String(j.room).slice(0, 40);
+    return j.text;
   }
 
   function note(desk, ok, reason, at) {
@@ -189,7 +193,7 @@ export function startReader({ env = process.env, dataDir, log = console.log, fet
     const st = state[desk] || {}, r = shown(desk);
     return { id: desk, name: DESKS[desk], figures: figures(desk).list.length, read: r ? { label: r.label, tone: r.tone, text: r.text, when: r.when, at: r.at } : null, last: st.last || null, paused: Boolean(st.paused), busy: busy === desk };
   }
-  const status = () => ({ on, missing, workspace: on ? slug : "", hours: gap / HOUR, busy, desks: Object.keys(DESKS).map(row) });
+  const status = () => ({ on, missing, room, hours: gap / HOUR, busy, desks: Object.keys(DESKS).map(row) });
   function pub({ paid = false } = {}) {
     const have = Object.keys(DESKS).filter(shown);
     if (!paid) return { desks: {}, have };
@@ -200,7 +204,7 @@ export function startReader({ env = process.env, dataDir, log = console.log, fet
   if (on && auto) {
     const go = () => tick().catch((e) => log(`[reader] ${e.message}`));
     start = setTimeout(go, first); timer = setInterval(go, every); start.unref?.(); timer.unref?.();
-    log(`[reader] on. Crown workspace ${slug} writes and approves, at most every ${gap / HOUR} hours a desk.`);
+    log(`[reader] on. Crown writes and approves, at most every ${gap / HOUR} hours a desk.`);
   } else if (auto) log(`[reader] off. Missing in .env: ${missing.join(", ")}.`);
   return { run, pull, status, public: pub, tick, stop() { clearTimeout(start); clearInterval(timer); } };
 }
