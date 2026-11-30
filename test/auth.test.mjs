@@ -14,7 +14,7 @@ test("the terminal and its data are closed to visitors who are not signed in", a
   assert.equal((await c.get("/api/ships")).status, 401);
   assert.equal((await c.get("/api/me")).status, 401);
   assert.equal((await c.get("/api/health")).status, 200);
-  assert.deepEqual((await c.get("/api/config")).json, { priceMonthly: null, priceYearly: null, linkMonthly: null, linkYearly: null });
+  assert.deepEqual((await c.get("/api/config")).json, { priceMonthly: null, priceYearly: null, linkMonthly: null, linkYearly: null, checkout: null });
   s.close();
 });
 

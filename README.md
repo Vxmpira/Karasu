@@ -59,6 +59,34 @@ AISSTREAM_API_KEY=dev AISSTREAM_URL=ws://127.0.0.1:8790 npm start
 
 Known limits: positions come from shore stations, so mid-ocean coverage has gaps. Ship state lives in memory and starts empty after a restart. AIS does not carry a ship's design draught, so telling a loaded tanker from an empty one needs a ship registry (see the API record).
 
+## Billing
+
+`server/billing.mjs` takes payment through Stripe. No card detail reaches this server.
+
+- **Upgrade:** the account page asks `POST /api/billing/checkout` for a Stripe Checkout page and sends the customer there.
+- **Paid or free:** only Stripe's webhook changes a plan. `POST /api/stripe/webhook` checks Stripe's signature on the exact bytes, ignores an event it has seen, and ignores an older event that arrives late. A failed card keeps access while Stripe retries. An owner account stays paid whatever happens.
+- **Cancel or change card:** `POST /api/billing/portal` opens Stripe's own billing portal.
+
+Decided Nov 30th, 2026: $29.99 a month or $299 a year, a full refund within 14 days of the first payment.
+
+```
+# Stripe, Developers, API keys
+STRIPE_SECRET_KEY=
+# the signing secret of the webhook endpoint
+STRIPE_WEBHOOK_SECRET=
+# the price ids (price_...) of the $29.99 monthly and $299 yearly prices
+STRIPE_PRICE_MONTHLY=
+STRIPE_PRICE_YEARLY=
+# the words the site shows
+PRICE_MONTHLY=$29.99 a month
+PRICE_YEARLY=$299
+PUBLIC_URL=https://karasu.blackcrownvxj.com
+```
+
+Keep comments on their own lines in `.env`: systemd reads everything after the `=` as the value.
+
+The webhook endpoint in Stripe points at `https://karasu.blackcrownvxj.com/api/stripe/webhook` and sends five events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`. Without the Stripe settings the paid plan stays closed and the owner switches plans on the admin page.
+
 ## The reader
 
 `server/reader.mjs` has Crown, BlackCrown's own model, write each desk's read from the figures the feeds hold, and then approve it. Nobody has to press anything. Code never edits a read. It only decides whether one may be shown:
