@@ -9,7 +9,7 @@ import { fake } from "./fake-sources.mjs";
 import { boot, account } from "./helpers.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "karasu-reader-"));
-const crown = (slug) => ({ CROWN_URL: "https://crown.test/", CROWN_KEY: "crown-key-0000", CROWN_WORKSPACE: slug });
+const crown = (kind) => ({ CROWN_URL: kind === "desk-reader" ? "https://crown.test/" : `https://${kind.replace("-reader", "")}.crown.test`, CROWN_KEY: "karasu-reader-shared-key-0000" });
 // What the feeds would hand the reader: two weekly figures and a price board, which has a tier.
 const board = (oil = "421.3M barrels") => ({ public: () => [
   { id: "eia", name: "EIA", readings: [{ label: "US crude stocks", text: oil, change: "down 1.9M on the week", period: "Week to Nov 20th", desk: "energy" }, { label: "Refinery use", text: "92.3%", change: "", period: "Week to Nov 20th", desk: "energy" }, { label: "Cattle on feed", text: "11.59M head", period: "Nov 1st", desk: "livestock" }] },
@@ -36,12 +36,12 @@ test("a draft may only use numbers that are in its figures, and may not give adv
 
 test("Crown writes a read, Crown approves it, and it is published with the figures it came from", async () => {
   const calls = [], dir = tmp(), t = Date.parse("2026-11-30T19:10:00Z"), r = startReader({ env: crown("desk-reader"), dataDir: dir, fetchFn: fake(calls), feeds: board(), now: () => t, auto: false, log() {} });
-  assert.deepEqual([r.status().on, r.status().workspace, r.status().desks.length], [true, "desk-reader", 7]);
+  assert.deepEqual([r.status().on, r.status().room, r.status().desks.length], [true, "", 7]);
   assert.deepEqual(r.public({ paid: true }), { have: [], desks: {} });
   const row = await r.run("energy");
   assert.deepEqual([row.last.ok, row.figures, row.read.when], [true, 3, "Nov 30th, 2:10 PM ET"]);
   assert.equal(calls.length, 2, "one call to write, one to approve");
-  assert.ok(calls.every((u) => u === "https://crown.test/api/v1/workspace/desk-reader/chat"));
+  assert.ok(calls.every((u) => u === "https://crown.test/api/feed/read")); assert.equal(r.status().room, "deep-logic", "Crown says which room wrote");
   const pub = r.public({ paid: true });
   assert.deepEqual(pub.have, ["energy"]);
   assert.match(pub.desks.energy.text, /US crude stocks stands at 421\.3M barrels/);
@@ -52,7 +52,7 @@ test("Crown writes a read, Crown approves it, and it is published with the figur
   assert.equal(again.public({ paid: true }).desks.energy.label, "Figures agree for now");
   assert.match((await again.run("livestock")).last.reason, /fewer than two live figures/);
   assert.equal(await again.run("nonsense"), null);
-  assert.ok(!fs.readFileSync(path.join(dir, "reader.json"), "utf8").includes("crown-key"), "the key is never written down");
+  assert.ok(!fs.readFileSync(path.join(dir, "reader.json"), "utf8").includes("shared-key"), "the key is never written down");
 });
 
 test("a draft with a made-up number is sent back once with the reason, and thinking around the answer is ignored", async () => {
@@ -77,13 +77,14 @@ test("advice is never published, and neither is a read Crown does not approve", 
 test("problems reaching Crown are named plainly and the last approved read stays", async () => {
   let t = Date.parse("2026-11-30T12:00:00Z"); const dir = tmp(), ok = startReader({ env: crown("desk-reader"), dataDir: dir, fetchFn: fake([]), feeds: board(), now: () => t, auto: false, log() {} });
   await ok.run("energy");
-  const badKey = startReader({ env: { ...crown("desk-reader"), CROWN_KEY: "wrong-key-0000" }, dataDir: dir, fetchFn: fake([]), feeds: board(), now: () => t, auto: false, log() {} });
+  const badKey = startReader({ env: { ...crown("desk-reader"), CROWN_KEY: "some-other-shared-key-000000" }, dataDir: dir, fetchFn: fake([]), feeds: board(), now: () => t, auto: false, log() {} });
   const row = await badKey.run("energy");
-  assert.match(row.last.reason, /Check CROWN_KEY/); assert.equal(row.read.label, "Figures agree for now", "the earlier read is still shown");
-  assert.match((await startReader({ env: crown("no-such-room"), dataDir: tmp(), fetchFn: fake([]), feeds: board(), auto: false, log() {} }).run("energy")).last.reason, /Check CROWN_WORKSPACE/);
+  assert.match(row.last.reason, /must equal KARASU_READER_KEY/); assert.equal(row.read.label, "Figures agree for now", "the earlier read is still shown");
+  assert.match((await startReader({ env: crown("old"), dataDir: tmp(), fetchFn: fake([]), feeds: board(), auto: false, log() {} }).run("energy")).last.reason, /needs the update that adds \/api\/feed\/read/);
+  assert.match((await startReader({ env: crown("asleep"), dataDir: tmp(), fetchFn: fake([]), feeds: board(), auto: false, log() {} }).run("energy")).last.reason, /room engine is not set up/);
   assert.match((await startReader({ env: crown("desk-reader"), dataDir: tmp(), fetchFn: async () => { throw new Error("ECONNREFUSED"); }, feeds: board(), auto: false, log() {} }).run("energy")).last.reason, /could not be reached/);
-  const off = startReader({ env: { CROWN_URL: "https://crown.test" }, dataDir: tmp(), feeds: board(), auto: false, log() {} });
-  assert.deepEqual([off.status().on, off.status().missing], [false, ["CROWN_KEY", "CROWN_WORKSPACE"]]);
+  const off = startReader({ env: { CROWN_URL: "https://crown.test", CROWN_KEY: "too-short" }, dataDir: tmp(), feeds: board(), auto: false, log() {} });
+  assert.deepEqual([off.status().on, off.status().missing], [false, ["CROWN_KEY"]], "a key shorter than Crown accepts counts as missing");
   // a read older than a week is no longer shown
   t += 8 * 24 * 3_600_000; assert.deepEqual(ok.public({ paid: true }).have, []);
 });
@@ -111,8 +112,8 @@ test("reads reach paid accounts only, and the owner runs and pulls them from the
     assert.equal((await s.client().get("/api/reads")).status, 401);
     assert.deepEqual((await owner.get("/api/reads")).json, { have: [], desks: {} });
     const keys = (await admin.get("/api/admin/keys", tok)).json;
-    assert.deepEqual([keys.reader.on, keys.reader.workspace, keys.reader.desks.find((d) => d.id === "energy").figures > 2], [true, "desk-reader", true]);
-    assert.ok(!JSON.stringify(keys.reader).includes("crown-key") && !JSON.stringify(keys.reader).includes("crown.test"), "the admin page is never sent the key or the address");
+    assert.deepEqual([keys.reader.on, keys.reader.desks.find((d) => d.id === "energy").figures > 2], [true, true]);
+    assert.ok(!JSON.stringify(keys.reader).includes("shared-key") && !JSON.stringify(keys.reader).includes("crown.test"), "the admin page is never sent the key or the address");
     assert.equal((await admin.post("/api/admin/reader/energy/run", {})).status, 401);
     assert.equal((await admin.post("/api/admin/reader/nonsense/run", {}, tok)).status, 404);
     assert.equal((await admin.post("/api/admin/reader/energy/run", {}, tok)).json.started, true);
@@ -125,5 +126,5 @@ test("reads reach paid accounts only, and the owner runs and pulls them from the
     assert.equal(pulled.desk.paused, true); assert.ok(!(await owner.get("/api/reads")).json.have.includes("energy"));
   } finally { s.close(); }
   const off = await boot({ ADMIN_TOKEN: "owner-token-for-tests-0001" });
-  try { const r = await off.client().post("/api/admin/reader/energy/run", {}, { "X-Admin-Token": "owner-token-for-tests-0001" }); assert.equal(r.status, 400); assert.match(r.json.error, /CROWN_URL, CROWN_KEY, CROWN_WORKSPACE/); } finally { off.close(); }
+  try { const r = await off.client().post("/api/admin/reader/energy/run", {}, { "X-Admin-Token": "owner-token-for-tests-0001" }); assert.equal(r.status, 400); assert.match(r.json.error, /CROWN_URL, CROWN_KEY\./); } finally { off.close(); }
 });
