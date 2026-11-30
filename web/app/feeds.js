@@ -48,13 +48,19 @@
     var rows = pick(function (r) { return r.desk === desk; }); if (!rows.length || !body) return;
     var el = document.createElement("section"); el.className = "blk lv"; el.innerHTML = block("Live readings", rows, true); body.appendChild(el);
   };
-  /* Macro has no written desk yet, so its live readings are the desk: one block per source, with what each is for */
-  var MACRO = { nyfed: "The rate banks pay each other overnight, and what the Fed is steering toward.", treasury: "What the government pays to borrow, from three months to thirty years.", bls: "The monthly jobs and prices reports that move rate expectations.", korvus: "The futures tape: stock indexes, gold, the 10-year note and the euro.", fred: "The dollar against a broad basket of currencies, from the St. Louis Fed." };
-  X.extraDesks = function () { return pick(function (r) { return r.desk === "macro"; }).length ? [{ k: "macro", title: "Macro", color: "#B9A6FF" }] : []; };
+  /* Desks with no written read yet. Their live figures are the desk: one block per source, with what each is for.
+     A desk appears as a tab the moment any source has a figure for it. */
+  var DESKS = {
+    macro: ["Macro", "#B9A6FF", "Rates, jobs and prices, read straight from the agencies that publish them.", { nyfed: "The rate banks pay each other overnight, and what the Fed is steering toward.", treasury: "What the government pays to borrow, from three months to thirty years.", bls: "The monthly jobs and prices reports that move rate expectations.", korvus: "The futures tape: stock indexes, the 10-year note and the euro.", fred: "The dollar against a broad basket of currencies, from the St. Louis Fed.", worldbank: "The world economy as a whole, by year. Each country's own figures are on its panel on the map." }],
+    metals: ["Metals", "#C9D3E6", "Gold, silver and copper: the futures price, and where funds stand in each.", { korvus: "The futures price of each metal.", cftc: "Whether funds are betting on a rise or a fall, from the weekly positions report." }],
+    crops: ["Crops", "#A7D36B", "Corn, soybeans and wheat: the futures price, and where funds stand in each.", { korvus: "The futures price of each crop, in cents a bushel.", cftc: "Whether funds are betting on a rise or a fall, from the weekly positions report." }]
+  };
+  X.extraDesks = function () { return Object.keys(DESKS).filter(function (k) { return pick(function (r) { return r.desk === k; }).length; }).map(function (k) { return { k: k, title: DESKS[k][0], color: DESKS[k][1] }; }); };
   X.deskOther = function (k) {
+    var D = DESKS[k]; if (!D) return "";
     var src = F.filter(function (s) { return s.readings.some(function (r) { return r.desk === k; }); });
-    return '<section class="blk lv dk-intro"><h3 class="kick lv-h">Macro' + tag() + '</h3><p class="lede">Rates, jobs and prices, read straight from the agencies that publish them. This desk shows figures only. It has no written read yet, so nothing here says what the numbers mean for a stock.</p></section>' +
-      src.map(function (s) { var rows = s.readings.filter(function (r) { return r.desk === k; }); return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + when(s) + "</h3>" + (MACRO[s.id] ? '<p class="lv-about">' + MACRO[s.id] + "</p>" : "") + '<div class="lv-grid">' + rows.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("");
+    return '<section class="blk lv dk-intro"><h3 class="kick lv-h">' + D[0] + tag() + '</h3><p class="lede">' + D[2] + " This desk shows figures only. It has no written read yet, so nothing here says what the numbers mean for a stock.</p></section>" +
+      src.map(function (s) { var rows = s.readings.filter(function (r) { return r.desk === k; }); return '<section class="blk lv"><h3 class="kick lv-h">' + esc(s.name) + when(s) + "</h3>" + (D[3][s.id] ? '<p class="lv-about">' + D[3][s.id] + "</p>" : "") + '<div class="lv-grid">' + rows.map(function (r) { return cell({ r: r, s: s }, false, true); }).join("") + "</div>" + notice(s) + "</section>"; }).join("");
   };
   /* a ticker or a future: the readings tied to it */
   X.tickerLive = function (sym) {

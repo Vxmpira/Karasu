@@ -32,7 +32,9 @@ const money = (n) => { const a = Math.abs(n); return (n < 0 ? "-" : "") + "$" + 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 /* ---------- CFTC Commitments of Traders: who is long and short each futures contract. No key. */
-const COT = [["067651", "/CL", "WTI crude", "energy", /CRUDE|WTI/i], ["023651", "/NG", "Natural gas", "energy", /NAT(URAL)?\.? GAS|HENRY HUB/i], ["057642", "/LE", "Live cattle", "livestock", /LIVE CATTLE/i], ["061641", "/GF", "Feeder cattle", "livestock", /FEEDER CATTLE/i], ["054642", "/HE", "Lean hogs", "livestock", /LEAN HOGS/i]];
+const COT = [["067651", "/CL", "WTI crude", "energy", /CRUDE|WTI/i], ["023651", "/NG", "Natural gas", "energy", /NAT(URAL)?\.? GAS|HENRY HUB/i], ["057642", "/LE", "Live cattle", "livestock", /LIVE CATTLE/i], ["061641", "/GF", "Feeder cattle", "livestock", /FEEDER CATTLE/i], ["054642", "/HE", "Lean hogs", "livestock", /LEAN HOGS/i],
+  // Metals and crops have no futures page of their own yet, so these carry a desk and no ticker.
+  ["088691", "/GC", "Gold", "metals", /GOLD/i, true], ["084691", "/SI", "Silver", "metals", /SILVER/i, true], ["085692", "/HG", "Copper", "metals", /COPPER/i, true], ["002602", "/ZC", "Corn", "crops", /CORN/i, true], ["005602", "/ZS", "Soybeans", "crops", /SOYBEANS/i, true], ["001602", "/ZW", "Wheat", "crops", /WHEAT/i, true]];
 // The report names its columns unevenly (one has a doubled underscore), so each side lists the spellings it may come under.
 const COT_GROUPS = [["Producers", ["prod_merc_positions_long", "prod_merc_positions_long_all"], ["prod_merc_positions_short", "prod_merc_positions_short_all"]], ["Swap dealers", ["swap_positions_long_all", "swap_positions_long"], ["swap__positions_short_all", "swap_positions_short_all", "swap__positions_short", "swap_positions_short"]],
   ["Managed money", ["m_money_positions_long_all"], ["m_money_positions_short_all"]], ["Other reportables", ["other_rept_positions_long", "other_rept_positions_long_all"], ["other_rept_positions_short", "other_rept_positions_short_all"]]];
@@ -45,7 +47,7 @@ const cftc = {
     need(Array.isArray(rows) && rows.length, "CFTC returned no rows for the contract codes asked for.");
     need("m_money_positions_long_all" in rows[0], "CFTC rows have no managed money columns. Columns seen: " + Object.keys(rows[0]).slice(0, 14).join(", "));
     const out = [], missing = [], series = {}, detail = {};
-    for (const [code, sym, name, desk, expect] of COT) {
+    for (const [code, sym, name, desk, expect, noPage] of COT) {
       const r = rows.filter((x) => x.cftc_contract_market_code === code).sort((a, b) => String(b.report_date_as_yyyy_mm_dd).localeCompare(String(a.report_date_as_yyyy_mm_dd)));
       if (!r.length) { missing.push(name); continue; }
       // A code that points at some other market would give a confident wrong number, so the market's own name is checked first.
@@ -53,8 +55,8 @@ const cftc = {
       if (market && !expect.test(market)) { missing.push(`${name} (code ${code} is "${market}")`); continue; }
       const net = (x) => num(x.m_money_positions_long_all) - num(x.m_money_positions_short_all), now = net(r[0]), was = r[1] ? net(r[1]) : null;
       out.push({ key: "cot" + sym, label: `Funds in ${name === "WTI crude" ? name : name.toLowerCase()} futures`, value: now, text: `${fmt(Math.abs(now))} contracts net ${now >= 0 ? "long" : "short"}`,
-        change: was === null ? "" : netMoved(now, was), period: "Week to " + day(r[0].report_date_as_yyyy_mm_dd), desk, sym,
-        note: `${market ? market + ". " : ""}Managed money: ${fmt(num(r[0].m_money_positions_long_all))} long, ${fmt(num(r[0].m_money_positions_short_all))} short. Open interest ${fmt(num(r[0].open_interest_all) || 0)}.` });
+        change: was === null ? "" : netMoved(now, was), period: "Week to " + day(r[0].report_date_as_yyyy_mm_dd), desk, sym: noPage ? undefined : sym,
+        note: `${market ? market.replace(/\.+$/, "") + ". " : ""}Managed money: ${fmt(num(r[0].m_money_positions_long_all))} long, ${fmt(num(r[0].m_money_positions_short_all))} short. Open interest ${fmt(num(r[0].open_interest_all) || 0)}.` });
       // A year of weeks behind the figure, and the week's positions by trader group, for the desks.
       const yr = r.slice(0, 52), iso = (x) => String(x.report_date_as_yyyy_mm_dd).slice(0, 10);
       series["cot" + sym] = yr.map((x) => [iso(x), net(x)]).reverse();
@@ -78,7 +80,7 @@ const usaspending = {
   id: "usaspending", name: "USAspending.gov", env: null, every: 24 * HOUR,
   caveat: "Defense awards reach this source about 90 days late, so the last three months run light for defense contractors.",
   what: "Federal contract dollars by company over the last twelve months",
-  async run({ get, sleep }) {
+  async run({ get, sleep, today }) {
     const out = [], missing = [];
     for (const [sym, name, words] of CONTRACTORS) {
       let best = null;
@@ -94,7 +96,15 @@ const usaspending = {
     }
     need(out.length, "No recipient matched any of the company names searched.");
     out.sort((a, b) => b.value - a.value);
-    return { readings: out, note: missing.length ? "No match for: " + missing.join(", ") : "" };
+    // Contract dollars by the state the work is done in, last 12 months, for the state panels. Kept apart so a problem here costs only the panels.
+    const detail = {}; let stateNote = "";
+    try {
+      const end = today(), start = new Date(end.getTime() - 365 * 24 * HOUR), iso = (d) => d.toISOString().slice(0, 10);
+      const j = await get("https://api.usaspending.gov/api/v2/search/spending_by_geography/", { method: "POST", body: JSON.stringify({ scope: "place_of_performance", geo_layer: "state", filters: { time_period: [{ start_date: iso(start), end_date: iso(end) }], award_type_codes: ["A", "B", "C", "D"] } }) });
+      const by = {}; for (const r of (j && j.results) || []) { const amt = num(r.aggregated_amount); if (/^[A-Z]{2}$/.test(String(r.shape_code)) && amt !== null) by[r.shape_code] = { text: money(amt), perPerson: num(r.per_capita) }; }
+      if (Object.keys(by).length >= 40) detail.stateAwards = { asOf: "12 months to " + day(iso(end)), by }; else stateNote = "Contract dollars by state did not come back complete.";
+    } catch (e) { stateNote = "Contract dollars by state did not load."; }
+    return { readings: out, detail, note: [missing.length ? "No match for: " + missing.join(", ") + "." : "", stateNote].filter(Boolean).join(" ") };
   },
 };
 
@@ -223,6 +233,7 @@ const treasury = {
 
 /* ---------- Bureau of Labor Statistics: jobs and prices. Works with no key; a free key raises the daily limit. */
 const BLS = [["LNS14000000", "US unemployment rate", "level"], ["CES0000000001", "US jobs added in the month", "jobs"], ["CUUR0000SA0", "US inflation, year on year", "yoy"], ["CUUR0000SA0L1E", "US core inflation, year on year", "yoy"], ["CES0500000003", "US hourly pay, year on year", "yoy"]];
+const FIPS = { AL: "01", AK: "02", AZ: "04", AR: "05", CA: "06", CO: "08", CT: "09", DE: "10", DC: "11", FL: "12", GA: "13", HI: "15", ID: "16", IL: "17", IN: "18", IA: "19", KS: "20", KY: "21", LA: "22", ME: "23", MD: "24", MA: "25", MI: "26", MN: "27", MS: "28", MO: "29", MT: "30", NE: "31", NV: "32", NH: "33", NJ: "34", NM: "35", NY: "36", NC: "37", ND: "38", OH: "39", OK: "40", OR: "41", PA: "42", RI: "44", SC: "45", SD: "46", TN: "47", TX: "48", UT: "49", VT: "50", VA: "51", WA: "53", WV: "54", WI: "55", WY: "56" };
 const bls = {
   id: "bls", name: "Bureau of Labor Statistics", env: null, opt: "BLS_API_KEY", every: 12 * HOUR,
   what: "Unemployment, payrolls, inflation and pay, monthly",
@@ -251,7 +262,21 @@ const bls = {
       }
     }
     need(out.length, "BLS answered but no series had usable months.");
-    return { readings: out, series: hist, note: missing.length ? "Left out: " + missing.join(", ") : "" };
+    // Unemployment by state for the state panels: 51 series, asked for in as few requests as the plan allows. Kept apart from the national figures.
+    const detail = {}; let stateNote = "";
+    try {
+      const ids = Object.entries(FIPS).map(([ab, code]) => [ab, `LASST${code}0000000000003`]), size = key ? 50 : 25, by = {};
+      for (let i = 0; i < ids.length; i += size) {
+        const part = ids.slice(i, i + size), b2 = { seriesid: part.map((x) => x[1]), startyear: String(y - 1), endyear: String(y) }; if (key) b2.registrationkey = key;
+        const r = await get(`https://api.bls.gov/publicAPI/${key ? "v2" : "v1"}/timeseries/data/`, { method: "POST", body: JSON.stringify(b2) });
+        for (const [ab, id] of part) {
+          const srs = ((r && r.Results && r.Results.series) || []).find((x) => x.seriesID === id), rows = ((srs && srs.data) || []).filter((d) => /^M(0[1-9]|1[0-2])$/.test(d.period) && num(d.value) !== null).sort((a, b) => Number(b.year) - Number(a.year) || b.period.localeCompare(a.period));
+          if (rows.length) by[ab] = { rate: num(rows[0].value), month: `${rows[0].periodName} ${rows[0].year}`, was: rows[1] ? num(rows[1].value) : null };
+        }
+      }
+      if (Object.keys(by).length >= 40) detail.stateJobs = { by }; else stateNote = "Unemployment by state did not come back complete.";
+    } catch (e) { stateNote = "Unemployment by state did not load."; }
+    return { readings: out, series: hist, detail, note: [missing.length ? "Left out: " + missing.join(", ") + "." : "", stateNote].filter(Boolean).join(" ") };
   },
 };
 
@@ -292,9 +317,11 @@ const nass = {
 /* ---------- Korvus, BlackCrown's futures terminal: the CME futures tape it already carries. Off until KORVUS_URL is set.
  * With KORVUS_KEY the keyed route hands over both boards in one call. Paid accounts are sent the live board and free
  * accounts the delayed one, the same split Korvus makes for its own members. Without the key only the delayed board is read. */
-const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 futures", 2, "macro"], ["MYM", "Dow futures", 0, "macro"], ["M2K", "Russell 2000 futures", 1, "macro"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "macro"], ["ZN", "10-year Treasury note futures", 3, "macro"], ["6E", "Euro futures", 4, "macro"],
+const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 futures", 2, "macro"], ["MYM", "Dow futures", 0, "macro"], ["M2K", "Russell 2000 futures", 1, "macro"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "metals"], ["ZN", "10-year Treasury note futures", 3, "macro"], ["6E", "Euro futures", 4, "macro"],
   // Carried by Korvus for Karasu's own desks. Until Korvus has them on its feed they are simply listed as having no price.
-  ["BZ", "Brent crude futures", 2, "energy", "/BZ"], ["NG", "Natural gas futures", 3, "energy", "/NG"], ["LE", "Live cattle futures", 3, "livestock", "/LE"], ["GF", "Feeder cattle futures", 3, "livestock", "/GF"], ["HE", "Lean hog futures", 3, "livestock", "/HE"]];
+  ["BZ", "Brent crude futures", 2, "energy", "/BZ"], ["NG", "Natural gas futures", 3, "energy", "/NG"], ["LE", "Live cattle futures", 3, "livestock", "/LE"], ["GF", "Feeder cattle futures", 3, "livestock", "/GF"], ["HE", "Lean hog futures", 3, "livestock", "/HE"],
+  // Shown once Korvus streams them: add SI,HG,ZC,ZS,ZW to DATABENTO_EXTRA_ROOTS on the Korvus box.
+  ["SI", "Silver futures", 3, "metals"], ["HG", "Copper futures", 4, "metals"], ["ZC", "Corn futures", 2, "crops"], ["ZS", "Soybean futures", 2, "crops"], ["ZW", "Wheat futures", 2, "crops"]];
 const clock = (sec, secs) => { const d = new Date(sec * 1000), t = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", ...(secs ? { second: "2-digit" } : {}) }).format(d), ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d); return secs ? `${t} ET` : `${day(ymd)}, ${t} ET`; };
 /** One board as readings. A live price says "Live" only while that contract is trading: cattle and hogs keep far shorter
  *  hours than the index futures, so each contract is judged by its own last trade, and a quiet one shows when it last traded. */
@@ -314,7 +341,7 @@ function tape(q, meta, live) {
 }
 const korvus = {
   id: "korvus", name: "Korvus futures feed", env: "KORVUS_URL", key2: "KORVUS_KEY", volatile: true, every: ({ key2 }) => (key2 ? 3000 : 60_000),
-  what: "Index, energy, livestock, gold, rate and euro futures: live for paid accounts, 15 minutes delayed for free ones",
+  what: "Index, energy, livestock, metal, crop, rate and euro futures: live for paid accounts, 15 minutes delayed for free ones",
   caveats: {
     live: "CME futures prices by way of Korvus, BlackCrown's terminal for index futures traders, refreshed every few seconds. Scored news for these markets is on Korvus.",
     delayed: "These prices run 15 minutes behind the market. The paid plan shows them live. Scored news for these markets is on Korvus, BlackCrown's terminal for index futures traders.",
@@ -341,7 +368,38 @@ const korvus = {
   },
 };
 
-export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred];
+/* ---------- World Bank: the size, growth, prices, jobs, people and trade of every country, latest year each publishes. No key. */
+const WB = [["NY.GDP.MKTP.CD", "gdp"], ["NY.GDP.MKTP.KD.ZG", "growth"], ["FP.CPI.TOTL.ZG", "inflation"], ["SL.UEM.TOTL.ZS", "jobless"], ["SP.POP.TOTL", "people"], ["NE.TRD.GNFS.ZS", "trade"]];
+// The map uses short country names. Where the World Bank's differs, its three-letter code says which country is meant.
+const WB_NAME = { USA: "United States", BHS: "Bahamas", BIH: "Bosnia and Herz.", BRN: "Brunei", CAF: "Central African Rep.", COG: "Congo", COD: "Dem. Rep. Congo", CIV: "Côte d'Ivoire", DOM: "Dominican Rep.", EGY: "Egypt", GNQ: "Eq. Guinea", SWZ: "eSwatini", GMB: "Gambia", IRN: "Iran", KOR: "South Korea", PRK: "North Korea", KGZ: "Kyrgyzstan", LAO: "Laos", MKD: "Macedonia", RUS: "Russia", SVK: "Slovakia", SLB: "Solomon Is.", SSD: "S. Sudan", SYR: "Syria", TUR: "Turkey", VEN: "Venezuela", VNM: "Vietnam", YEM: "Yemen", PSE: "Palestine", PRI: "Puerto Rico", CZE: "Czechia", MMR: "Myanmar" };
+const worldbank = {
+  id: "worldbank", name: "World Bank", env: null, every: 24 * HOUR,
+  what: "GDP, growth, inflation, unemployment, population and trade for every country, yearly",
+  async run({ get, sleep }) {
+    const by = {}, missing = []; let world = {};
+    for (const [id, field] of WB) {
+      let rows = [];
+      try { const j = await get(`https://api.worldbank.org/v2/country/all/indicator/${id}?format=json&mrnev=1&per_page=400`); rows = (Array.isArray(j) && Array.isArray(j[1]) && j[1]) || []; } catch { /* counted as missing below */ }
+      let n = 0;
+      for (const r of rows) {
+        const v = num(r.value), iso = String(r.countryiso3code || ""), year = String(r.date || ""); if (v === null || !iso || !/^\d{4}$/.test(year)) continue;
+        if (iso === "WLD") { world[field] = [v, year]; continue; }
+        const name = WB_NAME[iso] || String((r.country && r.country.value) || ""); if (!name) continue;
+        (by[name] ||= {})[field] = [v, year]; n++;
+      }
+      if (n < 50) missing.push(id);
+      await sleep(300);
+    }
+    need(Object.keys(by).length >= 50, "The World Bank returned too few countries to use.");
+    const out = [];
+    if (world.growth) out.push({ key: "wbGrowth", label: "World economy, growth in the year", value: world.growth[0], text: fmt(world.growth[0], 1) + "%", change: "", period: world.growth[1], desk: "macro", note: "Real GDP growth, all countries together." });
+    if (world.inflation) out.push({ key: "wbPrices", label: "World inflation in the year", value: world.inflation[0], text: fmt(world.inflation[0], 1) + "%", change: "", period: world.inflation[1], desk: "macro", note: "Consumer prices, as the World Bank reports them for the world." });
+    if (!out.length) out.push({ key: "wbCount", label: "Countries with figures", value: Object.keys(by).length, text: fmt(Object.keys(by).length), change: "", period: "Latest year each publishes", desk: "macro", note: "" });
+    return { readings: out, detail: { countries: by }, note: missing.length ? "Thin or missing: " + missing.join(", ") : "" };
+  },
+};
+
+export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred, worldbank];
 
 /**
  * Starts the feeds. Returns:

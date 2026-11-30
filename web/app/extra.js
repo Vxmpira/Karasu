@@ -76,6 +76,8 @@
   X.clear = function () { state.ship = null; state.region = null; var r = $("#region"); if (r) r.setAttribute("d", ""); };
   var ST_ADDS = ["State GDP and growth", "Jobs and unemployment", "Population and income", "Energy output and prices", "Crops and livestock", "Federal awards by county", "Ports and trade", "Building permits", "Power grid load", "Storms and disasters", "Every listed company, not only the S&P 500"];
   var CO_ADDS = ["GDP, inflation and rates", "Trade by product and partner", "Companies on its own exchanges", "Central bank decisions", "Government contract awards", "Ports and shipping", "Energy output", "Sanctions and export controls", "News events pinned to places"];
+  /* what a panel still has to add: anything a live source now covers comes off the list */
+  function still(list, kind, name, ab) { var have = X.regionHas ? X.regionHas(kind, name, ab) : []; return list.filter(function (x) { return have.indexOf(x) < 0; }); }
   function minis(a) { return '<div class="minis">' + a.map(function (x) { return "<div><b class=\"num\">" + x[0] + "</b><span>" + x[1] + "</span></div>"; }).join("") + "</div>"; }
   function adds(a) { return '<div class="sec"><h3 class="kick">This panel adds at launch</h3><div class="chips">' + a.map(function (x) { return '<span class="chip" style="border-style:dashed">' + x + "</span>"; }).join("") + '</div><p class="src">Each item maps to an API in the record on the Sources tab.</p></div>'; }
   function ptsHTML(pts, empty) { return '<div class="sec"><h3 class="kick">Data points here</h3>' + (pts.length ? pts.sort(function (a, b) { return (b.hot ? 1 : 0) - (a.hot ? 1 : 0); }).map(function (p) { return X.pointRow(p.id); }).join("") : '<p class="note">' + empty + "</p>") + "</div>"; }
@@ -83,19 +85,19 @@
   function stateHTML(r) {
     var ab = X.POSTAL[r.name], list = coState[ab] || [], pts = P.filter(function (p) { return p.stName === r.name; }), live = pts.filter(function (p) { return p.hot; }).length;
     return '<div class="card"><div class="card-top"><span class="kick">State</span><span class="when">' + ab + "</span></div><h2>" + esc(r.name) + "</h2>" +
-      minis([[coReady ? list.length : "...", "S&amp;P 500 companies based here"], [live, "live data points"], [awardSum(pts), "in awards on the map"]]) +
+      minis([[coReady ? list.length : "...", "S&amp;P 500 companies based here"], [live, "live data points"], [awardSum(pts), "in awards on the map"]]) + (X.regionFacts ? X.regionFacts("state", r.name, ab) : "") +
       ptsHTML(pts, "No data points in " + esc(r.name) + " yet. They appear as feeds connect.") +
       '<div class="sec"><h3 class="kick">Listed companies based here</h3>' + (list.length ? sectorBars(list, "#49D7FF") + '<div style="height:8px"></div>' + coList(list, 8) : '<p class="note">' + (coReady ? "No S&amp;P 500 company is based here. Smaller listed companies arrive with the SEC feed." : "Loading the company list.") + "</p>") +
-      '<p class="src">S&amp;P 500 members only for now, from a public list. The SEC feed adds every listed company in the state.</p></div>' + adds(ST_ADDS) + "</div>";
+      '<p class="src">S&amp;P 500 members only for now, from a public list. The SEC feed adds every listed company in the state.</p></div>' + adds(still(ST_ADDS, "state", r.name, ab)) + "</div>";
   }
   function countryHTML(r) {
     var us = r.name === "United States", list = coCountry[r.name] || [], pts = P.filter(function (p) { return p.country === r.name; }), live = pts.filter(function (p) { return p.hot; }).length;
     return '<div class="card"><div class="card-top"><span class="kick">Country</span></div><h2>' + esc(r.name) + "</h2>" +
-      minis([[coReady ? fmt(list.length) : "...", us ? "companies on US exchanges" : "companies listed in the US"], [live, "live data points"], [pts.length - live, "points planned"]]) +
+      minis([[coReady ? fmt(list.length) : "...", us ? "companies on US exchanges" : "companies listed in the US"], [live, "live data points"], [pts.length - live, "points planned"]]) + (X.regionFacts ? X.regionFacts("country", r.name) : "") +
       (us ? '<p class="note">Zoom in and select a state for its companies and data points.</p>' : "") +
       ptsHTML(pts, "No data points in " + esc(r.name) + " yet. They appear as feeds connect.") +
       '<div class="sec"><h3 class="kick">' + (us ? "Largest listed companies" : "Companies from here listed in the US") + "</h3>" + (list.length ? sectorBars(list, "#49D7FF") + '<div style="height:8px"></div>' + coList(list, 8) : '<p class="note">' + (coReady ? "None on US exchanges. Companies on its own exchanges arrive with the listings feed." : "Loading the company list.") + "</p>") +
-      '<p class="src">US exchange listings only, from a public list snapshot. Country labels come from that list and some are out of date.</p></div>' + adds(CO_ADDS) + "</div>";
+      '<p class="src">US exchange listings only, from a public list snapshot. Country labels come from that list and some are out of date.</p></div>' + adds(still(CO_ADDS, "country", r.name)) + "</div>";
   }
 
   /* ================= ships ================= */
