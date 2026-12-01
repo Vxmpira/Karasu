@@ -228,6 +228,8 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
   .scroller tr{display:block;padding:14px 16px;border-bottom:1px solid var(--rule)}
   .scroller tr:last-child{border-bottom:0}
   .scroller td{display:block;border:0;padding:2px 0}
+  .scroller table,.scroller tbody{display:block;width:100%}
+  .scroller td.s{white-space:normal;overflow-wrap:anywhere}
   .scroller td:first-child{font:600 17px var(--display)}
 }
 @media (max-width:640px){
@@ -326,4 +328,11 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
   .adm-tools input{max-width:none;flex:1 1 100%}
   .adm-count{margin-left:0}
   .adm-gate form{padding:22px}
+}
+/* the smallest phones: the signed-in header (Account, Open the terminal) has to fit beside the mark */
+@media (max-width:400px){
+  .top .wrap{gap:8px}
+  .top .right{gap:10px}
+  .top .right .btn.sm{padding:8px 10px;font-size:12.5px;white-space:nowrap}
+  .top .right .txt{font-size:14px}
 }
