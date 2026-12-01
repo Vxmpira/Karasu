@@ -11,7 +11,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const readCookie = (req) => { const m = /(?:^|;\s*)karasu_admin=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; };
 
-export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus = () => ({ live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null }), feeds, reader, mail, info, started = Date.now(), runWait = 8000 }) {
+export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus = () => ({ live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null }), feeds, reader, mail, backups = null, alerts = null, info, started = Date.now(), runWait = 8000 }) {
   const r = express.Router(), sessions = new Map(), tryOk = limiter(8, 15 * 60_000);
   const token = String(env.ADMIN_TOKEN || ""), enabled = token.length >= MIN_TOKEN;
   const setCookie = (req, res, value, seconds) => res.append("Set-Cookie", `${COOKIE}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.secure ? "; Secure" : ""}`);
@@ -87,7 +87,7 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus 
     if (req.body.handled) store.data.handled[req.params.id] = new Date().toISOString(); else delete store.data.handled[req.params.id];
     store.save(); res.json({ ok: true, handled: store.data.handled[req.params.id] || null });
   });
-  r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: shipStatus(), feeds: feeds ? feeds.status() : [], reader: reader ? reader.status() : null, mail: mail ? mail.status() : null, owners: store.owners ? store.owners.size : 0 }));
+  r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: shipStatus(), feeds: feeds ? feeds.status() : [], reader: reader ? reader.status() : null, mail: mail ? mail.status() : null, backups: backups ? backups.status() : null, alerts: alerts ? alerts.status() : null, owners: store.owners ? store.owners.size : 0 }));
   // Runs one feed now, so a new key can be checked without waiting for its timer. A source can take minutes to answer, which is longer
   // than the web server in front will hold a request open, so this waits a few seconds and then answers that the run is still going.
   r.post("/feeds/:id/run", need, async (req, res) => {
@@ -97,6 +97,13 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus 
     const out = await Promise.race([job, new Promise((ok) => setTimeout(ok, runWait, late))]);
     if (out === late) { const row = feeds.status().find((f) => f.id === req.params.id); return row ? res.json({ feed: row, started: true }) : gone(); }
     return out ? res.json({ feed: out }) : gone();
+  });
+  // Copies of the accounts and messages, and the alert channel.
+  r.post("/backup", need, (req, res) => { if (!backups) return res.status(404).json({ error: "Backups are not set up." }); const out = backups.run({ force: true }); return out.ok ? res.json({ made: out.made, backups: backups.status() }) : res.status(500).json({ error: "The backup failed: " + out.error }); });
+  r.post("/alerts/test", need, async (req, res) => {
+    if (!alerts || !alerts.on) return res.status(400).json({ error: "Alerts are off. " + (alerts && alerts.missing ? (alerts.missing === "ALERT_WEBHOOK_URL" ? "Add ALERT_WEBHOOK_URL to .env on the server." : alerts.missing + ".") : "") });
+    const out = await alerts.post("**Test from the Karasu admin page.** Alerts are wired to this channel. Failures and recoveries will show up here.");
+    return out.ok ? res.json({ ok: true, alerts: alerts.status() }) : res.status(502).json({ error: "Discord did not take the message: " + out.reason });
   });
   // The reader. Write now starts one desk and answers at once, because a model can take minutes: the page asks again for the result.
   r.post("/reader/:desk/run", need, (req, res) => {

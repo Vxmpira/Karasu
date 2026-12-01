@@ -8,7 +8,8 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url))), src = p
 const read = (...p) => fs.readFileSync(path.join(...p), "utf8");
 const box = { window: {} }; vm.runInNewContext(read(web, "app", "data.js"), box);
 const K = box.window.KARASU, companies = JSON.parse(read(web, "app", "companies.json")).rows.length;
-const n = { points: String(K.points.length), live: String(K.points.filter((p) => p.hot).length), companies: companies.toLocaleString("en-US"), sources: String(K.sources.length), latest_when: K.feed[0][0], latest_text: K.feed[0][2] };
+// Only points that carry a source and a date are shown anywhere, so they are the only ones counted.
+const n = { points: String(K.points.filter((p) => p.hot).length), live: String(K.points.filter((p) => p.hot).length), companies: companies.toLocaleString("en-US"), sources: String(K.sources.length), latest_when: K.feed[0][0], latest_text: K.feed[0][2] };
 const fill = (s, vars) => s.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : m));
 const layout = read(src, "layout.html"), css = read(src, "site.css"), js = read(src, "site.js"), stone = read(src, "stone.js"), admin = read(src, "admin.js");
 const pages = fs.readdirSync(path.join(src, "pages")).filter((f) => f.endsWith(".html")).map((f) => { const raw = read(src, "pages", f), m = /^<!--(\{.*?\})-->\n?/.exec(raw); return { ...JSON.parse(m[1]), body: fill(raw.slice(m[0].length), n) }; });

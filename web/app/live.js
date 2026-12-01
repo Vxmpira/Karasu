@@ -71,7 +71,7 @@
         p.live = true; p.hot = true; p.when = MON[t.getUTCMonth()] + " " + ord(t.getUTCDate()); p.detail = def.detail(hit.r); p.what = what; p.src = hit.s.name + " · " + low(hit.r.period); p.tied = def.tied.map(function (s) { return [s]; }); changed = true;
       } else if (p.live) { p.hot = false; delete p.live; changed = true; }
     });
-    if (changed) { X.draw(); X.renderLayers(); if (X.renderFeed) X.renderFeed(); }
+    if (changed) { if (X.sift) X.sift(); X.draw(); X.renderLayers(); if (X.renderFeed) X.renderFeed(); }
     return changed;
   }
 
@@ -92,7 +92,7 @@
   /* ---------- what is connected: the header badge and the Sources pipeline ---------- */
   var STAGE = { "Trader positioning": "cftc", "Federal contract awards": "usaspending", "Oil and gas inventories": "eia", "Cattle, hogs, poultry and dairy": "nass", "Real-time exchange prices": "korvus", "Company results and filings": "sec", "Country economies": "worldbank" };
   X.liveStage = function (row) { if (row[0] === "Ship positions") return X.ships && X.ships.mode() === "live" ? "live" : row[5]; var id = STAGE[row[0]]; return id && (has(id) || (!sample && (X.extras || []).indexOf(id) >= 0)) ? "live" : row[5]; };
-  function badge() { var chip = document.querySelector(".samplechip"); if (!chip || sample || !F.length) return; var n = F.length + (X.ships && X.ships.mode() === "live" ? 1 : 0); chip.textContent = "Early access · " + n + " live sources"; chip.title = "The map's written data points are entered by hand from named sources. These sources update on their own."; }
+  function badge() { var chip = document.querySelector(".samplechip"); if (!chip || sample || !F.length) return; var n = F.length + (X.ships && X.ships.mode() === "live" ? 1 : 0); chip.textContent = n + " live sources"; chip.title = "Sources that update on their own. Every data point names its source and its date."; }
 
   /* ---------- state and country panels: the latest figures for the place ---------- */
   function big(n) { var a = Math.abs(n); return a >= 1e12 ? (n / 1e12).toFixed(2) + "T" : a >= 1e9 ? (n / 1e9).toFixed(1) + "B" : a >= 1e6 ? (n / 1e6).toFixed(1) + "M" : a >= 1e3 ? Math.round(n / 1e3) + "K" : String(Math.round(n)); }

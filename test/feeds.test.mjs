@@ -14,7 +14,7 @@ test("dates read as calendar days", () => { assert.equal(day("2026-11-21"), "Nov
 test("keyless feeds run, keyed feeds wait for their key, and readings are plain facts", async () => {
   const dir = tmp(), calls = [];
   const f = startFeeds({ env: {}, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {} });
-  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false], ["worldbank", true]]);
+  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false], ["worldbank", true], ["census", false]]);
   assert.equal((await f.run("eia")).tried, null); assert.equal(calls.length, 0);
   const c = await f.run("cftc"); assert.equal(c.ok, true); assert.equal(c.readings, 4); assert.match(c.note, /Natural gas/);
   const funds = f.public()[0].readings; assert.deepEqual(funds.map((r) => [r.key, r.desk, r.sym]), [["cot/CL", "energy", "/CL"], ["cot/LE", "livestock", "/LE"], ["cot/GC", "metals", undefined], ["cot/ZC", "crops", undefined]], "metals and crops carry a desk and no futures page");
@@ -59,7 +59,7 @@ test("the terminal gets readings only when signed in, and the owner can run a fe
   await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
   const ran = await adm.post("/api/admin/feeds/cftc/run", {}); assert.equal(ran.json.feed.ok, true);
   assert.equal((await adm.post("/api/admin/feeds/nope/run", {})).status, 404);
-  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred", "worldbank"]);
+  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred", "worldbank", "census"]);
   assert.ok(keys.keys.find((k) => k.id === "eia").signup.startsWith("https://www.eia.gov/"));
   assert.equal((await c.get("/api/feeds")).json.sources[0].id, "cftc");
   s.close();
@@ -266,4 +266,27 @@ test("Run now answers within seconds even when a source takes minutes, and the r
     const again = (await c.post("/api/admin/feeds/slow/run", {}, tok)).json;
     assert.equal(again.started, true);
   } finally { await wait(450); s.close(); }
+});
+
+test("the Census feed reads the newest published month of port trade and sets it against a year earlier", async () => {
+  const calls = [], f = startFeeds({ env: { CENSUS_API_KEY: "census-key-000" }, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "karasu-feed-")), fetchFn: fake(calls), auto: false, pause: async () => {}, today: NOW });
+  const row = await f.run("census"); assert.equal(row.ok, true, row.error);
+  const r = Object.fromEntries(f.public({ paid: true }).find((s) => s.id === "census").readings.map((x) => [x.key, x]));
+  // Oct 2026 is not out on Nov 29th (a 204 with no body), so the feed steps back to September
+  assert.ok(calls.some((u) => u.includes("/imports/porths") && u.includes("time=2026-10")) && calls.some((u) => u.includes("time=2025-09")));
+  assert.ok(calls.filter((u) => u.includes("api.census.gov")).every((u) => u.includes("get=PORT,PORT_NAME,") && u.includes("key=census-key-000")));
+  assert.deepEqual([r["census/imp"].text, r["census/imp"].change, r["census/imp"].period, r["census/imp"].desk], ["$100.0B", "up 11.1% on the year", "Sep 2026", "goods"]);
+  assert.equal(r["census/exp"].text, "$60.0B");
+  assert.deepEqual([r["census/box"].text, r["census/boxwt"].text, r["census/boxwt"].change], ["$52.5B", "8.60M tonnes", "up 11.1% on the year"]);
+  assert.deepEqual([r["census/box/la"].label, r["census/box/la"].text], ["Los Angeles: containerized imports", "$18.0B"], "the seaport, not the airport of the same city");
+  assert.deepEqual([r["census/imp/lrd"].label, r["census/imp/lrd"].text], ["Laredo: imports", "$17.0B"]);
+  assert.equal(Object.keys(r).length, 10); assert.match(row.note, /revises earlier months/);
+  // a key that was never activated gets a plain reason, and the key is not in it
+  const bad = startFeeds({ env: { CENSUS_API_KEY: "census-not-activated" }, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "karasu-feed-")), fetchFn: fake(), auto: false, pause: async () => {}, today: NOW });
+  const b = await bad.run("census"); assert.equal(b.ok, false); assert.match(b.error, /key is not valid.*activated from the email/); assert.ok(!b.error.includes("census-not-activated"));
+  // Census turns down the container fields: the feed falls back to the two fields its guide documents, and says so
+  const lean = startFeeds({ env: { CENSUS_API_KEY: "census-lean-key" }, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "karasu-feed-")), fetchFn: fake(), auto: false, pause: async () => {}, today: NOW });
+  const l = await lean.run("census"); assert.equal(l.ok, true, l.error); assert.match(l.note, /turned down the container fields/);
+  const lr = Object.fromEntries(lean.public({ paid: true }).find((s) => s.id === "census").readings.map((x) => [x.key, x]));
+  assert.deepEqual([lr["census/imp"].text, lr["census/imp/la"].text, lr["census/box"]], ["$100.0B", "$20.0B", undefined]);
 });

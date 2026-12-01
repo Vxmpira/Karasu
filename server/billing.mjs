@@ -32,13 +32,15 @@ export function startBilling({ env = process.env, store, log = console.log, fetc
   const owner = (u) => Boolean(store.owners && store.owners.has(u.email));
   const home = (req) => String(env.PUBLIC_URL || "").trim().replace(/\/+$/, "") || `https://${req.get("host")}`;
 
+  // The last thing that went wrong on each side, for the owner's alerts. Cleared by the next thing that goes right.
+  const trouble = { api: null, hook: null };
   async function stripe(path, params) {
     let res;
     try { res = await fetchFn(API + path, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(flat(params)).toString(), signal: AbortSignal.timeout(15_000) }); }
-    catch { throw new Error("Stripe could not be reached. Try again in a moment."); }
+    catch { trouble.api = { at: now(), text: "Stripe could not be reached." }; throw new Error("Stripe could not be reached. Try again in a moment."); }
     const j = await res.json().catch(() => null);
-    if (!res.ok || !j) { log(`[billing] Stripe said ${res.status}: ${String(j && j.error && j.error.message || "").slice(0, 160)}`); throw new Error("Stripe turned the request down. Nothing was charged."); }
-    return j;
+    if (!res.ok || !j) { log(`[billing] Stripe said ${res.status}: ${String(j && j.error && j.error.message || "").slice(0, 160)}`); trouble.api = { at: now(), text: `Stripe said ${res.status}: ${String(j && j.error && j.error.message || "").slice(0, 160)}` }; throw new Error("Stripe turned the request down. Nothing was charged."); }
+    trouble.api = null; return j;
   }
 
   // ---- the webhook: Stripe tells us what happened, and only this changes a plan ----
@@ -67,11 +69,16 @@ export function startBilling({ env = process.env, store, log = console.log, fetc
   function webhook(req, res) {
     if (!whsec) return res.status(503).json({ error: "Billing is not set up." });
     const raw = Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
-    if (!verify(raw, req.get("stripe-signature"), whsec, now())) return res.status(400).json({ error: "Bad signature." });
+    if (!verify(raw, req.get("stripe-signature"), whsec, now())) {
+      // Anyone can post junk here, so only a request that carries Stripe's header counts as a sign that the signing secret is wrong.
+      if (req.get("stripe-signature")) trouble.hook = { at: now(), text: "An event from Stripe failed its signature check, so it was ignored. If the signing secret was changed in Stripe, STRIPE_WEBHOOK_SECRET in .env has to match it. Until it does, payments will not move accounts to paid." };
+      return res.status(400).json({ error: "Bad signature." });
+    }
     let ev; try { ev = JSON.parse(raw); } catch { return res.status(400).json({ error: "Not JSON." }); }
     const seen = (store.data.stripeEvents ||= []);
     if (seen.includes(ev.id)) return res.json({ received: true, duplicate: true });
-    const outcome = apply(ev); seen.push(ev.id); if (seen.length > 300) seen.splice(0, seen.length - 300);
+    const outcome = apply(ev); seen.push(ev.id);
+    trouble.hook = outcome === "no account" ? { at: now(), text: `Stripe sent ${ev.type} for a customer that matches no account here. Someone may have paid without being moved to paid. Check the customer in Stripe.` } : null; if (seen.length > 300) seen.splice(0, seen.length - 300);
     store.save(); if (outcome !== "ignored") log(`[billing] ${ev.type}: ${outcome}`);
     res.json({ received: true });
   }
@@ -104,5 +111,5 @@ export function startBilling({ env = process.env, store, log = console.log, fetc
   });
 
   if (on) log(`[billing] on. Plans: ${Object.keys(prices).filter((k) => prices[k]).join(", ")}.`);
-  return { on, missing, plans, webhook, routes: r, status: () => ({ on, missing, plans: plans() }) };
+  return { on, missing, plans, webhook, routes: r, status: () => ({ on, missing, plans: plans(), trouble: { ...trouble } }) };
 }

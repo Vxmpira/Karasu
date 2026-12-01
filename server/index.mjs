@@ -6,6 +6,8 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { Fleet } from "./fleet.mjs";
 import { startAis } from "./ais.mjs";
+import { startBackups } from "./backup.mjs";
+import { startAlerts } from "./alerts.mjs";
 import { Store } from "./store.mjs";
 import { authRoutes, readCookie, limiter } from "./auth.mjs";
 import { adminRoutes } from "./admin.mjs";
@@ -31,7 +33,7 @@ export function loadTerminalData(file = path.join(appDir, "data.js")) {
   for (const d of Object.values(free.desks)) { d.read = { label: "", tone: "flat", weight: "", horizon: "", text: "" }; d.checks = []; }
   free.feed = free.feed.map((f) => [f[0], f[1], f[2], "flat", "", f[5]]);
   const js = (plan, k) => `window.KARASU_PLAN=${JSON.stringify(plan)};window.KARASU=${JSON.stringify(k)};`;
-  const info = { points: paid.points.length, live: paid.points.filter((p) => p.hot).length, tickers: Object.keys(paid.tickers).length, sources: paid.sources.length, latest: paid.feed[0] ? { when: paid.feed[0][0], text: paid.feed[0][2] } : null };
+  const info = { points: paid.points.filter((p) => p.hot).length, live: paid.points.filter((p) => p.hot).length, tickers: Object.keys(paid.tickers).length, sources: paid.sources.length, latest: paid.feed[0] ? { when: paid.feed[0][0], text: paid.feed[0][2] } : null };
   return { paid: js("paid", paid), free: js("free", free), info };
 }
 
@@ -86,10 +88,41 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.set("trust proxy", "loopback"); // nginx sits in front on the same machine
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
+  // Which layers are fed right now, for the public coverage table. Names only: no figures and nothing about accounts.
+  app.get("/api/coverage", (req, res) => {
+    const live = feeds.status().filter((f) => f.on && f.ok && (Array.isArray(f.readings) ? f.readings.length : f.readings)).map((f) => f.id);
+    if (shipView() === "live") live.push("ships");
+    if (filings.status().tickers) live.push("sec");
+    res.set("Cache-Control", "public, max-age=60").json({ live });
+  });
   app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, view: shipView(), reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
   // Stripe signs the exact bytes it sends, so this route takes the body raw and sits ahead of everything that parses JSON.
   app.post("/api/stripe/webhook", express.raw({ type: () => true, limit: "1mb" }), billing.webhook);
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  // ---- copies of what cannot be rebuilt, and a word to the owner when something breaks ----
+  const quiet = feedOptions.auto === false;
+  const backups = startBackups({ env, dataDir, storeFile, store, log, auto: !quiet });
+  // A file that is there while the server runs and gone after a clean stop. Finding it at start means the last run died.
+  const runMark = path.join(dataDir, ".running"); let died = false;
+  if (!quiet) { try { died = fs.existsSync(runMark); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(runMark, new Date().toISOString()); } catch { /* a read-only folder is the disk check's business */ } }
+  const cleanStop = () => { try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
+  const MINUTE = 60_000, cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+  const watch = () => {
+    const items = [];
+    for (const f of feeds.status()) if (f.on) items.push({ key: "feed:" + f.id, bad: f.ok === false, what: `The ${f.name} feed`, why: f.error, hold: 20 * MINUTE, then: "Karasu keeps showing its last good figures and tries again on its own." });
+    const s = shipStatus();
+    if (s.reason !== "no key") items.push({ key: "ships", bad: !s.live, since: s.downSince || undefined, what: "The ship feed", why: s.why ? cap(s.why) + "." : "", hold: 15 * MINUTE, then: "Ships stay on the map at their last known positions. Karasu keeps trying on its own." });
+    const m = mail.status();
+    if (m.on) items.push({ key: "mail", bad: Boolean(m.last && m.last.ok === false), what: "Mail", why: m.last && m.last.reason, then: "Confirmation and password reset emails are not going out." });
+    const b = billing.status();
+    if (b.on) { items.push({ key: "stripe-api", bad: Boolean(b.trouble.api), what: "Stripe checkout", why: b.trouble.api && b.trouble.api.text, hold: 10 * MINUTE }); items.push({ key: "stripe-hook", bad: Boolean(b.trouble.hook), what: "The Stripe webhook", why: b.trouble.hook && b.trouble.hook.text }); }
+    const k = backups.status(); items.push({ key: "backup", bad: Boolean(k.error), what: "The daily backup", why: k.error && k.error.text, then: "Accounts are not being copied. Older copies are kept." });
+    try { const d = fs.statfsSync(dataDir), free = d.bavail * d.bsize, all = d.blocks * d.bsize; items.push({ key: "disk", bad: free < 500 * 2 ** 20 || free < all * 0.05, what: "Free disk space on the server", why: `${Math.round(free / 2 ** 20)} MB free of ${(all / 2 ** 30).toFixed(1)} GB.`, hold: 10 * MINUTE, then: "When the disk fills, accounts can no longer be saved." }); } catch { /* not every system can say */ }
+    return items;
+  };
+  const alerts = startAlerts({ env, log, site: env.PUBLIC_URL || "", auto: !quiet, watch, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.alerts || {}) });
+  if (died && alerts.on) alerts.post(`**Karasu restarted after stopping without warning** (${(env.PUBLIC_URL || "Karasu").replace(/^https?:\/\//, "")})\nThe last run did not shut down cleanly: a crash, a kill or the machine going down. It is running again now. \`sudo journalctl -u karasu -n 80\` shows what happened.`).catch(() => {});
+
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
   app.use("/api", authRoutes({ store, env, dataDir, billing, mail }));
 
   // Everything below this line in /api needs an account.
@@ -159,14 +192,45 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // The admin page is only a sign-in form until the owner token is given. Nothing on it is data.
   app.get(["/admin", "/admin.html"], (req, res) => res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }).sendFile(path.join(web, "admin.html")));
 
+  // ---- search engines and link previews ----
+  // The pages are built once and know nothing of the address they are served at, so the tags that need a full address
+  // (canonical link, preview image) are added here from PUBLIC_URL. A legal page that still has a blank in it is kept
+  // out of search results and out of the sitemap until the blank is filled.
+  const origin = /^https?:\/\//.test(env.PUBLIC_URL || "") ? env.PUBLIC_URL.replace(/\/+$/, "") : "";
+  const PUBLIC_PAGES = { "/": "index.html", "/signup": "signup.html", "/login": "login.html", "/contact": "contact.html", "/terms": "terms.html", "/privacy": "privacy.html", "/disclosure": "disclosure.html" };
+  const attr = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const shared = {};
+  for (const [route, file] of Object.entries(PUBLIC_PAGES)) {
+    let html; try { html = fs.readFileSync(path.join(web, file), "utf8"); } catch { continue; }
+    const title = (/<title>([^<]*)<\/title>/.exec(html) || [])[1] || "Karasu", desc = (/<meta name="description" content="([^"]*)"/.exec(html) || [])[1] || "";
+    const draft = /\[[A-Z][A-Z ,]{3,40}\]/.test(html.replace(/<script[\s\S]*?<\/script>/g, "")); // a blank such as [EFFECTIVE DATE] is still in the page
+    const tags = [draft ? '<meta name="robots" content="noindex">' : "", origin ? `<link rel="canonical" href="${origin}${route === "/" ? "/" : route}">` : "",
+      '<meta property="og:type" content="website">', '<meta property="og:site_name" content="Karasu">', `<meta property="og:title" content="${attr(title)}">`, `<meta property="og:description" content="${attr(desc)}">`,
+      origin ? `<meta property="og:url" content="${origin}${route === "/" ? "/" : route}">` : "", origin ? `<meta property="og:image" content="${origin}/img/og.jpg">` : "",
+      origin ? '<meta property="og:image:width" content="1200">' : "", origin ? '<meta property="og:image:height" content="630">' : "", '<meta name="twitter:card" content="summary_large_image">'].filter(Boolean).join("\n");
+    shared[route] = { html: html.replace("</title>", "</title>\n" + tags), draft };
+  }
+  app.get(Object.keys(shared).flatMap((r) => (r === "/" ? ["/", "/index.html"] : [r, r + ".html"])), (req, res) => {
+    const page = shared[req.path === "/index.html" ? "/" : req.path.replace(/\.html$/, "")];
+    res.set("Cache-Control", "public, max-age=300").type("html").send(page.html);
+  });
+  app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(
+    ["User-agent: *", "Allow: /", "Disallow: /app/", "Disallow: /api/", "Disallow: /admin", "Disallow: /account", "Disallow: /forgot", "Disallow: /reset", ...(origin ? ["", `Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n"));
+  app.get("/sitemap.xml", (req, res) => {
+    if (!origin) return res.status(404).type("text/plain").send("Set PUBLIC_URL to publish a sitemap.");
+    const urls = Object.keys(shared).filter((r) => !shared[r].draft && r !== "/login").map((r) => `  <url><loc>${origin}${r === "/" ? "/" : r}</loc></url>`).join("\n");
+    res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+  });
+  app.get(["/forgot", "/reset", "/forgot.html", "/reset.html"], (req, res, next) => { res.set("X-Robots-Tag", "noindex"); next(); });
+
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds, filings, reader, billing, mail, saveFleet, saveFleetNow };
+  return { app, fleet, ais, store, feeds, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3010);
-  const { app, ais, store, saveFleetNow } = createApp();
+  const { app, ais, store, saveFleetNow, cleanStop } = createApp();
   app.listen(port, "127.0.0.1", () => console.log(`[karasu] listening on 127.0.0.1:${port}. Ships: ${ais.reason}.`));
-  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { store.flush(); saveFleetNow(); process.exit(0); });
+  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { store.flush(); saveFleetNow(); cleanStop(); process.exit(0); });
 }

@@ -421,7 +421,66 @@ const worldbank = {
   },
 };
 
-export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred, worldbank];
+/* ---------- US Census Bureau: goods trade through every US port, monthly. Key required.
+   Two calls a month in the form the Census guide documents: every port's total for one month, imports then exports.
+   A seaport is read by the containers that cross it, a land port by everything that does. Ports are matched by name,
+   because the name is what the answer carries. A month that is not out yet answers 204 with nothing in it. */
+const CENSUS = "https://api.census.gov/data/timeseries/intltrade";
+const PORTS = [["la", /^LOS ANGELES,?\s+CA/i, "Los Angeles", "sea"], ["lb", /^LONG BEACH,?\s+CA/i, "Long Beach", "sea"], ["nwk", /^NEWARK,?\s+NJ/i, "Newark, New Jersey", "sea"],
+  ["sav", /^SAVANNAH,?\s+GA/i, "Savannah", "sea"], ["hou", /^HOUSTON,?\s+TX/i, "Houston", "sea"], ["lrd", /^LAREDO,?\s+TX/i, "Laredo", "land"]];
+const census = {
+  id: "census", name: "US Census Bureau", env: "CENSUS_API_KEY", every: 24 * HOUR,
+  what: "Goods trade through US ports: imports, exports and containers, monthly",
+  async run({ getText, key, sleep, today }) {
+    const monthBack = (n) => { const t = today(); return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - n, 1)).toISOString().slice(0, 7); };
+    const yearBefore = (m) => `${Number(m.slice(0, 4)) - 1}${m.slice(4)}`;
+    let lean = false; // true once Census has turned down the fuller list of fields, so only the documented two are asked for
+    /** One month, every port. Returns a Map of port code to its row, or null when the month is not published yet. */
+    const ask = async (flow, month) => {
+      const total = flow === "imports" ? "GEN_VAL_MO" : "ALL_VAL_MO";
+      const call = (fields) => getText(`${CENSUS}/${flow}/porths?get=PORT,PORT_NAME,${fields}&time=${month}&key=${encodeURIComponent(key)}`);
+      let text;
+      if (!lean) { try { text = await call(`${total},VES_VAL_MO,CNT_VAL_MO,CNT_WGT_MO`); } catch (e) { if (!/answered 400/.test(e.message)) throw e; lean = true; } }
+      if (lean) text = await call(total);
+      text = String(text || "").trim(); if (!text) return null;
+      let rows; try { rows = JSON.parse(text); } catch { throw new Error(/invalid key/i.test(text) ? "Census says the key is not valid. A new key only works after it is activated from the email Census sends." : "Census did not answer with data: " + text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)); }
+      need(Array.isArray(rows) && rows.length > 1 && Array.isArray(rows[0]), "Census answered in a shape this feed does not know.");
+      const at = Object.fromEntries(rows[0].map((h, i) => [h, i])), ports = new Map();
+      need(at.PORT !== undefined && at[total] !== undefined, "Census left out the port or the value column.");
+      for (const r of rows.slice(1)) {
+        const row = { port: String(r[at.PORT]), name: String(r[at.PORT_NAME] ?? ""), val: num(r[at[total]]) ?? 0, box: at.CNT_VAL_MO === undefined ? null : num(r[at.CNT_VAL_MO]) ?? 0, boxKg: at.CNT_WGT_MO === undefined ? null : num(r[at.CNT_WGT_MO]) ?? 0 };
+        const had = ports.get(row.port); if (!had || row.val > had.val) ports.set(row.port, row); // if a port comes back more than once, its total is the largest row
+      }
+      return ports;
+    };
+    /** The whole country: Census's own total row when it sends one, otherwise every port added up. */
+    const all = (ports, f) => { const t = [...ports.values()].find((r) => r.port === "-" || /^TOTAL/i.test(r.name)); if (t && f === "val") return t.val; let n = 0; for (const r of ports.values()) if (r.port !== "-" && !/^TOTAL/i.test(r.name)) n += r[f] || 0; return n; };
+    const find = (ports, re) => (ports ? [...ports.values()].find((r) => re.test(r.name)) : null) || null;
+
+    let month = null, imp = null;
+    for (let back = 1; back <= 5 && !imp; back++) { month = monthBack(back); imp = await ask("imports", month); await sleep(300); }
+    need(imp, "Census has published no port figures for the last five months.");
+    const exp = await ask("exports", month); await sleep(300);
+    const was = yearBefore(month), impWas = await ask("imports", was); await sleep(300); const expWas = await ask("exports", was);
+    const yoy = (now, then) => (then ? moved((now / then - 1) * 100, 1, "%", "on the year") : ""), period = monthOf(month), out = [], missing = [];
+    const add = (key, label, value, text, change, note) => out.push({ key: "census/" + key, label, value, text, change, period, desk: "goods", note });
+    add("imp", "US goods imports", all(imp, "val"), money(all(imp, "val")), impWas ? yoy(all(imp, "val"), all(impWas, "val")) : "", "Everything that entered through every US port in the month, by value.");
+    if (exp) add("exp", "US goods exports", all(exp, "val"), money(all(exp, "val")), expWas ? yoy(all(exp, "val"), all(expWas, "val")) : "", "Everything that left through every US port in the month, by value.");
+    if (!lean) {
+      add("box", "Containerized imports, all ports", all(imp, "box"), money(all(imp, "box")), impWas ? yoy(all(imp, "box"), all(impWas, "box")) : "", "The value of imports that arrived by ship in containers.");
+      const kg = all(imp, "boxKg"), kgWas = impWas ? all(impWas, "boxKg") : 0;
+      if (kg) add("boxwt", "Containerized import weight, all ports", kg / 1e9, fmt(kg / 1e9, 2) + "M tonnes", yoy(kg, kgWas), "Shipping weight of containerized imports. Weight does not move with prices, so it is the cleaner measure of volume.");
+    }
+    for (const [id, re, label, kind] of PORTS) {
+      const now = find(imp, re), then = find(impWas, re); if (!now) { missing.push(label); continue; }
+      if (kind === "land" || lean) add("imp/" + id, `${label}: imports`, now.val, money(now.val), then ? yoy(now.val, then.val) : "", kind === "land" ? "A land port: trucks and rail from Mexico. All goods, by value." : "All goods through the port, by value.");
+      else add("box/" + id, `${label}: containerized imports`, now.box, money(now.box), then ? yoy(now.box, then.box) : "", "The value of imports that arrived at this port by ship in containers.");
+    }
+    return { readings: out, note: [missing.length ? "No port by this name in the answer: " + missing.join(", ") : "", lean ? "Census turned down the container fields, so ports show all goods by value." : "", "Census revises earlier months as late filings arrive."].filter(Boolean).join(". ").replace(/\.\./g, ".") };
+  },
+};
+
+export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred, worldbank, census];
 
 /**
  * Starts the feeds. Returns:
