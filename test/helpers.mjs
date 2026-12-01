@@ -7,7 +7,7 @@ export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Starts the app on a free port with an in-memory store. Returns helpers for making requests as a browser would. */
 export async function boot(env = {}, opts = {}) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "karasu-test-"));
+  const dataDir = opts.dataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "karasu-test-"));
   const made = createApp({ env, log() {}, storeFile: opts.storeFile ?? null, dataDir, feedOptions: opts.feedOptions ?? { auto: false } });
   const srv = await new Promise((res) => { const s = made.app.listen(0, "127.0.0.1", () => res(s)); });
   const base = `http://127.0.0.1:${srv.address().port}`;

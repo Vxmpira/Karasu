@@ -58,7 +58,7 @@ async function ship(open, feed, env = {}, ais = quick) {
   open.push(s.close); const c = s.client(); await c.post("/api/auth/signup", account()); return { s, c };
 }
 
-test("when the feed drops, the last real positions are served as held, with their time, and then none", tidy(async (open) => {
+test("when the feed drops, every ship stays where it last reported, served as held with its time", tidy(async (open) => {
   const feed = await fakeFeed(open, (ws) => { ws.send(POS(538006090, "FRONT ALTA", 25.2, 56.4, 0)); ws.send(STATIC(538006090, "FRONT ALTA", 80)); ws.send(POS(211000001, "ELBE", 25.25, 56.45, 11)); });
   const { s, c } = await ship(open, feed);
   assert.ok(await until(() => s.ais.live && s.fleet.ships.size === 2));
@@ -69,7 +69,7 @@ test("when the feed drops, the last real positions are served as held, with thei
   const held = (await c.get("/api/ships?bbox=50,20,60,30")).json;
   assert.equal(held.live, false); assert.equal(held.held, true);
   assert.deepEqual(held.ships.map((x) => x.name).sort(), ["ELBE", "FRONT ALTA"]);                          // the same two real ships, nothing added
-  assert.ok(held.at <= before && held.at > before - 5000); assert.equal(held.until, held.at + 60 * 60_000); // an hour by default
+  assert.ok(held.at <= before && held.at > before - 5000); assert.equal(held.until, held.at + 72 * 60 * 60_000); // as long as a ship is remembered
   const near = (await c.get("/api/ships/near?lat=25.2&lon=56.4&km=80")).json;
   assert.deepEqual([near.live, near.held, near.at, near.tanker.n, near.other.n], [false, true, held.at, 1, 1]);
   assert.equal((await c.get("/api/health")).json.ships.view, "held");
@@ -109,3 +109,43 @@ test("a provider that refuses new connections is given more room before the next
   assert.ok(s.ais.status().retryAt - Date.now() > 4000, "the next try is seconds away at the least, not at once");
   await wait(400); assert.equal(hits, 1); assert.equal(s.ais.connects, 1);
 }));
+
+test("the ship picture survives a restart: every ship comes back where it was last heard, even with the provider still away", tidy(async (open) => {
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "karasu-fleet-"));
+  const feed = await fakeFeed(open, (ws) => { ws.send(POS(538006090, "FRONT ALTA", 25.2, 56.4, 0)); ws.send(STATIC(538006090, "FRONT ALTA", 80)); ws.send(POS(211000001, "ELBE", 25.25, 56.45, 11)); });
+  const env = { AISSTREAM_API_KEY: "test-key", AISSTREAM_URL: `ws://127.0.0.1:${feed.address().port}` };
+  const one = await boot(env, { dataDir, feedOptions: { auto: false, ais: quick } }); open.push(one.close);
+  const c1 = one.client(); await c1.post("/api/auth/signup", account());
+  assert.ok(await until(() => one.ais.live && one.fleet.ships.size === 2));
+  const was = (await c1.get("/api/ships?bbox=50,20,60,30")).json.ships;
+  feed.gone();                                                      // the provider goes away...
+  assert.ok(await until(() => fs.existsSync(path.join(dataDir, "fleet.json"))), "the picture is saved the moment the feed drops");
+  one.close();                                                      // ...and then the server restarts
+
+  const two = await boot(env, { dataDir, feedOptions: { auto: false, ais: quick } }); open.push(two.close);
+  const c2 = two.client(); await c2.post("/api/auth/signup", account(2));
+  assert.equal(two.ais.live, false); assert.equal(two.fleet.ships.size, 2);
+  const now = (await c2.get("/api/ships?bbox=50,20,60,30")).json;
+  assert.equal(now.live, false); assert.equal(now.held, true);
+  assert.deepEqual(now.ships, was);                                 // the same ships, the same positions, the same times: nothing moved, nothing invented
+  assert.equal((await c2.get("/api/ships/538006090")).json.dest, "FUJAIRAH");
+  // a saved picture that is too old, or not ours, puts nothing back
+  const { Fleet } = await import("../server/fleet.mjs");
+  const old = new Fleet(); assert.equal(old.load(JSON.parse(fs.readFileSync(path.join(dataDir, "fleet.json"), "utf8")), Date.now() + 73 * 3_600_000), 0);
+  assert.equal(new Fleet().load({ v: 1, ships: [{ id: "not-a-ship", ts: Date.now(), lat: 1, lon: 1 }, { id: "538006090", ts: Date.now(), lat: "x", lon: 1 }, null] }), 0);
+  assert.equal(new Fleet().load({ ships: was }), 0);
+}));
+
+test("time the feed was away is recorded, so ships are not called silent for hours nobody was listening", async () => {
+  const { Fleet } = await import("../server/fleet.mjs");
+  const f = new Fleet(), t0 = Date.UTC(2026, 11, 1, 6, 0, 0), msg = (mmsi) => JSON.parse(POS(mmsi, "X", 25.2, 56.4, 0));
+  f.apply(msg(538006090), t0); f.apply(msg(211000001), t0 + 30_000);            // half a minute apart: an ordinary pause
+  assert.deepEqual(f.gaps, []);
+  f.apply(msg(211000001), t0 + 30_000 + 7 * 3_600_000);                          // seven hours of nothing at all: the feed was away
+  assert.deepEqual(f.gaps, [[t0 + 30_000, t0 + 30_000 + 7 * 3_600_000]]);
+  const back = new Fleet(); back.load(f.dump(), t0 + 8 * 3_600_000);
+  assert.deepEqual(back.gaps, f.gaps); assert.equal(back.lastAt, f.lastAt); assert.equal(back.ships.size, 2);
+  back.prune(t0 + 78 * 3_600_000); assert.equal(back.ships.size, 1); assert.equal(back.gaps.length, 1); // the ship not heard since 6:00 is past the drop window, the other is not
+  back.prune(t0 + 80 * 3_600_000); assert.equal(back.ships.size, 0); assert.deepEqual(back.gaps, []);  // and old outages are forgotten with them
+});

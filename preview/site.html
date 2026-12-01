@@ -466,7 +466,7 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 <li>Information can be late, incomplete or wrong, even when the source is official.</li>
 <li>During early access some figures are entered by hand from their sources. Each data point shows its source and date.</li>
 <li>Ship positions come from shore stations. A ship can go unreported in mid-ocean or when its transmitter is off. A ship's draught does not by itself show whether it is loaded.</li>
-<li>Every ship on the map is a real position from the ship feed. If the feed drops, the map shows the last positions it sent, marked with their time, and after that no ships until it returns. It never shows made-up ships.</li>
+<li>Every ship on the map is a real position from the ship feed. If the feed drops, each ship stays where it last reported, marked as last known with its time, until the feed returns. A position older than three days is removed. The map never shows made-up ships.</li>
 <li>Prices are delayed or end of day.</li>
 </ul>
 <h2>Risk</h2>
@@ -973,9 +973,10 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     if (s.live) return '<span class="st-ok">Live</span> ' + (full ? "Positions are arriving. " + fmt(s.tracked) + " ships tracked." + drops : fmt(s.tracked) + " ships tracked");
     var why = s.why ? s.why.charAt(0).toUpperCase() + s.why.slice(1) + "." : s.reason ? s.reason.charAt(0).toUpperCase() + s.reason.slice(1) + "." : "";
     var retry = s.retryAt ? " Trying again " + (s.retryAt - Date.now() < 15000 ? "now" : "in " + Math.max(1, Math.round((s.retryAt - Date.now()) / 1000)) + " seconds") + "." : "";
-    var seen = s.view === "held" ? " Customers see the last real positions, from " + clockAt(s.lastAt) + ", marked with that time" + (s.holdMinutes ? ". After " + s.holdMinutes + " minutes without the feed they see no ships" : "") + "."
+    var hold = s.holdMinutes >= 120 ? Math.round(s.holdMinutes / 60) + " hours" : s.holdMinutes + " minutes";
+    var seen = s.view === "held" ? " Customers see every ship where it last reported, up to " + clockAt(s.lastAt) + ", drawn dimmer and marked as last known" + (s.holdMinutes ? ". A ship is removed " + hold + " after its last position" : "") + "."
       : " Customers see no ships until it returns" + (s.lastAt ? ". The last position arrived " + clockAt(s.lastAt) : "") + ".";
-    if (!full) return '<span class="st-no">' + (s.view === "held" ? "Reconnecting" : "Off") + "</span> " + esc(s.view === "held" ? "Showing the last real positions, from " + clockAt(s.lastAt) : why || "Reconnecting");
+    if (!full) return '<span class="st-no">' + (s.view === "held" ? "Reconnecting" : "Off") + "</span> " + esc(s.view === "held" ? "Ships held where they last reported, " + clockAt(s.lastAt) : why || "Reconnecting");
     return '<span class="st-no">' + (s.view === "held" ? "Reconnecting" : "Off") + "</span> " + esc(why + retry + seen + drops) +
       '<br><span style="display:block;margin-top:8px;opacity:.75">The positions come from aisstream.io, a free service with no uptime promise. Karasu reconnects on its own and never fills a gap with made-up ships.</span>';
   }
