@@ -378,6 +378,7 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
     <p class="hello" data-hello></p><h1 style="font-size:36px">Your account</h1>
     <section class="sec" id="profile"><h2>Profile</h2>
       <dl class="kv"><dt>Email</dt><dd data-me="email">...</dd><dt>Member since</dt><dd data-me="since">...</dd></dl>
+      <p class="fine" data-verify hidden></p>
       <form data-form="name" novalidate><label>Name<input type="text" name="name" id="acct-name" autocomplete="name" maxlength="80"></label><p class="msg" role="alert"></p><button class="btn sm" type="submit">Save name</button></form></section>
     <section class="sec" id="plan"><h2>Plan</h2>
       <dl class="kv"><dt>Current plan</dt><dd><span class="pill" data-me="plan">...</span></dd><dt>Includes</dt><dd data-me="includes">...</dd></dl>
@@ -477,6 +478,20 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 <h2>Contact</h2>
 <p>BlackCrownVxJ.LLC, <a href="mailto:BlackCrownVxJ.LLC@outlook.com">BlackCrownVxJ.LLC@outlook.com</a>, or use the <a href="/contact">contact page</a>.</p>
 </div></div>
+
+</div>
+<div class="pg" data-path="/forgot" data-title="Reset your Karasu password" hidden>
+<div class="split">
+  <div class="side"><p class="kick">Forgot it?</p><h1 style="margin-top:14px">Get back in.</h1><p class="lede">Enter the email on your account. If it has one, a link to choose a new password is sent to it. The link works for one hour.</p><p class="aside">A crow caches food in hundreds of places and finds most of them again. Passwords are harder.</p></div>
+  <div class="main">
+    <form data-form="forgot" novalidate>
+      <label>Email<input type="email" name="email" id="forgot-email" autocomplete="email" required></label>
+      <p class="msg" role="alert"></p>
+      <button class="btn pri" type="submit">Send the link</button>
+    </form>
+    <p class="alt">Remembered it? <a href="/login">Log in</a>.</p>
+  </div>
+</div>
 
 </div>
 <div class="pg" data-path="/" data-title="Karasu: the real-world events behind a ticker" hidden>
@@ -615,7 +630,7 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
       <button class="btn pri" type="submit">Log in</button>
     </form>
     <p class="alt">New here? <a href="/signup">Create a free account</a>.</p>
-    <p class="alt">Forgot your password? Email <a href="mailto:BlackCrownVxJ.LLC@outlook.com">BlackCrownVxJ.LLC@outlook.com</a> from the address on your account and we will reset it.</p>
+    <p class="alt">Forgot your password? <a href="/forgot">Reset it by email</a>.</p>
   </div>
 </div>
 
@@ -656,6 +671,20 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 <h2>Contact</h2>
 <p>BlackCrownVxJ.LLC, <a href="mailto:BlackCrownVxJ.LLC@outlook.com">BlackCrownVxJ.LLC@outlook.com</a>, or use the <a href="/contact">contact page</a>.</p>
 </div></div>
+
+</div>
+<div class="pg" data-path="/reset" data-title="Choose a new Karasu password" hidden>
+<div class="split">
+  <div class="side"><p class="kick">Almost there</p><h1 style="margin-top:14px">Choose a new password.</h1><p class="lede">Use at least 10 characters. Every device signed in to this account is signed out when the password changes.</p></div>
+  <div class="main">
+    <form data-form="reset" novalidate>
+      <label>New password<input type="password" name="password" id="reset-password" autocomplete="new-password" minlength="10" required></label>
+      <p class="msg" role="alert"></p>
+      <button class="btn pri" type="submit">Save and log in</button>
+    </form>
+    <p class="alt">Link expired? <a href="/forgot">Ask for a new one</a>.</p>
+  </div>
+</div>
 
 </div>
 <div class="pg" data-path="/signup" data-title="Create a Karasu account" hidden>
@@ -794,6 +823,14 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     var wl = $("[data-wl]"); wl.textContent = "";
     if (!rows.length) { var li0 = document.createElement("li"); li0.innerHTML = "<small>Nothing perched here yet. Press Watch on a ticker, ship or data point in the terminal.</small>"; wl.appendChild(li0); }
     rows.forEach(function (r) { var li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("small"), x = document.createElement("button"); a.textContent = r[1]; b.textContent = r[2]; x.type = "button"; x.textContent = "Remove"; x.onclick = function () { me.watch[r[0]] = me.watch[r[0]].filter(function (v) { return v !== r[1]; }); api("PUT", "/api/watchlist", me.watch).then(paint); }; li.appendChild(a); li.appendChild(b); li.appendChild(x); wl.appendChild(li); });
+    /* the email on the account: confirmed or not, with a way to send the link again */
+    var vf = $("[data-verify]");
+    if (vf) {
+      var q = /[?&]verified=([01])/.exec(location.search);
+      if (u.verified) { vf.hidden = !q; vf.textContent = "Email confirmed. Thank you."; }
+      else if (cfg && cfg.mail) { vf.hidden = false; vf.textContent = (q && q[1] === "0" ? "That link has expired or was already used. " : "This email is not confirmed yet. Look for our message in your inbox. "); var rs = document.createElement("button"); rs.type = "button"; rs.className = "btn sm"; rs.style.marginLeft = "6px"; rs.dataset.do = "verify"; rs.textContent = "Send the link again"; vf.appendChild(rs); }
+      else vf.hidden = true;
+    }
     var up0 = $("[data-upgrade]"), bl = bill && bill.billing, dayOf = function (ms) { var d = new Date(ms), n = d.getDate(), th = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"; return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + n + th + ", " + d.getFullYear(); };
     if (paid) {
       var line = "You are on the paid plan. Thank you.";
@@ -822,6 +859,8 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     login: function (f, v) { return api("POST", "/api/auth/login", { email: v.email, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field || "password"); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = nextPath(); }); },
     signup: function (f, v) { return api("POST", "/api/auth/signup", { name: v.name, email: v.email, password: v.password, agree: v.agree }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = TERMINAL; }); },
     contact: function (f, v) { return api("POST", "/api/contact", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Thank you. Your message is with us and a person will reply by email.", "ok"); }); },
+    forgot: function (f, v) { if (PREVIEW) { say(f, "On the live site a link is sent to that address.", "ok"); return Promise.resolve(); } return api("POST", "/api/auth/forgot", { email: v.email }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "If that email has an account, a link is on its way. It works for one hour. Check the spam folder too.", "ok"); }); },
+    reset: function (f, v) { var t = (/[?&]token=([0-9a-f]{64})/.exec(location.search) || [])[1]; if (!t) { say(f, "This page needs the link from the email. Ask for a new one below.", "err"); return Promise.resolve(); } return api("POST", "/api/auth/reset", { token: t, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } location.href = "/account"; }); },
     name: function (f, v) { return api("PATCH", "/api/me", { name: v.name }).then(function (r) { if (r.ok) { me.user = r.data.user; say(f, "Saved.", "ok"); } else say(f, r.data.error, "err"); }); },
     password: function (f, v) { return api("POST", "/api/me/password", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Password changed.", "ok"); }); },
     "delete": function (f, v) { return api("DELETE", "/api/me", { password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } me = null; go("/"); paint(); }); }
@@ -830,6 +869,10 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     var f = e.target.closest("form[data-form]"); if (!f) return; e.preventDefault();
     var b = $("button[type=submit]", f); say(f, ""); b.disabled = true;
     FORMS[f.dataset.form](f, vals(f)).then(function () { b.disabled = false; });
+  });
+  document.addEventListener("click", function (e) {
+    var v = e.target.closest("[data-do='verify']"); if (!v) return;
+    v.disabled = true; api("POST", "/api/auth/verify/send", {}).then(function (r) { v.textContent = r.ok ? "Sent. Check your inbox" : "Not sent"; if (!r.ok) { var m = document.createElement("span"); m.className = "msg err"; m.textContent = " " + ((r.data && r.data.error) || "Try again in a few minutes."); v.parentNode.appendChild(m); } });
   });
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-do='checkout'],[data-do='portal']"); if (!b) return;
@@ -897,7 +940,7 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     if (url === "/messages" && method === "GET") return ok({ messages: demo.messages });
     m = /^\/messages\/(\w+)$/.exec(url);
     if (m) { var g = demo.messages.filter(function (x) { return x.id === m[1]; })[0]; g.handled = body.handled ? new Date().toISOString() : null; return ok({ ok: true, handled: g.handled }); }
-    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader });
+    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader, mail: { on: true, missing: [], last: null } });
     m = /^\/reader\/(\w+)\/(run|pull)$/.exec(url);
     if (m) { var dk = demo.reader.desks.filter(function (x) { return x.id === m[1]; })[0]; if (m[2] === "pull") { dk.read = null; dk.paused = true; dk.last = { at: Date.now(), ok: false, reason: "Pulled by the owner. It stays down until Write now is pressed." }; return ok({ desk: dk, reader: demo.reader }); } dk.paused = false; dk.last = { at: Date.now(), ok: true, reason: "Published." }; dk.read = { label: "Sample read", tone: "flat", text: "A sample. On the live site Crown writes this from the desk's figures.", when: "just now", at: Date.now() }; return ok({ started: true, reader: demo.reader }); }
     m = /^\/feeds\/(\w+)\/run$/.exec(url);
@@ -923,6 +966,11 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
   function agoShort(ms) { if (!ms) return "never"; var m = (Date.now() - ms) / 60000; return m < 2 ? "just now" : m < 90 ? Math.round(m) + " minutes ago" : m < 2880 ? Math.round(m / 60) + " hours ago" : Math.round(m / 1440) + " days ago"; }
   var yes = '<span class="st-ok">Set</span>', nope = '<span class="st-no">Missing</span>';
   /* the reader: Crown writes each desk's read and approves it. This table shows what is published, why a draft was not, and lets the owner write or pull one */
+  /* outgoing mail: on or off, and whether the last message went out */
+  function mailHTML(m) {
+    if (!m) return "";
+    return '<h3 class="adm-h">Mail</h3><p class="fine" style="max-width:80ch;margin-top:0">' + (m.on ? "On. Karasu can send the links that confirm an address and reset a password." + (m.last ? (m.last.ok ? " The last message went out " + agoShort(m.last.at) + "." : ' <span class="st-no">Last send failed</span>' + esc(m.last.reason) + ", " + agoShort(m.last.at) + ".") : " Nothing has been sent since the last restart.") : "Off. Missing in .env on the server: " + esc(m.missing.join(", ")) + ". Until it is on, the forgot-password page tells people to write in.") + "</p>";
+  }
   function readerHTML(rd) {
     if (!rd) return "";
     var last = function (x) { return x.busy ? "Writing now" : !x.last ? "Not tried yet" : (x.last.ok ? '<span class="st-ok">Published</span>' : '<span class="st-no">Not published</span>' + esc(x.last.reason)) + ' <span class="s">' + agoShort(x.last.at) + "</span>"; };
@@ -964,7 +1012,7 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
         '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
         feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours * 60 < 1 ? Math.round(f.everyHours * 3600) + " seconds" : f.everyHours < 1 ? (Math.round(f.everyHours * 60) === 1 ? "minute" : Math.round(f.everyHours * 60) + " minutes") : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
-        readerHTML(d.reader) +
+        readerHTML(d.reader) + mailHTML(d.mail) +
         '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
         '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
         '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';

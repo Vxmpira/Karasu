@@ -13,6 +13,7 @@ import { startFeeds } from "./feeds.mjs";
 import { startFilings } from "./filings.mjs";
 import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
+import { startMail } from "./mail.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -47,6 +48,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const reader = startReader({ env, dataDir, log, feeds, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.readerFirst ? { first: feedOptions.readerFirst } : {}) });
   // Stripe sells the paid plan and its webhook is the only thing that changes a plan. Off until its settings are in .env.
   const billing = startBilling({ env, store, log, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}) });
+  // Mail for confirming an address and resetting a password. Off until its SMTP settings are in .env.
+  const mail = startMail({ env, log, transport: feedOptions.mailTransport || null });
   const apis = JSON.parse(fs.readFileSync(path.join(appDir, "apis.json"), "utf8"));
   const data = loadTerminalData();
   const app = express();
@@ -57,8 +60,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
   // Stripe signs the exact bytes it sends, so this route takes the body raw and sits ahead of everything that parses JSON.
   app.post("/api/stripe/webhook", express.raw({ type: () => true, limit: "1mb" }), billing.webhook);
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
-  app.use("/api", authRoutes({ store, env, dataDir, billing }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, mail, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  app.use("/api", authRoutes({ store, env, dataDir, billing, mail }));
 
   // Everything below this line in /api needs an account.
   const signedIn = (req) => store.userFor(readCookie(req));
@@ -125,7 +128,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds, filings, reader, billing };
+  return { app, fleet, ais, store, feeds, filings, reader, billing, mail };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

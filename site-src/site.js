@@ -65,6 +65,14 @@
     var wl = $("[data-wl]"); wl.textContent = "";
     if (!rows.length) { var li0 = document.createElement("li"); li0.innerHTML = "<small>Nothing perched here yet. Press Watch on a ticker, ship or data point in the terminal.</small>"; wl.appendChild(li0); }
     rows.forEach(function (r) { var li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("small"), x = document.createElement("button"); a.textContent = r[1]; b.textContent = r[2]; x.type = "button"; x.textContent = "Remove"; x.onclick = function () { me.watch[r[0]] = me.watch[r[0]].filter(function (v) { return v !== r[1]; }); api("PUT", "/api/watchlist", me.watch).then(paint); }; li.appendChild(a); li.appendChild(b); li.appendChild(x); wl.appendChild(li); });
+    /* the email on the account: confirmed or not, with a way to send the link again */
+    var vf = $("[data-verify]");
+    if (vf) {
+      var q = /[?&]verified=([01])/.exec(location.search);
+      if (u.verified) { vf.hidden = !q; vf.textContent = "Email confirmed. Thank you."; }
+      else if (cfg && cfg.mail) { vf.hidden = false; vf.textContent = (q && q[1] === "0" ? "That link has expired or was already used. " : "This email is not confirmed yet. Look for our message in your inbox. "); var rs = document.createElement("button"); rs.type = "button"; rs.className = "btn sm"; rs.style.marginLeft = "6px"; rs.dataset.do = "verify"; rs.textContent = "Send the link again"; vf.appendChild(rs); }
+      else vf.hidden = true;
+    }
     var up0 = $("[data-upgrade]"), bl = bill && bill.billing, dayOf = function (ms) { var d = new Date(ms), n = d.getDate(), th = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"; return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + n + th + ", " + d.getFullYear(); };
     if (paid) {
       var line = "You are on the paid plan. Thank you.";
@@ -93,6 +101,8 @@
     login: function (f, v) { return api("POST", "/api/auth/login", { email: v.email, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field || "password"); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = nextPath(); }); },
     signup: function (f, v) { return api("POST", "/api/auth/signup", { name: v.name, email: v.email, password: v.password, agree: v.agree }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = TERMINAL; }); },
     contact: function (f, v) { return api("POST", "/api/contact", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Thank you. Your message is with us and a person will reply by email.", "ok"); }); },
+    forgot: function (f, v) { if (PREVIEW) { say(f, "On the live site a link is sent to that address.", "ok"); return Promise.resolve(); } return api("POST", "/api/auth/forgot", { email: v.email }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "If that email has an account, a link is on its way. It works for one hour. Check the spam folder too.", "ok"); }); },
+    reset: function (f, v) { var t = (/[?&]token=([0-9a-f]{64})/.exec(location.search) || [])[1]; if (!t) { say(f, "This page needs the link from the email. Ask for a new one below.", "err"); return Promise.resolve(); } return api("POST", "/api/auth/reset", { token: t, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } location.href = "/account"; }); },
     name: function (f, v) { return api("PATCH", "/api/me", { name: v.name }).then(function (r) { if (r.ok) { me.user = r.data.user; say(f, "Saved.", "ok"); } else say(f, r.data.error, "err"); }); },
     password: function (f, v) { return api("POST", "/api/me/password", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Password changed.", "ok"); }); },
     "delete": function (f, v) { return api("DELETE", "/api/me", { password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } me = null; go("/"); paint(); }); }
@@ -101,6 +111,10 @@
     var f = e.target.closest("form[data-form]"); if (!f) return; e.preventDefault();
     var b = $("button[type=submit]", f); say(f, ""); b.disabled = true;
     FORMS[f.dataset.form](f, vals(f)).then(function () { b.disabled = false; });
+  });
+  document.addEventListener("click", function (e) {
+    var v = e.target.closest("[data-do='verify']"); if (!v) return;
+    v.disabled = true; api("POST", "/api/auth/verify/send", {}).then(function (r) { v.textContent = r.ok ? "Sent. Check your inbox" : "Not sent"; if (!r.ok) { var m = document.createElement("span"); m.className = "msg err"; m.textContent = " " + ((r.data && r.data.error) || "Try again in a few minutes."); v.parentNode.appendChild(m); } });
   });
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-do='checkout'],[data-do='portal']"); if (!b) return;

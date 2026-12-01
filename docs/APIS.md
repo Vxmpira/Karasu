@@ -57,7 +57,7 @@ Public data. These can be built without anything from the owner.
 | Treasury sanctions lists | Sanctioned people, companies and ships | All layers, Ships |  | To build |  |  |
 | UK Contracts Finder | UK government contract awards | Contracts |  | To build |  |  |
 | EU Tenders Electronic Daily | European Union and member state contract awards | Contracts |  | To build | Nov 24th, 2026 | Searching published notices needs no key or account. |
-| Amazon SES | Password reset emails and copies of contact form messages | Accounts | `MAIL_FROM` | To build |  | Uses the mail setup the brand site already has in us-east-2. Until this is built, contact messages are saved on the server and password resets are done by hand. |
+| Amazon SES | The emails that confirm an address and reset a password | Accounts | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Built | Dec 1st, 2026 | Built Dec 1st, 2026. Sent over SMTP through Amazon SES, the same way Crown sends, so the four SMTP values can be copied from Crown's crown.env. MAIL_FROM must be an address on a domain SES has verified. Until these are set, sign-up works without a confirmation email and the forgot-password page tells people to write in. Needs npm ci once on the server for the mail library. Not yet run against the real SES. |
 | Admin token | Signs the owner in to the admin page | Accounts | `ADMIN_TOKEN` | Built |  | Not an outside service. A long random value you make up and keep private. |
 | Owner accounts | Keeps the owner's own account on the paid plan | Accounts | `OWNER_EMAILS` | Built | Nov 29th, 2026 | Not an outside service. One or more emails, separated by commas. It grants the paid plan only, never the admin page. |
 

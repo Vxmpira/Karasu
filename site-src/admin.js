@@ -44,7 +44,7 @@
     if (url === "/messages" && method === "GET") return ok({ messages: demo.messages });
     m = /^\/messages\/(\w+)$/.exec(url);
     if (m) { var g = demo.messages.filter(function (x) { return x.id === m[1]; })[0]; g.handled = body.handled ? new Date().toISOString() : null; return ok({ ok: true, handled: g.handled }); }
-    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader });
+    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader, mail: { on: true, missing: [], last: null } });
     m = /^\/reader\/(\w+)\/(run|pull)$/.exec(url);
     if (m) { var dk = demo.reader.desks.filter(function (x) { return x.id === m[1]; })[0]; if (m[2] === "pull") { dk.read = null; dk.paused = true; dk.last = { at: Date.now(), ok: false, reason: "Pulled by the owner. It stays down until Write now is pressed." }; return ok({ desk: dk, reader: demo.reader }); } dk.paused = false; dk.last = { at: Date.now(), ok: true, reason: "Published." }; dk.read = { label: "Sample read", tone: "flat", text: "A sample. On the live site Crown writes this from the desk's figures.", when: "just now", at: Date.now() }; return ok({ started: true, reader: demo.reader }); }
     m = /^\/feeds\/(\w+)\/run$/.exec(url);
@@ -70,6 +70,11 @@
   function agoShort(ms) { if (!ms) return "never"; var m = (Date.now() - ms) / 60000; return m < 2 ? "just now" : m < 90 ? Math.round(m) + " minutes ago" : m < 2880 ? Math.round(m / 60) + " hours ago" : Math.round(m / 1440) + " days ago"; }
   var yes = '<span class="st-ok">Set</span>', nope = '<span class="st-no">Missing</span>';
   /* the reader: Crown writes each desk's read and approves it. This table shows what is published, why a draft was not, and lets the owner write or pull one */
+  /* outgoing mail: on or off, and whether the last message went out */
+  function mailHTML(m) {
+    if (!m) return "";
+    return '<h3 class="adm-h">Mail</h3><p class="fine" style="max-width:80ch;margin-top:0">' + (m.on ? "On. Karasu can send the links that confirm an address and reset a password." + (m.last ? (m.last.ok ? " The last message went out " + agoShort(m.last.at) + "." : ' <span class="st-no">Last send failed</span>' + esc(m.last.reason) + ", " + agoShort(m.last.at) + ".") : " Nothing has been sent since the last restart.") : "Off. Missing in .env on the server: " + esc(m.missing.join(", ")) + ". Until it is on, the forgot-password page tells people to write in.") + "</p>";
+  }
   function readerHTML(rd) {
     if (!rd) return "";
     var last = function (x) { return x.busy ? "Writing now" : !x.last ? "Not tried yet" : (x.last.ok ? '<span class="st-ok">Published</span>' : '<span class="st-no">Not published</span>' + esc(x.last.reason)) + ' <span class="s">' + agoShort(x.last.at) + "</span>"; };
@@ -111,7 +116,7 @@
         '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
         feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours * 60 < 1 ? Math.round(f.everyHours * 3600) + " seconds" : f.everyHours < 1 ? (Math.round(f.everyHours * 60) === 1 ? "minute" : Math.round(f.everyHours * 60) + " minutes") : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
-        readerHTML(d.reader) +
+        readerHTML(d.reader) + mailHTML(d.mail) +
         '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
         '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
         '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';
