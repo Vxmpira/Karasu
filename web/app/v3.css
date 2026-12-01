@@ -366,9 +366,10 @@ tr.fd-live td:nth-child(3){color:var(--mute)}
 /* a data point's effect line wraps instead of pushing its page sideways */
 .effline{flex-wrap:wrap;min-width:0}
 .dp>div{min-width:0}
-/* on a phone a long tag wraps under its entry instead of widening the feed */
+/* on a phone each feed cell is a line of its own. The tag keeps the 1% width it has in the table unless told otherwise,
+   which left it a sliver: it either ran off the side or, once allowed to wrap, stood one letter per line */
 @media (max-width:920px){
-  .fd td.tg{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  .fd td.tg{width:auto;max-width:none;white-space:normal;overflow-wrap:break-word}
 }
 
 /* ---------- the reader: a read Crown wrote, the note that says so, and the figures under it ---------- */
