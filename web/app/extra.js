@@ -104,7 +104,7 @@
   var cv = $("#shipc"), ctx = cv.getContext("2d"), dpr = Math.min(2, window.devicePixelRatio || 1);
   /* Five states. On the live site only real positions are ever drawn:
        wait  nothing asked for yet            live  the feed is sending
-       held  the feed dropped; these are the last real positions, shown with their time
+       held  the feed dropped; every ship stays at the last position it sent, drawn dimmer and marked with its time
        off   nothing recent enough to show, so no ships
      "sim" is the made-up fleet for the preview that has no server behind it. The live site never uses it. */
   var served = !!window.KARASU_PLAN;
@@ -138,7 +138,12 @@
   }
   /* While the feed is down nobody is hearing any ship, so silence is measured to the feed's last message, not to now. */
   function feedNow() { return mode === "held" && liveInfo ? liveInfo.at : Date.now(); }
-  function isQuiet(s) { return s.quiet || (!s.sim && s.ts && feedNow() - s.ts > 6 * 3.6e6); }
+  /* Time between two moments when the feed itself was away. A ship is not silent for hours nobody was listening. */
+  function away(from, to) { var g = (liveInfo && liveInfo.gaps) || [], t = 0; for (var i = 0; i < g.length; i++) { var a = Math.max(from, g[i][0]), b = Math.min(to, g[i][1]); if (b > a) t += b - a; } return t; }
+  function isQuiet(s) { if (s.quiet) return true; if (s.sim || !s.ts) return false; var t = feedNow(); return t - s.ts - away(s.ts, t) > 6 * 3.6e6; }
+  /* A position counts as live while it is fresh. Past ten minutes it is the last known position, whatever the feed is doing. */
+  var skew = 0; /* this device's clock against the server's, measured on each live answer, so a wrong clock here cannot age the ships */
+  function isFresh(s) { return mode === "live" && s.ts && Date.now() - skew - s.ts < 6e5; }
   function drawShips() {
     var t = state.t, d = X.dims(); if (!t || !d.W) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, d.W, d.H);
@@ -151,9 +156,10 @@
       var b = proj([s.lon, s.lat]), x = b[0] * t.k + t.x, y = b[1] * t.k + t.y;
       s.sx = x; s.sy = y; s.vis = x > -8 && x < d.W + 8 && y > -8 && y < d.H + 8; if (!s.vis) continue; n++;
       var c = COL[s.type] || GREY, sel = state.ship && state.ship.id === s.id;
-      ctx.fillStyle = c; ctx.strokeStyle = c; ctx.globalAlpha = s.type === "Tanker" || s.type === "Cargo" ? .95 : .6;
+      var al = (s.type === "Tanker" || s.type === "Cargo" ? .95 : .6) * (mode === "held" ? .5 : 1);
+      ctx.fillStyle = c; ctx.strokeStyle = c; ctx.globalAlpha = al;
       if (rel < 2.2 && !sel) { ctx.fillRect(x - 1.1, y - 1.1, 2.2, 2.2); }
-      else if (s.sog < .5) { ctx.beginPath(); ctx.arc(x, y, sz * .55, 0, 6.2832); ctx.globalAlpha = .35; ctx.fill(); ctx.globalAlpha = .95; ctx.lineWidth = 1.2; ctx.stroke(); }
+      else if (s.sog < .5) { ctx.beginPath(); ctx.arc(x, y, sz * .55, 0, 6.2832); ctx.globalAlpha = al * .37; ctx.fill(); ctx.globalAlpha = al; ctx.lineWidth = 1.2; ctx.stroke(); }
       else { var a = ((s.hdg != null && s.hdg < 360 ? s.hdg : s.cog) || 0) * Math.PI / 180; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(0, -sz * 1.25); ctx.lineTo(sz * .7, sz * .85); ctx.lineTo(0, sz * .45); ctx.lineTo(-sz * .7, sz * .85); ctx.closePath(); ctx.fill(); ctx.restore(); }
       ctx.globalAlpha = 1;
       if (isQuiet(s) && rel >= 2.2) { ctx.strokeStyle = "#E8C77F"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x, y, sz + 3.5, 0, 6.2832); ctx.stroke(); }
@@ -166,7 +172,7 @@
   }
   function statLine(n) {
     if (mode === "live") return '<b style="--c:#35E08F">Ships live</b> · ' + fmt(n) + " in view" + (liveInfo ? " of " + fmt(liveInfo.total) + " tracked · updated " + ago(liveInfo.at) : "");
-    if (mode === "held") return "<b>Ship feed reconnecting</b> · last positions " + clock(liveInfo.at) + " · " + fmt(n) + " in view";
+    if (mode === "held") return "<b>Ship feed " + (Date.now() - liveInfo.at < 6e5 ? "reconnecting" : "offline") + "</b> · last known, " + clock(liveInfo.at) + " · " + fmt(n) + " in view";
     if (mode === "off") return "<b>Ship feed offline</b> · no ships shown until it returns" + (offSince ? " · last heard " + clock(offSince) : "");
     if (mode === "wait") return "<b>Ships</b> · asking the live feed";
     return "<b>Ships simulated</b> at " + SIMX + "x speed · " + n + " in view · preview only, the live site shows real ships";
@@ -191,11 +197,11 @@
     return '<p class="simnote" style="border-style:solid">' + (w === "lake" ? "On a lake. " : "Inside the coastline: a river, canal or harbor basin. ") + "The position is the ship's own broadcast. The map draws coasts, lakes and main rivers only, so barges and ships in port can sit over land.</p>";
   }
   function shipHTML(s) {
-    var now = feedNow(), held = mode === "held" && !s.sim && !s.real, layer = s.type === "Tanker" ? "energy" : "goods", quiet = isQuiet(s), still = s.sog < .5, stat = quiet ? "Silent" : still ? (NAV[s.nav] && s.nav !== 0 ? NAV[s.nav] : "Stopped") : (NAV[s.nav] || "Under way");
+    var now = feedNow(), held = !s.sim && !s.real && !isFresh(s), layer = s.type === "Tanker" ? "energy" : "goods", quiet = isQuiet(s), still = s.sog < .5, stat = quiet ? "Silent" : still ? (NAV[s.nav] && s.nav !== 0 ? NAV[s.nav] : "Stopped") : (NAV[s.nav] || "Under way");
     var stillH = s.stillH || (s.still ? (now - s.still) / 3.6e6 : 0);
     var h = '<div class="card"><div class="card-top"><span class="lyrchip" style="--c:' + (COL[s.type] || GREY) + '">' + X.glyph(layer, true) + esc(s.sub || s.type) + '</span><span class="soonchip"' + (s.sim ? "" : held ? ' style="border-style:solid;color:var(--gold);border-color:var(--gold)"' : ' style="border-style:solid;color:var(--green);border-color:var(--green)"') + ">" + (s.sim ? "Simulated" : s.real ? "From the reference post" : held ? "Last known" : "Live") + "</span>" + (X.star ? X.star("ships", s.id) : "") + '<span class="when">' + (s.sim ? "" : s.real ? "Nov 4th" : ago(s.ts)) + "</span></div><h2>" + esc(s.name || "Unnamed ship") + "</h2>";
     if (s.sim) h += '<p class="simnote">Simulated ship. Every value on this card is generated to show the layout. The live site shows real ships only.</p>';
-    if (held) h += '<p class="simnote" style="border-style:solid">The ship feed is reconnecting. This is the last position it sent for this ship' + (s.ts ? ", " + ago(s.ts) : "") + ". Nothing here is estimated. It updates when the feed returns.</p>";
+    if (held && mode === "held") h += '<p class="simnote" style="border-style:solid">The ship feed is not sending right now. This ship is shown where it last reported' + (s.ts ? ", " + clock(s.ts) + " (" + ago(s.ts) + ")" : "") + ". Every detail here is as it was sent. Nothing is estimated. It updates when the feed returns.</p>";
     var what = s.real ? X.byId.albateen.what : (s.sub || s.type) + (s.len ? ", " + s.len + " m long" : "") + ". " + (still ? stat + (stillH ? " for " + span(stillH) : "") : stat + " at " + s.sog.toFixed(1) + " knots on course " + Math.round(s.cog) + "°") + (s.dest ? ", " + (still ? "listed for " : "bound for ") + esc(s.dest) : "") + "." + (s.draught ? " Draught " + s.draught.toFixed(1) + " m." : "");
     var spec = [["Status", stat], ["Speed", s.sog.toFixed(1) + " knots"], ["Course", still ? null : Math.round(s.cog) + "°"], ["Draught", s.draught ? s.draught.toFixed(2) + " m" + (s.real ? " of 15.37 m" : "") : null], ["Destination", s.dest], ["Arrival", s.eta], ["Size", s.real ? "114,637 tonnes deadweight" : s.len ? s.len + " m by " + s.beam + " m" : null], ["Flag", s.flag], ["MMSI", s.sim || s.real ? null : s.id], ["IMO", s.imo], ["Call sign", s.callsign], ["Position", Math.abs(s.lat).toFixed(3) + "°" + (s.lat >= 0 ? "N" : "S") + " " + Math.abs(s.lon).toFixed(3) + "°" + (s.lon >= 0 ? "E" : "W")], ["Last signal", s.real ? "Nov 4th, 21:31 UTC" : s.sim ? null : ago(s.ts)]].filter(function (x) { return x[1]; });
     h += '<div class="sec"><h3 class="kick">What we see</h3><p>' + (s.real ? esc(what) : what) + '</p><dl class="spec" style="margin-top:12px">' + spec.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + '</dl><p class="src">' + (s.sim ? "Simulated" : s.real ? "Ship positions · sample from the reference post" : "aisstream.io ship position feed") + "</p>" + inlandNote(s) + "</div>";
@@ -231,7 +237,7 @@
         if (mode !== "off") { mode = "off"; fleet = []; liveInfo = null; if (state.ship) { state.ship = null; X.renderCard(); } else if (X.afterCard) X.afterCard(); X.renderLayers(); }
         drawShips(); return;
       }
-      var first = mode !== (j.live ? "live" : "held"); mode = j.live ? "live" : "held"; liveInfo = { total: j.total, at: j.at || Date.now() };
+      var first = mode !== (j.live ? "live" : "held"); mode = j.live ? "live" : "held"; liveInfo = { total: j.total, at: j.at || Date.now(), gaps: j.gaps || [] }; if (j.live && j.at) skew = Date.now() - j.at;
       fleet = j.ships; if (state.ship) { var cur = fleet.filter(function (s) { return s.id === state.ship.id; })[0]; if (cur) { state.ship = cur; X.renderCard(); } }
       if (first) { X.renderLayers(); if (state.ship) X.renderCard(); else if (X.afterCard) X.afterCard(); } drawShips();
     }).catch(function () {

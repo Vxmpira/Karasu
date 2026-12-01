@@ -37,13 +37,34 @@ export function loadTerminalData(file = path.join(appDir, "data.js")) {
 
 export function createApp({ env = process.env, log = console.log, storeFile = path.join(root, "data", "store.json"), dataDir = path.join(root, "data"), feedOptions = {} } = {}) {
   const fleet = new Fleet();
-  const ais = startAis(fleet, { key: env.AISSTREAM_API_KEY, url: env.AISSTREAM_URL || undefined, log, ...(feedOptions.ais || {}) });
+  // The ship picture is kept on disk, so a restart puts every ship back where it was last heard instead of an empty map.
+  const fleetFile = path.join(dataDir, "fleet.json");
+  if (env.AISSTREAM_API_KEY) {
+    try { if (fs.existsSync(fleetFile)) { const n = fleet.load(JSON.parse(fs.readFileSync(fleetFile, "utf8"))); if (n) log(`[ais] put back ${n} ships from before the restart, last heard ${new Date(fleet.lastAt).toISOString()}`); } }
+    catch (e) { log("[ais] could not read the saved ships: " + e.message); }
+  }
+  let fleetSavedAt = fleet.lastAt, fleetSaving = false;
+  const fleetDue = () => env.AISSTREAM_API_KEY && fleet.lastAt && fleet.lastAt !== fleetSavedAt;
+  /** Written to a second file and renamed, so a crash mid-write cannot leave half a picture. */
+  async function saveFleet() {
+    if (fleetSaving || !fleetDue()) return false; fleetSaving = true; const at = fleet.lastAt;
+    try { await fs.promises.writeFile(fleetFile + ".tmp", JSON.stringify(fleet.dump())); await fs.promises.rename(fleetFile + ".tmp", fleetFile); fleetSavedAt = at; return true; }
+    catch (e) { log("[ais] could not save the ships: " + e.message); return false; } finally { fleetSaving = false; }
+  }
+  function saveFleetNow() { // for shutdown, where there is no time to wait
+    if (!fleetDue()) return false;
+    try { fs.writeFileSync(fleetFile + ".tmp", JSON.stringify(fleet.dump())); fs.renameSync(fleetFile + ".tmp", fleetFile); fleetSavedAt = fleet.lastAt; return true; } catch (e) { log("[ais] could not save the ships: " + e.message); return false; }
+  }
+  const fleetTimer = setInterval(saveFleet, feedOptions.fleetSaveEvery || 5 * 60_000); fleetTimer.unref();
+  const ais = startAis(fleet, { key: env.AISSTREAM_API_KEY, url: env.AISSTREAM_URL || undefined, log, onDown: saveFleet, ...(feedOptions.ais || {}) });
+  const stopAis = ais.stop; ais.stop = () => { clearInterval(fleetTimer); if (stopAis) stopAis(); };
   // What the map may show. Only real positions, ever:
   //   live  the feed is sending
-  //   held  the feed dropped, and the last real positions are recent enough to show, marked with their time
+  //   held  the feed dropped: every ship stays at the last position it sent, marked as last known with its time
   //   off   nothing recent enough, so no ships at all
+  // A ship is forgotten 72 hours after its last position, so by default that is also how long a dropped feed is held.
   const holdSet = Number(env.SHIP_HOLD_MINUTES);
-  const holdMs = (env.SHIP_HOLD_MINUTES !== undefined && env.SHIP_HOLD_MINUTES !== "" && Number.isFinite(holdSet) && holdSet >= 0 ? holdSet : 60) * 60_000;
+  const holdMs = (env.SHIP_HOLD_MINUTES !== undefined && env.SHIP_HOLD_MINUTES !== "" && Number.isFinite(holdSet) && holdSet >= 0 ? holdSet : 72 * 60) * 60_000;
   const shipView = (t = Date.now()) => (ais.live ? "live" : fleet.lastAt && t - fleet.lastAt <= holdMs ? "held" : "off");
   const shipStatus = () => ({ ...(ais.status ? ais.status() : { live: ais.live, reason: ais.reason }), view: shipView(), tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null, holdMinutes: holdMs / 60_000 });
   const store = new Store(storeFile);
@@ -87,7 +108,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
     const limit = Math.min(3000, Math.max(1, Number(req.query.limit) || 1500));
     const types = req.query.types ? String(req.query.types).split(",") : null;
     const r = fleet.query({ bbox: ok ? bbox : undefined, limit, types });
-    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true, reason: ais.reason, until: fleet.lastAt + holdMs } : {}), at: fleet.lastAt, total: r.total, matched: r.matched, ships: r.ships });
+    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true, reason: ais.reason, until: fleet.lastAt + holdMs } : {}), at: fleet.lastAt, ...(fleet.gaps.length ? { gaps: fleet.gaps.slice(-40) } : {}), total: r.total, matched: r.matched, ships: r.ships });
   });
   app.get("/api/ships/near", (req, res) => {
     const lat = Number(req.query.lat), lon = Number(req.query.lon), km = Math.min(500, Math.max(5, Number(req.query.km) || 80));
@@ -140,12 +161,12 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds, filings, reader, billing, mail };
+  return { app, fleet, ais, store, feeds, filings, reader, billing, mail, saveFleet, saveFleetNow };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3010);
-  const { app, ais, store } = createApp();
+  const { app, ais, store, saveFleetNow } = createApp();
   app.listen(port, "127.0.0.1", () => console.log(`[karasu] listening on 127.0.0.1:${port}. Ships: ${ais.reason}.`));
-  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { store.flush(); process.exit(0); });
+  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { store.flush(); saveFleetNow(); process.exit(0); });
 }

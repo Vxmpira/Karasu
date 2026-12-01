@@ -21,6 +21,7 @@ export function startAis(fleet, {
   limitedDelay = 120_000, // wait at least this long after the provider says we are connecting too often
   steadyMs = 60_000,     // data has to flow this long before the retry wait goes back to firstDelay
   watchEvery = 5_000,
+  onDown = null,         // called once each time a live feed stops, so the last picture can be saved
 } = {}) {
   const state = { live: false, reason: key ? "connecting" : "no key", why: null, connects: 0, lastError: null, lastData: 0, liveSince: 0, downSince: 0, retryAt: 0, drops: [], stop, status };
   let ws = null, timer = null, sweep = null, watch = null, stopped = false, delay = firstDelay;
@@ -50,7 +51,7 @@ export function startAis(fleet, {
     sock.on("error", (e) => { state.lastError = e.message; if (/\b429\b/.test(e.message)) limited = true; });
     sock.on("close", (code) => {
       const t = now();
-      if (state.live) { state.live = false; state.downSince = t; state.drops = state.drops.filter((d) => t - d < DAY); state.drops.push(t); }
+      if (state.live) { state.live = false; state.downSince = t; state.drops = state.drops.filter((d) => t - d < DAY); state.drops.push(t); if (onDown && !stopped) { try { onDown(); } catch { /* saving is best effort */ } } }
       if (stopped) return;
       const why = limited ? "the provider is limiting new connections"
         : !opened ? "the provider did not answer"

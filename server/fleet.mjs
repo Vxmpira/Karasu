@@ -2,6 +2,8 @@
 // Pure logic, no network: ais.mjs feeds it, index.mjs reads it, tests exercise it directly.
 
 const HOUR = 3_600_000;
+// A world-wide subscription brings many messages a second. Two minutes with none means the feed was away, not the ships.
+const GAP = 2 * 60_000;
 
 /** AIS ship type code (0 to 99) to the groups the terminal draws. */
 export function shipType(code) {
@@ -28,6 +30,8 @@ export class Fleet {
     this.dropAfter = dropAfterH * HOUR;
     this.messages = 0;
     this.lastAt = 0;
+    // Stretches when the feed itself was away, as [from, to]. A ship is not "silent" for time nobody was listening.
+    this.gaps = [];
   }
 
   /** Apply one aisstream envelope. Returns the ship it touched, or null if the message was not usable. */
@@ -65,6 +69,7 @@ export class Fleet {
       const e = body.Eta || {};
       if (num(e.Month) && num(e.Day)) s.eta = `${String(e.Month).padStart(2, "0")}-${String(e.Day).padStart(2, "0")} ${String(num(e.Hour) ?? 0).padStart(2, "0")}:${String(num(e.Minute) ?? 0).padStart(2, "0")} UTC`;
     } else return null;
+    if (this.lastAt && now - this.lastAt > GAP) { this.gaps.push([this.lastAt, now]); if (this.gaps.length > 200) this.gaps.shift(); }
     this.messages++; this.lastAt = now;
     return s;
   }
@@ -105,6 +110,25 @@ export class Fleet {
   prune(now = Date.now()) {
     let n = 0;
     for (const [k, s] of this.ships) if (now - s.ts > this.dropAfter) { this.ships.delete(k); n++; }
+    this.gaps = this.gaps.filter((g) => now - g[1] < this.dropAfter);
+    return n;
+  }
+
+  /** Everything needed to put the picture back after a restart: every ship with a position, exactly as it was last heard. */
+  dump() { return { v: 1, lastAt: this.lastAt, gaps: this.gaps, ships: [...this.ships.values()].filter((s) => s.lat !== undefined) }; }
+
+  /** Puts a saved picture back. Nothing is changed or guessed: a ship comes back where it was last heard, with the time it was heard.
+      Ships already past the drop window are left out. Returns how many came back. */
+  load(d, now = Date.now()) {
+    if (!d || d.v !== 1 || !Array.isArray(d.ships)) return 0;
+    let n = 0;
+    for (const s of d.ships) {
+      if (!s || !/^\d{9}$/.test(String(s.id)) || !Number.isFinite(s.ts) || !Number.isFinite(s.lat) || !Number.isFinite(s.lon)) continue;
+      if (s.ts > now || now - s.ts > this.dropAfter || this.ships.has(String(s.id))) continue;
+      this.ships.set(String(s.id), s); n++;
+    }
+    if (Number.isFinite(d.lastAt) && d.lastAt <= now && d.lastAt > this.lastAt) this.lastAt = d.lastAt;
+    if (Array.isArray(d.gaps)) this.gaps = d.gaps.filter((g) => Array.isArray(g) && Number.isFinite(g[0]) && Number.isFinite(g[1]) && g[1] > g[0] && now - g[1] < this.dropAfter).concat(this.gaps);
     return n;
   }
 }

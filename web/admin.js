@@ -77,9 +77,10 @@
     if (s.live) return '<span class="st-ok">Live</span> ' + (full ? "Positions are arriving. " + fmt(s.tracked) + " ships tracked." + drops : fmt(s.tracked) + " ships tracked");
     var why = s.why ? s.why.charAt(0).toUpperCase() + s.why.slice(1) + "." : s.reason ? s.reason.charAt(0).toUpperCase() + s.reason.slice(1) + "." : "";
     var retry = s.retryAt ? " Trying again " + (s.retryAt - Date.now() < 15000 ? "now" : "in " + Math.max(1, Math.round((s.retryAt - Date.now()) / 1000)) + " seconds") + "." : "";
-    var seen = s.view === "held" ? " Customers see the last real positions, from " + clockAt(s.lastAt) + ", marked with that time" + (s.holdMinutes ? ". After " + s.holdMinutes + " minutes without the feed they see no ships" : "") + "."
+    var hold = s.holdMinutes >= 120 ? Math.round(s.holdMinutes / 60) + " hours" : s.holdMinutes + " minutes";
+    var seen = s.view === "held" ? " Customers see every ship where it last reported, up to " + clockAt(s.lastAt) + ", drawn dimmer and marked as last known" + (s.holdMinutes ? ". A ship is removed " + hold + " after its last position" : "") + "."
       : " Customers see no ships until it returns" + (s.lastAt ? ". The last position arrived " + clockAt(s.lastAt) : "") + ".";
-    if (!full) return '<span class="st-no">' + (s.view === "held" ? "Reconnecting" : "Off") + "</span> " + esc(s.view === "held" ? "Showing the last real positions, from " + clockAt(s.lastAt) : why || "Reconnecting");
+    if (!full) return '<span class="st-no">' + (s.view === "held" ? "Reconnecting" : "Off") + "</span> " + esc(s.view === "held" ? "Ships held where they last reported, " + clockAt(s.lastAt) : why || "Reconnecting");
     return '<span class="st-no">' + (s.view === "held" ? "Reconnecting" : "Off") + "</span> " + esc(why + retry + seen + drops) +
       '<br><span style="display:block;margin-top:8px;opacity:.75">The positions come from aisstream.io, a free service with no uptime promise. Karasu reconnects on its own and never fills a gap with made-up ships.</span>';
   }
