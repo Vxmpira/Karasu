@@ -87,6 +87,25 @@ Keep comments on their own lines in `.env`: systemd reads everything after the `
 
 The webhook endpoint in Stripe points at `https://karasu.blackcrownvxj.com/api/stripe/webhook` and sends five events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`. Without the Stripe settings the paid plan stays closed and the owner switches plans on the admin page.
 
+## Mail
+
+`server/mail.mjs` sends two kinds of message over SMTP through Amazon SES, the same way Crown sends:
+
+- **Confirm your email:** sent at sign-up. The account works at once; the link only confirms the address. The account page shows whether it is confirmed and can send the link again.
+- **Reset your password:** `/forgot` asks for an email and answers the same whether or not it has an account. The link works for one hour and once, and using it signs every device out.
+
+Only a hash of each link's token is stored.
+
+```
+SMTP_HOST=email-smtp.us-east-2.amazonaws.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASS=
+MAIL_FROM=no-reply@blackcrownvxj.com
+```
+
+`MAIL_FROM` must be on a domain SES has verified. The mail library is a new dependency, so run `npm ci --omit=dev` once on the server after pulling. Without the settings the server runs as before and the forgot page tells people to write in.
+
 ## The reader
 
 `server/reader.mjs` has Crown, BlackCrown's own model, write each desk's read from the figures the feeds hold, and then approve it. Nobody has to press anything. Code never edits a read. It only decides whether one may be shown:
