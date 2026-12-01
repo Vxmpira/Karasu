@@ -36,13 +36,13 @@
 
   /* ---------- ships near a data point */
   X.cardExtra = function (p) { return p.layer === "energy" || p.layer === "goods" ? '<div class="sec" id="nearsec" data-pt="' + p.id + '" hidden></div>' : ""; };
-  function nearHTML(r, live) {
+  function nearHTML(r, how) {
     var tot = r.tanker.n + r.cargo.n + r.other.n; if (!tot) return "";
     var cell = function (label, g) { return "<div><b class=\"num\">" + g.n + "</b><span>" + label + "<br>" + g.stopped + " stopped</span></div>"; };
     var stopped = r.tanker.stopped + r.cargo.stopped + r.other.stopped;
-    return '<h3 class="kick">Ships within ' + r.km + ' km right now</h3><div class="minis" style="margin-top:0">' + cell("tankers", r.tanker) + cell("cargo ships", r.cargo) + cell("other", r.other) + '</div><div class="size" style="border:0;padding-top:8px"><div class="bar"><i style="width:' + (stopped / tot * 100).toFixed(1) + '%;background:var(--gold)"></i></div><p>' + stopped + " of " + tot + " are stopped. " + (stopped / tot > .6 ? "That is a waiting crowd, not traffic passing through." : "Most are under way.") + "</p></div>" +
-      (r.longest && r.longest.length ? r.longest.map(function (s) { return '<button type="button" class="rowbtn" data-x="ship:' + esc(s.id) + '"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="none" stroke="#E8C77F" stroke-width="1.4"/></svg><span><b>' + esc(s.name || "Unnamed ship") + "</b><small>" + esc(s.type) + ", stopped " + (s.hours < 48 ? Math.round(s.hours) + " hours" : Math.round(s.hours / 24) + " days") + "</small></span></button>"; }).join("") : "") +
-      '<p class="src">' + (live ? "Live count from the ship feed" : "Simulated ships. The live count needs the ship feed key.") + "</p>";
+    return '<h3 class="kick">Ships within ' + r.km + " km" + (how === "held" ? " at the last positions" : " right now") + '</h3><div class="minis" style="margin-top:0">' + cell("tankers", r.tanker) + cell("cargo ships", r.cargo) + cell("other", r.other) + '</div><div class="size" style="border:0;padding-top:8px"><div class="bar"><i style="width:' + (stopped / tot * 100).toFixed(1) + '%;background:var(--gold)"></i></div><p>' + stopped + " of " + tot + " are stopped. " + (stopped / tot > .6 ? "That is a waiting crowd, not traffic passing through." : "Most are under way.") + "</p></div>" +
+      (r.longest && r.longest.length ? r.longest.map(function (s) { return '<button type="button" class="rowbtn" data-x="ship:' + esc(s.id) + '"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="none" stroke="#E8C77F" stroke-width="1.4"/></svg><span><b>' + esc(s.name || "Unnamed ship") + "</b><small>" + esc(s.type) + ", stopped " + (s.hours < 1 ? "under an hour" : s.hours < 1.5 ? "1 hour" : s.hours < 48 ? Math.round(s.hours) + " hours" : Math.round(s.hours / 24) + " days") + "</small></span></button>"; }).join("") : "") +
+      '<p class="src">' + (how === "live" ? "Live count from the ship feed" : how === "held" ? "The ship feed is reconnecting. Counted from the last positions it sent" + (r.at ? ", " + X.ships.clock(r.at) : "") + "." : "Simulated ships. Preview only: the live site counts real ships.") + "</p>";
   }
   function countLocal(p) {
     var r = { km: KM, tanker: { n: 0, stopped: 0 }, cargo: { n: 0, stopped: 0 }, other: { n: 0, stopped: 0 }, longest: [] };
@@ -52,9 +52,10 @@
   X.afterCard = function () {
     renderWatch();
     var el = $("#nearsec"); if (!el) return; var p = X.byId[el.dataset.pt]; if (!p) return;
-    var put = function (r, live) { var h = nearHTML(r, live); el.hidden = !h; el.innerHTML = h; };
-    if (X.ships.mode() === "live") fetch("/api/ships/near?km=" + KM + "&lat=" + p.ll[1] + "&lon=" + p.ll[0]).then(function (r) { return r.json(); }).then(function (r) { if (r && r.tanker && $("#nearsec") === el) put(r, true); }).catch(function () {});
-    else put(countLocal(p), false);
+    var put = function (r, how) { var h = nearHTML(r, how); el.hidden = !h; el.innerHTML = h; }, m = X.ships.mode();
+    if (m === "live" || m === "held") fetch("/api/ships/near?km=" + KM + "&lat=" + p.ll[1] + "&lon=" + p.ll[0]).then(function (r) { return r.json(); }).then(function (r) { if (r && r.tanker && $("#nearsec") === el) put(r, r.held ? "held" : "live"); }).catch(function () {});
+    else if (m === "sim") put(countLocal(p), "sim");
+    else { el.hidden = true; el.innerHTML = ""; } /* no ship feed and no recent positions: no count, rather than a made-up one */
   };
 
   /* ---------- ship filters */

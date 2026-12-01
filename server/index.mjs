@@ -37,7 +37,15 @@ export function loadTerminalData(file = path.join(appDir, "data.js")) {
 
 export function createApp({ env = process.env, log = console.log, storeFile = path.join(root, "data", "store.json"), dataDir = path.join(root, "data"), feedOptions = {} } = {}) {
   const fleet = new Fleet();
-  const ais = startAis(fleet, { key: env.AISSTREAM_API_KEY, url: env.AISSTREAM_URL || undefined, log });
+  const ais = startAis(fleet, { key: env.AISSTREAM_API_KEY, url: env.AISSTREAM_URL || undefined, log, ...(feedOptions.ais || {}) });
+  // What the map may show. Only real positions, ever:
+  //   live  the feed is sending
+  //   held  the feed dropped, and the last real positions are recent enough to show, marked with their time
+  //   off   nothing recent enough, so no ships at all
+  const holdSet = Number(env.SHIP_HOLD_MINUTES);
+  const holdMs = (env.SHIP_HOLD_MINUTES !== undefined && env.SHIP_HOLD_MINUTES !== "" && Number.isFinite(holdSet) && holdSet >= 0 ? holdSet : 60) * 60_000;
+  const shipView = (t = Date.now()) => (ais.live ? "live" : fleet.lastAt && t - fleet.lastAt <= holdMs ? "held" : "off");
+  const shipStatus = () => ({ ...(ais.status ? ais.status() : { live: ais.live, reason: ais.reason }), view: shipView(), tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null, holdMinutes: holdMs / 60_000 });
   const store = new Store(storeFile);
   // Accounts with these emails are the owner's: always on the paid plan. It grants the plan only, never the admin page.
   store.owners = new Set(String(env.OWNER_EMAILS || "").toLowerCase().split(/[\s,]+/).filter(Boolean));
@@ -57,10 +65,10 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.set("trust proxy", "loopback"); // nginx sits in front on the same machine
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
-  app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
+  app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, view: shipView(), reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
   // Stripe signs the exact bytes it sends, so this route takes the body raw and sits ahead of everything that parses JSON.
   app.post("/api/stripe/webhook", express.raw({ type: () => true, limit: "1mb" }), billing.webhook);
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, mail, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
   app.use("/api", authRoutes({ store, env, dataDir, billing, mail }));
 
   // Everything below this line in /api needs an account.
@@ -72,18 +80,22 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   // Ships inside a map view. bbox is west,south,east,north in degrees.
   app.get("/api/ships", (req, res) => {
-    if (!ais.live) return res.json({ live: false, reason: ais.reason === "no key" ? "live feed needs its key on the server" : ais.reason });
+    const view = shipView();
+    if (view === "off") return res.set("Cache-Control", "no-store").json({ live: false, reason: ais.reason === "no key" ? "live feed needs its key on the server" : ais.reason, lastAt: fleet.lastAt || null });
     const bbox = String(req.query.bbox || "").split(",").map(Number);
     const ok = bbox.length === 4 && bbox.every(Number.isFinite);
     const limit = Math.min(3000, Math.max(1, Number(req.query.limit) || 1500));
     const types = req.query.types ? String(req.query.types).split(",") : null;
     const r = fleet.query({ bbox: ok ? bbox : undefined, limit, types });
-    res.set("Cache-Control", "no-store").json({ live: true, at: fleet.lastAt, total: r.total, matched: r.matched, ships: r.ships });
+    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true, reason: ais.reason, until: fleet.lastAt + holdMs } : {}), at: fleet.lastAt, total: r.total, matched: r.matched, ships: r.ships });
   });
   app.get("/api/ships/near", (req, res) => {
     const lat = Number(req.query.lat), lon = Number(req.query.lon), km = Math.min(500, Math.max(5, Number(req.query.km) || 80));
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return res.status(400).json({ error: "lat and lon are required." });
-    res.set("Cache-Control", "no-store").json({ live: ais.live, ...fleet.near(lat, lon, km) });
+    const view = shipView();
+    if (view === "off") return res.set("Cache-Control", "no-store").json({ live: false, off: true });
+    // While the feed is down, "stopped for" is measured to the last message, not to now: nobody saw what happened after it.
+    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true } : {}), at: fleet.lastAt, ...fleet.near(lat, lon, km, view === "held" ? fleet.lastAt : Date.now()) });
   });
   app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id); return s ? res.json(s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
 
