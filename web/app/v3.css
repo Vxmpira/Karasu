@@ -383,3 +383,8 @@ tr.fd-live td:nth-child(3){color:var(--mute)}
 /* on a figures desk the read is a section of its own: full width, straight under the intro */
 #dk-body>.crn-b{grid-column:1/-1;order:0;padding:16px 18px 18px}
 .crn-b .read p,.crn-b .checks,.crn-b .crn{max-width:110ch}
+/* a futures price whose market is closed: an amber tag above the price, and the price itself stepped back, so it is never read as live */
+.lv-cl{align-self:flex-start;font:600 9.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--gold,#E8C77F);border:1px solid rgba(232,199,127,.5);border-radius:3px;padding:3px 6px;margin:1px 0 2px}
+.lv-cl[hidden]{display:none}
+.lv-shut b{color:var(--mute)}
+.lv-shut .lv-d{opacity:.75}
