@@ -102,7 +102,13 @@
 
   /* ================= ships ================= */
   var cv = $("#shipc"), ctx = cv.getContext("2d"), dpr = Math.min(2, window.devicePixelRatio || 1);
-  var fleet = [], mode = "sim", liveInfo = null, liveNote = "", SIMX = 60, T0 = Date.now(), lanes = [];
+  /* Five states. On the live site only real positions are ever drawn:
+       wait  nothing asked for yet            live  the feed is sending
+       held  the feed dropped; these are the last real positions, shown with their time
+       off   nothing recent enough to show, so no ships
+     "sim" is the made-up fleet for the preview that has no server behind it. The live site never uses it. */
+  var served = !!window.KARASU_PLAN;
+  var fleet = [], mode = served ? "wait" : "sim", liveInfo = null, liveNote = "", offSince = 0, SIMX = 60, T0 = Date.now(), lanes = [];
   var COL = { Tanker: "#FF6FB6", Cargo: "#49D7FF" }, GREY = "#8F8BA3";
   var ENDS = [["the Persian Gulf", "Tokyo Bay"], ["the Gulf of Oman", "Rotterdam"], ["the Gulf of Oman", "Northwest Europe"], ["the mid-Atlantic", "Houston"], ["Novorossiysk", "the Mediterranean"], ["Houston", "the Pacific"], ["the Pacific", "Tokyo Bay"], ["the Florida Straits", "the English Channel"], ["Shanghai", "the North Pacific"], ["the North Pacific", "Los Angeles"]];
   function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -130,7 +136,9 @@
     s.lat = lat - s.off * Math.sin(th); s.lon = g.a[0] + (g.b[0] - g.a[0]) * f + s.off * Math.cos(th) / Math.max(.3, Math.cos(lat * Math.PI / 180));
     s.cog = fwd ? g.brg : (g.brg + 180) % 360; s.dest = L.ends[fwd ? 1 : 0];
   }
-  function isQuiet(s, now) { return s.quiet || (!s.sim && s.ts && now - s.ts > 6 * 3.6e6); }
+  /* While the feed is down nobody is hearing any ship, so silence is measured to the feed's last message, not to now. */
+  function feedNow() { return mode === "held" && liveInfo ? liveInfo.at : Date.now(); }
+  function isQuiet(s) { return s.quiet || (!s.sim && s.ts && feedNow() - s.ts > 6 * 3.6e6); }
   function drawShips() {
     var t = state.t, d = X.dims(); if (!t || !d.W) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, d.W, d.H);
@@ -148,13 +156,27 @@
       else if (s.sog < .5) { ctx.beginPath(); ctx.arc(x, y, sz * .55, 0, 6.2832); ctx.globalAlpha = .35; ctx.fill(); ctx.globalAlpha = .95; ctx.lineWidth = 1.2; ctx.stroke(); }
       else { var a = ((s.hdg != null && s.hdg < 360 ? s.hdg : s.cog) || 0) * Math.PI / 180; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.beginPath(); ctx.moveTo(0, -sz * 1.25); ctx.lineTo(sz * .7, sz * .85); ctx.lineTo(0, sz * .45); ctx.lineTo(-sz * .7, sz * .85); ctx.closePath(); ctx.fill(); ctx.restore(); }
       ctx.globalAlpha = 1;
-      if (isQuiet(s, now) && rel >= 2.2) { ctx.strokeStyle = "#E8C77F"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x, y, sz + 3.5, 0, 6.2832); ctx.stroke(); }
+      if (isQuiet(s) && rel >= 2.2) { ctx.strokeStyle = "#E8C77F"; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(x, y, sz + 3.5, 0, 6.2832); ctx.stroke(); }
       if (sel) { ctx.strokeStyle = "#E4E2EC"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, sz + 6, 0, 6.2832); ctx.stroke(); names.unshift(s); }
       else if (rel >= 14 && names.length < 36) names.push(s);
     }
     ctx.font = "500 11px 'JetBrains Mono', monospace"; ctx.lineJoin = "round";
     names.forEach(function (s) { ctx.lineWidth = 3.2; ctx.strokeStyle = "#08070B"; ctx.strokeText(s.name, s.sx + sz + 9, s.sy + 4); ctx.fillStyle = "#E4E2EC"; ctx.fillText(s.name, s.sx + sz + 9, s.sy + 4); });
-    if (st) { st.hidden = false; st.innerHTML = mode === "live" ? '<b style="--c:#35E08F">Ships live</b> · ' + fmt(n) + " in view" + (liveInfo ? " of " + fmt(liveInfo.total) + " tracked · updated " + ago(liveInfo.at) : "") : "<b>Ships simulated</b> at " + SIMX + "x speed · " + n + " in view · " + (liveNote || "live feed needs its key"); }
+    if (st) { st.hidden = false; st.innerHTML = statLine(n); }
+  }
+  function statLine(n) {
+    if (mode === "live") return '<b style="--c:#35E08F">Ships live</b> · ' + fmt(n) + " in view" + (liveInfo ? " of " + fmt(liveInfo.total) + " tracked · updated " + ago(liveInfo.at) : "");
+    if (mode === "held") return "<b>Ship feed reconnecting</b> · last positions " + clock(liveInfo.at) + " · " + fmt(n) + " in view";
+    if (mode === "off") return "<b>Ship feed offline</b> · no ships shown until it returns" + (offSince ? " · last heard " + clock(offSince) : "");
+    if (mode === "wait") return "<b>Ships</b> · asking the live feed";
+    return "<b>Ships simulated</b> at " + SIMX + "x speed · " + n + " in view · preview only, the live site shows real ships";
+  }
+  /* "6:02 AM" today, "Nov 30th, 6:02 PM" for another day */
+  function clock(ms) {
+    var d = new Date(ms), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), n = new Date();
+    if (d.toDateString() === n.toDateString()) return t;
+    var day = d.getDate(), v = day % 100, th = v > 10 && v < 14 ? "th" : ["th", "st", "nd", "rd"][day % 10] || "th";
+    return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + day + th + ", " + t;
   }
   function shipAt(x, y) { var best = null, bd = 100; for (var i = 0; i < fleet.length; i++) { var s = fleet[i]; if (!s.vis) continue; var dd = (s.sx - x) * (s.sx - x) + (s.sy - y) * (s.sy - y); if (dd < bd) { bd = dd; best = s; } } return best; }
   function ago(ms) { var s = Math.max(0, (Date.now() - ms) / 1000); return s < 90 ? Math.round(s) + " seconds ago" : s < 5400 ? Math.round(s / 60) + " minutes ago" : s < 172800 ? Math.round(s / 3600) + " hours ago" : Math.round(s / 86400) + " days ago"; }
@@ -169,10 +191,11 @@
     return '<p class="simnote" style="border-style:solid">' + (w === "lake" ? "On a lake. " : "Inside the coastline: a river, canal or harbor basin. ") + "The position is the ship's own broadcast. The map draws coasts, lakes and main rivers only, so barges and ships in port can sit over land.</p>";
   }
   function shipHTML(s) {
-    var now = Date.now(), layer = s.type === "Tanker" ? "energy" : "goods", quiet = isQuiet(s, now), still = s.sog < .5, stat = quiet ? "Silent" : still ? (NAV[s.nav] && s.nav !== 0 ? NAV[s.nav] : "Stopped") : (NAV[s.nav] || "Under way");
+    var now = feedNow(), held = mode === "held" && !s.sim && !s.real, layer = s.type === "Tanker" ? "energy" : "goods", quiet = isQuiet(s), still = s.sog < .5, stat = quiet ? "Silent" : still ? (NAV[s.nav] && s.nav !== 0 ? NAV[s.nav] : "Stopped") : (NAV[s.nav] || "Under way");
     var stillH = s.stillH || (s.still ? (now - s.still) / 3.6e6 : 0);
-    var h = '<div class="card"><div class="card-top"><span class="lyrchip" style="--c:' + (COL[s.type] || GREY) + '">' + X.glyph(layer, true) + esc(s.sub || s.type) + '</span><span class="soonchip"' + (s.sim ? "" : ' style="border-style:solid;color:var(--green);border-color:var(--green)"') + ">" + (s.sim ? "Simulated" : s.real ? "From the reference post" : "Live") + "</span>" + (X.star ? X.star("ships", s.id) : "") + '<span class="when">' + (s.sim ? "" : s.real ? "Nov 4th" : ago(s.ts)) + "</span></div><h2>" + esc(s.name || "Unnamed ship") + "</h2>";
-    if (s.sim) h += '<p class="simnote">Simulated ship. Every value on this card is generated to show the layout. Real ships replace these when the ship feed has its key.</p>';
+    var h = '<div class="card"><div class="card-top"><span class="lyrchip" style="--c:' + (COL[s.type] || GREY) + '">' + X.glyph(layer, true) + esc(s.sub || s.type) + '</span><span class="soonchip"' + (s.sim ? "" : held ? ' style="border-style:solid;color:var(--gold);border-color:var(--gold)"' : ' style="border-style:solid;color:var(--green);border-color:var(--green)"') + ">" + (s.sim ? "Simulated" : s.real ? "From the reference post" : held ? "Last known" : "Live") + "</span>" + (X.star ? X.star("ships", s.id) : "") + '<span class="when">' + (s.sim ? "" : s.real ? "Nov 4th" : ago(s.ts)) + "</span></div><h2>" + esc(s.name || "Unnamed ship") + "</h2>";
+    if (s.sim) h += '<p class="simnote">Simulated ship. Every value on this card is generated to show the layout. The live site shows real ships only.</p>';
+    if (held) h += '<p class="simnote" style="border-style:solid">The ship feed is reconnecting. This is the last position it sent for this ship' + (s.ts ? ", " + ago(s.ts) : "") + ". Nothing here is estimated. It updates when the feed returns.</p>";
     var what = s.real ? X.byId.albateen.what : (s.sub || s.type) + (s.len ? ", " + s.len + " m long" : "") + ". " + (still ? stat + (stillH ? " for " + span(stillH) : "") : stat + " at " + s.sog.toFixed(1) + " knots on course " + Math.round(s.cog) + "°") + (s.dest ? ", " + (still ? "listed for " : "bound for ") + esc(s.dest) : "") + "." + (s.draught ? " Draught " + s.draught.toFixed(1) + " m." : "");
     var spec = [["Status", stat], ["Speed", s.sog.toFixed(1) + " knots"], ["Course", still ? null : Math.round(s.cog) + "°"], ["Draught", s.draught ? s.draught.toFixed(2) + " m" + (s.real ? " of 15.37 m" : "") : null], ["Destination", s.dest], ["Arrival", s.eta], ["Size", s.real ? "114,637 tonnes deadweight" : s.len ? s.len + " m by " + s.beam + " m" : null], ["Flag", s.flag], ["MMSI", s.sim || s.real ? null : s.id], ["IMO", s.imo], ["Call sign", s.callsign], ["Position", Math.abs(s.lat).toFixed(3) + "°" + (s.lat >= 0 ? "N" : "S") + " " + Math.abs(s.lon).toFixed(3) + "°" + (s.lon >= 0 ? "E" : "W")], ["Last signal", s.real ? "Nov 4th, 21:31 UTC" : s.sim ? null : ago(s.ts)]].filter(function (x) { return x[1]; });
     h += '<div class="sec"><h3 class="kick">What we see</h3><p>' + (s.real ? esc(what) : what) + '</p><dl class="spec" style="margin-top:12px">' + spec.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + '</dl><p class="src">' + (s.sim ? "Simulated" : s.real ? "Ship positions · sample from the reference post" : "aisstream.io ship position feed") + "</p>" + inlandNote(s) + "</div>";
@@ -189,7 +212,7 @@
     return h + '<div class="sec"><h3 class="kick">Tied to</h3>' + X.tiesHTML(tk ? OIL_TIES : BOX_TIES) + "</div></div>";
   }
 
-  /* live feed from the server, simulation when there is none */
+  /* the server's ships: live, or the last real positions while the feed reconnects, or none. Simulation only in the preview. */
   function bbox() {
     var d = X.dims(), t = state.t; if (!t || !d.W) return null;
     // Longitude is linear in map x (the base map is 1000 units wide), which avoids wrap-around at the date line.
@@ -197,24 +220,32 @@
     var s0 = proj.invert([500, t.invertY(d.H)])[1], n = proj.invert([500, t.invertY(0)])[1];
     return [w, Math.max(-85, s0), e, Math.min(85, n)].map(function (v) { return v.toFixed(3); }).join(",");
   }
-  var polling = false, pollT = null, serverSeen = false;
+  var polling = false, pollT = null, serverSeen = false, misses = 0;
   function poll() {
     var bb = bbox(); if (!bb || polling || document.hidden) return; polling = true;
     fetch("/api/ships?limit=1800&bbox=" + bb).then(function (r) { if (!r.ok) throw new Error("none"); return r.json(); }).then(function (j) {
-      polling = false; serverSeen = true;
-      if (!j.live) { liveNote = j.reason || ""; if (mode === "live") { mode = "sim"; fleet = buildSim(); X.renderLayers(); } return; }
-      var first = mode !== "live"; mode = "live"; liveInfo = { total: j.total, at: j.at || Date.now() };
+      polling = false; serverSeen = true; misses = 0;
+      if (!j.live && !j.held) {
+        liveNote = j.reason || ""; offSince = j.lastAt || 0;
+        if (!served) { if (mode !== "sim") { mode = "sim"; fleet = buildSim(); X.renderLayers(); } return; }
+        if (mode !== "off") { mode = "off"; fleet = []; liveInfo = null; if (state.ship) { state.ship = null; X.renderCard(); } else if (X.afterCard) X.afterCard(); X.renderLayers(); }
+        drawShips(); return;
+      }
+      var first = mode !== (j.live ? "live" : "held"); mode = j.live ? "live" : "held"; liveInfo = { total: j.total, at: j.at || Date.now() };
       fleet = j.ships; if (state.ship) { var cur = fleet.filter(function (s) { return s.id === state.ship.id; })[0]; if (cur) { state.ship = cur; X.renderCard(); } }
-      if (first) X.renderLayers(); drawShips();
-    }).catch(function () { polling = false; });
+      if (first) { X.renderLayers(); if (state.ship) X.renderCard(); else if (X.afterCard) X.afterCard(); } drawShips();
+    }).catch(function () {
+      /* the page cannot reach the server: after three misses in a row what is drawn is no longer "live", it is the last we heard */
+      polling = false; if (served && mode === "live" && ++misses >= 3) { mode = "held"; X.renderLayers(); if (state.ship) X.renderCard(); else if (X.afterCard) X.afterCard(); drawShips(); }
+    });
   }
   function schedule() { clearTimeout(pollT); pollT = setTimeout(poll, 500); }
 
   X.onFit.push(function (W, H) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); });
-  X.onDraw.push(function () { drawShips(); if (mode === "live") schedule(); });
+  X.onDraw.push(function () { drawShips(); if (mode === "live" || mode === "held" || mode === "wait") schedule(); });
   X.panel = function () { return state.ship ? shipHTML(state.ship) : state.region ? (state.region.kind === "state" ? stateHTML(state.region) : countryHTML(state.region)) : ""; };
   X.layerRows = function () {
-    return '<button type="button" class="lyr-row" style="--c:#E4E2EC" data-x="ships" aria-pressed="' + state.ships + '"><span class="sw"></span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex:none"><path d="M9 2.5 L13 14 L9 12 L5 14 Z" fill="#E4E2EC"/></svg><span class="nm">Ships</span><span class="ct">' + (mode === "live" ? "live" : "simulated") + "<br>" + fmt(fleet.length) + " loaded</span></button>";
+    return '<button type="button" class="lyr-row" style="--c:#E4E2EC" data-x="ships" aria-pressed="' + state.ships + '"><span class="sw"></span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex:none"><path d="M9 2.5 L13 14 L9 12 L5 14 Z" fill="#E4E2EC"/></svg><span class="nm">Ships</span><span class="ct">' + (mode === "live" ? "live" : mode === "held" ? "last known" : mode === "off" ? "offline" : mode === "wait" ? "checking" : "simulated") + "<br>" + fmt(fleet.length) + " loaded</span></button>";
   };
   X.act = function (x) {
     if (x === "ships") { state.ships = !state.ships; if (!state.ships && state.ship) { state.ship = null; X.renderCard(); } X.renderLayers(); X.draw(); return; }
@@ -238,7 +269,7 @@
   });
   mapEl.addEventListener("mouseleave", function () { tip.hidden = true; });
   setInterval(function () { if (mode === "sim" && state.ships && state.view === "map" && !document.hidden && !X.reduce) drawShips(); }, 120);
-  setInterval(function () { if (mode === "live" || serverSeen) poll(); }, 12000);
+  setInterval(function () { if (served || serverSeen) poll(); }, 12000);
 
   /* ================= API record ================= */
   var APIS = [], keySet = null;
@@ -257,7 +288,7 @@
   /* ================= boot ================= */
   function refresh() { X.renderLayers(); X.renderCard(); if (state.view === "tickers") X.renderTicker(); if (state.view === "sources") X.renderSources(); X.draw(); }
   var lg = $("#legend"); if (lg && lg.lastElementChild) lg.lastElementChild.lastChild.textContent = "Ships. Select one for details.";
-  fleet = buildSim();
+  if (!served) fleet = buildSim();
   var d0 = X.dims(); if (d0.W) { cv.width = Math.round(d0.W * dpr); cv.height = Math.round(d0.H * dpr); }
   refresh(); poll();
   fetch("companies.json").then(function (r) { return r.json(); }).then(function (d) {
@@ -268,6 +299,6 @@
   }).catch(function () {});
   fetch("apis.json").then(function (r) { return r.json(); }).then(function (a) { APIS = a; if (state.view === "sources") X.renderSources(); return fetch("/api/apis"); })
     .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.set) { keySet = j.set; if (state.view === "sources") X.renderSources(); } }).catch(function () {});
-  X.ships = { fleet: function () { return fleet; }, mode: function () { return mode; }, select: setShip, at: shipAt, region: setRegion };
+  X.ships = { fleet: function () { return fleet; }, mode: function () { return mode; }, select: setShip, at: shipAt, region: setRegion, clock: clock };
   X.companies = function () { return CO; }; X.capText = cap; X.refresh = refresh;
 })();

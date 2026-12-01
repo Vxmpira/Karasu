@@ -11,7 +11,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const readCookie = (req) => { const m = /(?:^|;\s*)karasu_admin=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; };
 
-export function adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, reader, mail, info, started = Date.now(), runWait = 8000 }) {
+export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus = () => ({ live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null }), feeds, reader, mail, info, started = Date.now(), runWait = 8000 }) {
   const r = express.Router(), sessions = new Map(), tryOk = limiter(8, 15 * 60_000);
   const token = String(env.ADMIN_TOKEN || ""), enabled = token.length >= MIN_TOKEN;
   const setCookie = (req, res, value, seconds) => res.append("Set-Cookie", `${COOKIE}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.secure ? "; Secure" : ""}`);
@@ -54,7 +54,7 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, read
       accounts: { total: all.length, paid: all.filter((u) => u.plan === "paid").length, free: all.filter((u) => u.plan !== "paid").length, new7: all.filter((u) => now - u.created < week).length, seen7: all.filter((u) => u.seen && now - u.seen < week).length },
       messages: { total: msgs.length, open: msgs.filter((m) => !m.handled).length },
       watching: { tickers: top("tickers"), points: top("points"), ships: top("ships") },
-      ships: { live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null },
+      ships: shipStatus(),
       keys: { set: keys.filter((k) => k.set).length, total: keys.length },
       pricing: { PRICE_MONTHLY: Boolean(env.PRICE_MONTHLY), PRICE_YEARLY: Boolean(env.PRICE_YEARLY), CHECKOUT_LINK_MONTHLY: Boolean(env.CHECKOUT_LINK_MONTHLY), CHECKOUT_LINK_YEARLY: Boolean(env.CHECKOUT_LINK_YEARLY) },
       data: info,
@@ -87,7 +87,7 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, feeds, read
     if (req.body.handled) store.data.handled[req.params.id] = new Date().toISOString(); else delete store.data.handled[req.params.id];
     store.save(); res.json({ ok: true, handled: store.data.handled[req.params.id] || null });
   });
-  r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: { live: ais.live, reason: ais.reason }, feeds: feeds ? feeds.status() : [], reader: reader ? reader.status() : null, mail: mail ? mail.status() : null, owners: store.owners ? store.owners.size : 0 }));
+  r.get("/keys", need, (req, res) => res.json({ keys: keyRows(), ships: shipStatus(), feeds: feeds ? feeds.status() : [], reader: reader ? reader.status() : null, mail: mail ? mail.status() : null, owners: store.owners ? store.owners.size : 0 }));
   // Runs one feed now, so a new key can be checked without waiting for its timer. A source can take minutes to answer, which is longer
   // than the web server in front will hold a request open, so this waits a few seconds and then answers that the run is still going.
   r.post("/feeds/:id/run", need, async (req, res) => {

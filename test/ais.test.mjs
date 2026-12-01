@@ -39,3 +39,73 @@ test("with a key the server subscribes, tracks ships from the stream, and serves
   assert.equal((await c.get("/api/apis")).json.set.aisstream, true);
   for (const ws of feed.clients) ws.terminate(); feed.close(); s.close();
 });
+
+// ---- the feed drops: only real positions are ever served, and the server says which state it is in ----
+const POS = (mmsi, name, lat, lon, sog) => JSON.stringify({ MessageType: "PositionReport", MetaData: { MMSI: mmsi, ShipName: name, Latitude: lat, Longitude: lon }, Message: { PositionReport: { UserID: mmsi, Latitude: lat, Longitude: lon, Sog: sog, Cog: 300, TrueHeading: 300, NavigationalStatus: sog ? 0 : 1 } } });
+const STATIC = (mmsi, name, type) => JSON.stringify({ MessageType: "ShipStaticData", MetaData: { MMSI: mmsi }, Message: { ShipStaticData: { UserID: mmsi, Name: name, Type: type, Destination: "FUJAIRAH" } } });
+const quick = { quietMs: 150, watchEvery: 30, firstDelay: 60, maxDelay: 200, steadyMs: 50 };
+const until = async (fn, tries = 200) => { for (let i = 0; i < tries && !fn(); i++) await wait(25); return fn(); };
+/** Runs a test body with a list of things to shut, and shuts them whether the body passes or throws. A failed test must not leave a server open. */
+const tidy = (body) => async () => { const open = []; try { await body(open); } finally { for (const shut of open.reverse()) { try { shut(); } catch { /* already shut */ } } } };
+async function fakeFeed(open, onSub) {
+  const feed = new WebSocketServer({ port: 0, host: "127.0.0.1" }); await new Promise((r) => feed.on("listening", r));
+  feed.on("connection", (ws) => ws.on("message", () => onSub(ws)));
+  feed.gone = () => { for (const ws of feed.clients) ws.terminate(); feed.close(); }; open.push(feed.gone);
+  return feed;
+}
+async function ship(open, feed, env = {}, ais = quick) {
+  const s = await boot({ AISSTREAM_API_KEY: "test-key", AISSTREAM_URL: `ws://127.0.0.1:${feed.address().port}`, ...env }, { feedOptions: { auto: false, ais } });
+  open.push(s.close); const c = s.client(); await c.post("/api/auth/signup", account()); return { s, c };
+}
+
+test("when the feed drops, the last real positions are served as held, with their time, and then none", tidy(async (open) => {
+  const feed = await fakeFeed(open, (ws) => { ws.send(POS(538006090, "FRONT ALTA", 25.2, 56.4, 0)); ws.send(STATIC(538006090, "FRONT ALTA", 80)); ws.send(POS(211000001, "ELBE", 25.25, 56.45, 11)); });
+  const { s, c } = await ship(open, feed);
+  assert.ok(await until(() => s.ais.live && s.fleet.ships.size === 2));
+  assert.equal((await c.get("/api/ships?bbox=50,20,60,30")).json.live, true);
+  const before = Date.now();
+  feed.gone(); // the provider goes away and stays away
+  assert.ok(await until(() => !s.ais.live));
+  const held = (await c.get("/api/ships?bbox=50,20,60,30")).json;
+  assert.equal(held.live, false); assert.equal(held.held, true);
+  assert.deepEqual(held.ships.map((x) => x.name).sort(), ["ELBE", "FRONT ALTA"]);                          // the same two real ships, nothing added
+  assert.ok(held.at <= before && held.at > before - 5000); assert.equal(held.until, held.at + 60 * 60_000); // an hour by default
+  const near = (await c.get("/api/ships/near?lat=25.2&lon=56.4&km=80")).json;
+  assert.deepEqual([near.live, near.held, near.at, near.tanker.n, near.other.n], [false, true, held.at, 1, 1]);
+  assert.equal((await c.get("/api/health")).json.ships.view, "held");
+  const st = s.ais.status();
+  assert.equal(st.drops24, 1); assert.equal(st.live, false); assert.ok(st.downSince >= before - 50); assert.match(st.why, /provider/);
+
+  // with the hold set to nothing, a dropped feed means no ships at all
+  const feed2 = await fakeFeed(open, (ws) => ws.send(POS(538006090, "FRONT ALTA", 25.2, 56.4, 0)));
+  const two = await ship(open, feed2, { SHIP_HOLD_MINUTES: "0" });
+  assert.ok(await until(() => two.s.ais.live));
+  feed2.gone();
+  assert.ok(await until(() => !two.s.ais.live)); await wait(5);
+  const off = (await two.c.get("/api/ships?bbox=50,20,60,30")).json;
+  assert.equal(off.live, false); assert.equal(off.held, undefined); assert.equal(off.ships, undefined); assert.ok(off.lastAt > 0);
+  assert.deepEqual((await two.c.get("/api/ships/near?lat=25.2&lon=56.4&km=80")).json, { live: false, off: true });
+  assert.equal((await two.c.get("/api/health")).json.ships.view, "off");
+}));
+
+test("a provider that connects and says nothing is dropped and tried again, and one that stops mid-stream too", tidy(async (open) => {
+  let subs = 0;
+  const feed = await fakeFeed(open, (ws) => { subs++; if (subs === 3) ws.send(POS(538006090, "FRONT ALTA", 25.2, 56.4, 0)); }); // silent twice, then one position and silence again
+  const { s } = await ship(open, feed);
+  assert.ok(await until(() => s.ais.connects >= 2), "the silent connection was replaced");
+  assert.equal(s.ais.live, false); assert.match(s.ais.why, /sent no positions/); assert.equal(s.fleet.ships.size, 0);
+  assert.ok(await until(() => s.ais.live), "it comes back by itself once the provider sends");
+  assert.equal(s.ais.why, null);
+  assert.ok(await until(() => !s.ais.live && /stopped sending/.test(s.ais.why || "")), "a stream that goes quiet is not called live");
+  assert.equal(s.ais.status().drops24, 1);
+}));
+
+test("a provider that refuses new connections is given more room before the next try", tidy(async (open) => {
+  const http = await import("node:http");
+  let hits = 0; const srv = http.createServer((req, res) => { hits++; res.writeHead(429); res.end(); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r)); open.push(() => { srv.closeAllConnections(); srv.close(); });
+  const { s } = await ship(open, { address: () => srv.address() }, {}, { ...quick, limitedDelay: 5000 });
+  assert.ok(await until(() => /limiting/.test(s.ais.why || "")));
+  assert.ok(s.ais.status().retryAt - Date.now() > 4000, "the next try is seconds away at the least, not at once");
+  await wait(400); assert.equal(hits, 1); assert.equal(s.ais.connects, 1);
+}));
