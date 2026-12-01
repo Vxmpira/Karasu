@@ -334,18 +334,30 @@ const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 future
   ["SI", "Silver futures", 3, "metals"], ["HG", "Copper futures", 4, "metals"], ["ZC", "Corn futures", 2, "crops"], ["ZS", "Soybean futures", 2, "crops"], ["ZW", "Wheat futures", 2, "crops"]];
 const clock = (sec, secs) => { const d = new Date(sec * 1000), t = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", ...(secs ? { second: "2-digit" } : {}) }).format(d), ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d); return secs ? `${t} ET` : `${day(ymd)}, ${t} ET`; };
 /** One board as readings. A live price says "Live" only while that contract is trading: cattle and hogs keep far shorter
- *  hours than the index futures, so each contract is judged by its own last trade, and a quiet one shows when it last traded. */
+ *  hours than the index futures, so each contract is judged by its own last trade, and a quiet one shows when it last traded.
+ *  A contract whose market is closed is marked closed, so the page can say so beside its last price:
+ *    - nothing has traded for twenty minutes, or Korvus says the whole futures session is closed
+ *    - or it has not traded at all this session, and Korvus handed over its last settlement in place of a price */
+const CLOSED_AFTER = 20 * 60;
 function tape(q, meta, live) {
   const out = [], missing = [], delay = Number(meta.delay_min), now = num(meta.server_ts), age = num(meta.bar_age_s), shut = meta.futures_session === "closed";
   for (const [root, label, dp, desk, sym] of TAPE) {
-    const r = q[root], px = r ? num(r.price) : null; if (px === null || (!live && !num(r.delayed_asof))) { missing.push(label); continue; }
-    const pct = num(r.chg_pct), range = `Day range ${fmt(num(r.low) ?? px, dp)} to ${fmt(num(r.high) ?? px, dp)}.`, ts = num(r.ts);
-    let period;
-    if (!live) period = `${delay} min delayed, ${clock(num(r.delayed_asof))}`;
-    else if (ts !== null && now !== null) period = now - ts <= 90 ? `Live, ${clock(ts, true)}` : `${shut ? "Market closed. " : ""}Last trade ${clock(ts)}`;
-    // An older Korvus sends no time per contract, only when it last received any bar at all, so a quiet board is given no time.
-    else period = shut ? "Market closed, last price" : age === null || age > 120 ? "Last price on the board" : now === null ? "Live" : `Live, ${clock(now - age, true)}`;
-    out.push({ key: "kv" + root, label, value: px, text: fmt(px, dp), change: pct === null ? "" : moved(pct, 2, "%", "on the day"), period, desk, sym: sym || undefined, note: (live ? "" : `Delayed ${delay} minutes. `) + range });
+    const r = q[root], px = r ? num(r.price) : null, carried = Boolean(r && r.closed);
+    if (px === null || (!live && !carried && !num(r.delayed_asof))) { missing.push(label); continue; }
+    const pct = num(r.chg_pct), ts = num(r.ts), asof = live ? ts : num(r.delayed_asof);
+    const quiet = asof !== null && now !== null && now - asof > CLOSED_AFTER + (live ? 0 : delay * 60), closed = carried || shut || quiet;
+    let period, note;
+    if (carried) {
+      period = "Market closed. " + (/^\d{4}-\d{2}-\d{2}$/.test(String(r.session || "")) ? `Settled ${day(r.session)}` : "Last settlement");
+      note = "This market has not traded yet this session. The price is its last settlement, not a live one.";
+    } else {
+      if (!live) period = closed ? `Market closed. Last trade ${clock(asof)}` : `${delay} min delayed, ${clock(asof)}`;
+      else if (ts !== null && now !== null) period = now - ts <= 90 ? `Live, ${clock(ts, true)}` : `${closed ? "Market closed. " : ""}Last trade ${clock(ts)}`;
+      // An older Korvus sends no time per contract, only when it last received any bar at all, so a quiet board is given no time.
+      else period = shut ? "Market closed, last price" : age === null || age > 120 ? "Last price on the board" : now === null ? "Live" : `Live, ${clock(now - age, true)}`;
+      note = (live || closed ? "" : `Delayed ${delay} minutes. `) + `Day range ${fmt(num(r.low) ?? px, dp)} to ${fmt(num(r.high) ?? px, dp)}.`;
+    }
+    out.push({ key: "kv" + root, label, value: px, text: fmt(px, dp), change: carried || pct === null ? "" : moved(pct, 2, "%", "on the day"), period, desk, sym: sym || undefined, note, ...(closed ? { closed: true } : {}) });
   }
   return { out, missing };
 }

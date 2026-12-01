@@ -141,7 +141,7 @@ test("with its key, paid accounts get the live board and free accounts the delay
   assert.deepEqual([paid.readings[0].change, paid.readings[0].period, paid.readings[0].note], ["up 0.43% on the day", "Live, 9:15:04 AM ET", "Day range 6,850.00 to 6,901.50."]);
   // each contract is judged by its own last trade: crude 30 seconds ago is live, Brent 7 minutes ago and cattle since yesterday are not
   const when = Object.fromEntries(paid.readings.map((r) => [r.key, r.period]));
-  assert.deepEqual([when.kvCL, when.kvNG, when.kvBZ, when.kvLE], ["Live, 9:14:35 AM ET", "Live, 9:15:03 AM ET", "Last trade Nov 28th, 2026, 9:08 AM ET", "Last trade Nov 27th, 2026, 2:10 PM ET"]);
+  assert.deepEqual([when.kvCL, when.kvNG, when.kvBZ, when.kvLE], ["Live, 9:14:35 AM ET", "Live, 9:15:03 AM ET", "Last trade Nov 28th, 2026, 9:08 AM ET", "Market closed. Last trade Nov 27th, 2026, 2:10 PM ET"]);
   assert.equal(when.kv6E, "Live, 9:15:04 AM ET", "a contract sent with no time of its own falls back to the feed's");
   assert.deepEqual(paid.readings.filter((r) => r.sym).map((r) => [r.sym, r.desk]), [["/CL", "energy"], ["/BZ", "energy"], ["/NG", "energy"], ["/LE", "livestock"]]);
   assert.deepEqual(free.readings.map((r) => [r.key, r.text]), [["kvMES", "6,885.00"], ["kvCL", "61.18"], ["kvNG", "4.490"]]);
@@ -167,6 +167,15 @@ test("a closed market is labeled, a bad key is reported without it, and a board 
   assert.match((await blank.run("korvus")).error, /no futures prices yet/, "an open market with nothing on the board is");
   const wrong = startFeeds({ env: { ...KV, KORVUS_KEY: "not-the-shared-key-999" }, dataDir: tmp(), fetchFn: fake(), auto: false });
   const bad = await wrong.run("korvus"); assert.equal(bad.ok, false); assert.match(bad.error, /korvus\.test answered 403/); assert.equal(bad.error.includes("not-the-shared-key-999"), false); assert.equal(wrong.public({ paid: true }).length, 0);
+  // a contract that has not traded this session comes over as its last settlement, marked closed on both boards
+  const carry = startFeeds({ env: { ...KV, KORVUS_URL: "https://carry.korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false }); assert.equal((await carry.run("korvus")).ok, true);
+  for (const paid of [true, false]) {
+    const rs = carry.public({ paid })[0].readings, gf = rs.find((r) => r.key === "kvGF"), he = rs.find((r) => r.key === "kvHE");
+    assert.deepEqual([gf.text, gf.change, gf.period, gf.closed, gf.sym], ["328.925", "", "Market closed. Settled Nov 27th, 2026", true, "/GF"]);
+    assert.deepEqual([he.text, he.period, he.closed], ["57.375", "Market closed. Last settlement", true]); assert.match(gf.note, /last settlement, not a live one/);
+  }
+  const lv = carry.public({ paid: true })[0].readings, by = (k) => lv.find((r) => r.key === k);
+  assert.deepEqual([by("kvMES").closed, by("kvBZ").closed, by("kvBZ").period.startsWith("Last trade"), by("kvLE").closed], [undefined, undefined, true, true], "trading or merely quiet is not closed; nineteen hours without a trade is");
   const fresh = startFeeds({ env: { ...KV, KORVUS_URL: "https://fresh.korvus.test" }, dataDir: tmp(), fetchFn: fake(), auto: false });
   const fr = await fresh.run("korvus"); assert.equal(fr.ok, true); assert.match(fr.note, /delayed board is empty/);
   assert.deepEqual([fresh.public({ paid: true }).length, fresh.public().length], [1, 0], "free accounts see nothing rather than a live price");

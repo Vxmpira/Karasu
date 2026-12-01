@@ -32,7 +32,7 @@
   function cell(o, src, full) {
     /* a price cell keeps every part in the page, so a new price can be written into it without redrawing the view */
     var live = Boolean(o.s.tier && o.r.key);
-    return '<div class="lv-c"' + (live ? ' data-rk="' + esc(o.r.key) + '"' : "") + (o.r.note && !full ? ' title="' + esc(o.r.note) + '"' : "") + '><span class="lv-l">' + esc(o.r.label) + '</span><b>' + esc(o.r.text) + '</b>' + (o.r.change || live ? '<span class="lv-d' + tone(o.r.change || "") + '"' + (o.r.change ? "" : " hidden") + ">" + esc(o.r.change || "") + "</span>" : "") +
+    return '<div class="lv-c' + (o.r.closed ? " lv-shut" : "") + '"' + (live ? ' data-rk="' + esc(o.r.key) + '"' : "") + (o.r.note && !full ? ' title="' + esc(o.r.note) + '"' : "") + '><span class="lv-l">' + esc(o.r.label) + "</span>" + (live ? '<span class="lv-cl"' + (o.r.closed ? "" : " hidden") + ">Market closed</span>" : "") + "<b>" + esc(o.r.text) + '</b>' + (o.r.change || live ? '<span class="lv-d' + tone(o.r.change || "") + '"' + (o.r.change ? "" : " hidden") + ">" + esc(o.r.change || "") + "</span>" : "") +
       '<span class="lv-p"><span class="lv-pt">' + esc(o.r.period) + "</span>" + (src ? " · " + esc(o.s.name) : "") + "</span>" + (full && X.spark && o.r.key ? X.spark(o.r.key) : "") + (full && o.r.note ? '<span class="lv-n">' + esc(o.r.note) + "</span>" : "") + "</div>";
   }
   /* some sources ask for a notice wherever their figures are shown */
@@ -88,7 +88,8 @@
     s.readings.forEach(function (r) {
       var o = old[r.key], dir = o && typeof o.value === "number" && typeof r.value === "number" ? (r.value > o.value ? "tk-up" : r.value < o.value ? "tk-down" : "") : "";
       Array.prototype.forEach.call(document.querySelectorAll('.lv-c[data-rk="' + r.key + '"]'), function (n) {
-        var b = n.querySelector("b"), d = n.querySelector(".lv-d"), p = n.querySelector(".lv-pt"), nt = n.querySelector(".lv-n");
+        var b = n.querySelector("b"), d = n.querySelector(".lv-d"), p = n.querySelector(".lv-pt"), nt = n.querySelector(".lv-n"), cl = n.querySelector(".lv-cl");
+        n.classList.toggle("lv-shut", Boolean(r.closed)); if (cl) cl.hidden = !r.closed;
         if (b && b.textContent !== r.text) { b.textContent = r.text; if (dir) flash(b, dir); }
         if (d) { d.textContent = r.change || ""; d.className = "lv-d" + tone(r.change || ""); d.hidden = !r.change; }
         if (p) p.textContent = r.period;
