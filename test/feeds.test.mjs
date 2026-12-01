@@ -102,6 +102,10 @@ test("the cattle on feed readings come from the large-feedlot rows, with the yea
   assert.deepEqual([r[0].label, r[0].text, r[0].change, r[0].period, r[0].sym, r[0].desk], ["US cattle on feed", "11.59M head", "down 1.0% on a year earlier", "Nov 1st, 2026", "/LE", "livestock"]);
   assert.deepEqual([r[1].text, r[1].change, r[1].period, r[1].sym], ["1.95M head", "down 4.4% on a year earlier", "Oct 2026", "/GF"]);
   assert.deepEqual(r.slice(2).map((x) => [x.label, x.text, x.change]), [["Cattle on feed in Texas", "2.70M head", ""], ["Cattle on feed in Nebraska", "2.57M head", "down 2.7% on a year earlier"]]);
+  // when the first way of asking is turned down, the next one is tried, and the state counts are asked the same way
+  const calls = [], like = startFeeds({ env: { NASS_API_KEY: "nass-like-key" }, dataDir: tmp(), fetchFn: fake(calls), auto: false, pause: async () => {}, today: NOW });
+  assert.equal((await like.run("nass")).ok, true); assert.equal(like.public().find((s) => s.id === "nass").readings[0].text, "11.59M head");
+  assert.deepEqual(calls.map((u) => (/prodn_practice_desc|short_desc__LIKE|class_desc/.exec(u) || [""])[0]), ["prodn_practice_desc", "short_desc__LIKE", "short_desc__LIKE"]);
   const empty = startFeeds({ env: { NASS_API_KEY: "nass-secret-key" }, dataDir: tmp(), fetchFn: async () => json({ data: [{ short_desc: "CATTLE, ON FEED - SOMETHING ELSE", year: 2026, reference_period_desc: "OCT", Value: "5" }] }), auto: false, pause: async () => {}, today: NOW });
   const bad = await empty.run("nass"); assert.equal(bad.ok, false); assert.match(bad.error, /Items seen: CATTLE, ON FEED - SOMETHING ELSE/);
 });

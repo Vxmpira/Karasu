@@ -283,19 +283,29 @@ const bls = {
 /* ---------- USDA NASS Quick Stats: cattle on feed, the monthly count the livestock desk is built on. Free key. */
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 function nassRows(j) {
-  return ((j && j.data) || []).map((r) => { const ref = String(r.reference_period_desc || "").toUpperCase(), m = MONTHS.findIndex((x) => new RegExp("(^|FIRST OF |END OF )" + x + "$").test(ref)); return { desc: String(r.short_desc || ""), y: Number(r.year), m, first: /FIRST OF/.test(ref), v: num(String(r.Value || "").replace(/,/g, "")), big: /1,000/.test(String(r.domaincat_desc || "")), st: String(r.state_alpha || ""), state: String(r.state_name || "") }; }).filter((r) => r.m >= 0 && r.v !== null && Number.isFinite(r.y));
+  return ((j && j.data) || []).map((r) => { const ref = String(r.reference_period_desc || "").toUpperCase(), m = MONTHS.findIndex((x) => new RegExp("(^|FIRST OF |END OF )" + x + "$").test(ref)); return { desc: String(r.short_desc || ""), y: Number(r.year), m, first: /FIRST OF/.test(ref), v: num(String(r.Value || "").replace(/,/g, "")), big: /1,000 OR MORE/.test(String(r.domaincat_desc || "")), st: String(r.state_alpha || ""), state: String(r.state_name || "") }; }).filter((r) => r.m >= 0 && r.v !== null && Number.isFinite(r.y));
 }
-/** The newest month of a set, and the same month a year earlier. Rows for the large feedlots are used when the set has them. */
+/** The newest month of a set, and the same month a year earlier. Rows for the large feedlots are used when the set has them.
+ *  A month can carry the total beside its parts (steers, heifers, weight groups). The total is the largest, so that is the one taken. */
 function nassLatest(rows) {
   const use = rows.some((r) => r.big) ? rows.filter((r) => r.big) : rows; if (!use.length) return null;
-  use.sort((a, b) => b.y - a.y || b.m - a.m); const a = use[0], b = use.find((r) => r.y === a.y - 1 && r.m === a.m) || null; return { a, b };
+  use.sort((a, b) => b.y - a.y || b.m - a.m || b.v - a.v); const a = use[0], b = use.find((r) => r.y === a.y - 1 && r.m === a.m && r.desc === a.desc) || null; return { a, b };
 }
 const nass = {
   id: "nass", name: "USDA NASS Quick Stats", env: "NASS_API_KEY", every: 12 * HOUR,
   what: "Cattle on feed, placed and sold, monthly, with the three largest feeding states",
   async run({ get, key, today, sleep }) {
-    const y = today().getUTCFullYear(), base = `https://quickstats.nass.usda.gov/api/api_GET/?key=${encodeURIComponent(key)}&format=JSON&commodity_desc=CATTLE&class_desc=${encodeURIComponent("ON FEED")}&year__GE=${y - 1}`;
-    const nat = nassRows(await get(base + "&agg_level_desc=NATIONAL")), seen = [...new Set(nat.map((r) => r.desc))];
+    // Quick Stats answers "invalid query" when a field does not hold the value asked for, and it does not say which field.
+    // "On feed" is a production practice in its records. The two other ways of asking are kept as fallbacks, tried in turn.
+    const y = today().getUTCFullYear(), root = `https://quickstats.nass.usda.gov/api/api_GET/?key=${encodeURIComponent(key)}&format=JSON&commodity_desc=CATTLE&year__GE=${y - 1}`;
+    const WAYS = ["&prodn_practice_desc=" + encodeURIComponent("ON FEED"), "&short_desc__LIKE=" + encodeURIComponent("%ON FEED%"), "&class_desc=" + encodeURIComponent("ON FEED")];
+    let base = "", nat = null, last = null;
+    for (const way of WAYS) {
+      try { nat = nassRows(await get(root + way + "&agg_level_desc=NATIONAL")); base = root + way; break; }
+      catch (e) { last = e; if (!/answered 400/.test(String((e && e.message) || e))) throw e; await sleep(300); }
+    }
+    if (!nat) throw new Error("NASS turned down all three ways of asking for cattle on feed. " + String((last && last.message) || "").slice(0, 160));
+    const seen = [...new Set(nat.map((r) => r.desc))];
     const pct = (a, b) => (b ? `${a.v >= b.v ? "up" : "down"} ${fmt(Math.abs(a.v / b.v - 1) * 100, 1)}% on a year earlier` : ""), head = (v) => (v >= 1e6 ? fmt(v / 1e6, 2) + "M head" : fmt(v) + " head");
     const out = [], missing = [];
     for (const [re, label, sym, when] of [[/INVENTORY/, "US cattle on feed", "/LE", (r) => `${MONTHS[r.m][0]}${MONTHS[r.m].slice(1).toLowerCase()} 1st, ${r.y}`], [/PLACEMENTS/, "Cattle placed on feed in the month", "/GF", (r) => monthOf(`${r.y}-${String(r.m + 1).padStart(2, "0")}`)], [/SALES FOR SLAUGHTER|MARKETINGS/, "Fed cattle sold in the month", "/LE", (r) => monthOf(`${r.y}-${String(r.m + 1).padStart(2, "0")}`)]]) {
