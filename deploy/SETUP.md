@@ -30,7 +30,10 @@ The script creates `.env`, makes an admin token and prints it once, starts the s
      `ADMIN_TOKEN=... node scripts/set-plan.mjs someone@example.com paid`
    - Set `OWNER_EMAILS` to your own account's email (several can be listed, separated by commas). Those accounts are always on the paid plan. It grants the plan only, never the admin page.
    - Data feeds: the CFTC and USAspending feeds need no key and start on their own. The EIA and FRED feeds turn on when `EIA_API_KEY` and `FRED_API_KEY` are filled in. The admin page, under Keys and feeds, shows each feed's state, links to where each key is issued, and has a Run now button.
-   - Accounts are saved in `data/store.json` and contact messages in `data/contact.jsonl`. Add both to the box's backups.
+   - Accounts are saved in `data/store.json` and contact messages in `data/contact.jsonl`. The server copies both into `data/backups/` once a day and keeps 30 days (`BACKUP_KEEP_DAYS` changes that). The admin page, under Keys and feeds, shows the copies and has a Back up now button: press it before a risky change.
+     Those copies are on the same disk. For a copy off the box, turn on EBS snapshots for the instance's volume in the AWS console (EC2, Lifecycle Manager, a daily snapshot policy).
+     To put a copy back: `sudo systemctl stop karasu`, then `cp data/backups/store-YYYY-MM-DD.json data/store.json`, then `sudo systemctl start karasu`.
+   - Alerts: set `ALERT_WEBHOOK_URL` to a Discord channel's webhook address and the server posts there when a feed, the ship feed, mail, Stripe, the backup or disk space fails, and when it is back. The admin page has a button that sends a test.
 
 4. **Service.**
    ```

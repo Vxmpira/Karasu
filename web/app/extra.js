@@ -88,16 +88,16 @@
       minis([[coReady ? list.length : "...", "S&amp;P 500 companies based here"], [live, "live data points"], [awardSum(pts), "in awards on the map"]]) + (X.regionFacts ? X.regionFacts("state", r.name, ab) : "") +
       ptsHTML(pts, "No data points in " + esc(r.name) + " yet. They appear as feeds connect.") +
       '<div class="sec"><h3 class="kick">Listed companies based here</h3>' + (list.length ? sectorBars(list, "#49D7FF") + '<div style="height:8px"></div>' + coList(list, 8) : '<p class="note">' + (coReady ? "No S&amp;P 500 company is based here. Smaller listed companies arrive with the SEC feed." : "Loading the company list.") + "</p>") +
-      '<p class="src">S&amp;P 500 members only for now, from a public list. The SEC feed adds every listed company in the state.</p></div>' + adds(still(ST_ADDS, "state", r.name, ab)) + "</div>";
+      '<p class="src">S&amp;P 500 members only for now, from a public list. The SEC feed adds every listed company in the state.</p></div>' + "</div>";
   }
   function countryHTML(r) {
     var us = r.name === "United States", list = coCountry[r.name] || [], pts = P.filter(function (p) { return p.country === r.name; }), live = pts.filter(function (p) { return p.hot; }).length;
     return '<div class="card"><div class="card-top"><span class="kick">Country</span></div><h2>' + esc(r.name) + "</h2>" +
-      minis([[coReady ? fmt(list.length) : "...", us ? "companies on US exchanges" : "companies listed in the US"], [live, "live data points"], [pts.length - live, "points planned"]]) + (X.regionFacts ? X.regionFacts("country", r.name) : "") +
+      minis([[coReady ? fmt(list.length) : "...", us ? "companies on US exchanges" : "companies listed in the US"], [live, "live data points"]]) + (X.regionFacts ? X.regionFacts("country", r.name) : "") +
       (us ? '<p class="note">Zoom in and select a state for its companies and data points.</p>' : "") +
       ptsHTML(pts, "No data points in " + esc(r.name) + " yet. They appear as feeds connect.") +
       '<div class="sec"><h3 class="kick">' + (us ? "Largest listed companies" : "Companies from here listed in the US") + "</h3>" + (list.length ? sectorBars(list, "#49D7FF") + '<div style="height:8px"></div>' + coList(list, 8) : '<p class="note">' + (coReady ? "None on US exchanges. Companies on its own exchanges arrive with the listings feed." : "Loading the company list.") + "</p>") +
-      '<p class="src">US exchange listings only, from a public list snapshot. Country labels come from that list and some are out of date.</p></div>' + adds(still(CO_ADDS, "country", r.name)) + "</div>";
+      '<p class="src">US exchange listings only, from a public list snapshot. Country labels come from that list and some are out of date.</p></div>' + "</div>";
   }
 
   /* ================= ships ================= */

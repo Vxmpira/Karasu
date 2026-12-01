@@ -127,6 +127,16 @@
   document.addEventListener("click", function (e) { if (e.target.closest("[data-do='signout']")) api("POST", "/api/auth/logout", {}).then(function () { me = null; go("/"); paint(); }); });
 
   api("GET", "/api/config").then(function (r) { if (r.ok) { cfg = r.data; pricing(); paint(); } });
+  /* The coverage table says what is live by asking the server, so it never lists a feed as working when it is not. */
+  if ($("[data-cov]")) api("GET", "/api/coverage").then(function (r) {
+    if (!r.ok || !r.data || !r.data.live) return; var live = r.data.live;
+    $$("[data-cov]").forEach(function (tr) {
+      var cell = $(".s", tr); if (!cell) return;
+      var up = tr.getAttribute("data-cov").split(",").some(function (id) { return live.indexOf(id) >= 0; }), was = cell.classList.contains("on");
+      if (up) { cell.className = "s on"; cell.textContent = "Live feed"; }
+      else if (was) { cell.className = "s hand"; cell.textContent = "Reconnecting"; }
+    });
+  });
   function who() { return api("GET", "/api/me").then(function (r) { me = r.ok ? r.data : null; if (!me || PREVIEW) return paint(); return api("GET", "/api/billing").then(function (b) { bill = b.ok ? b.data : null; paint(); }); }); }
   who();
   /* back from Stripe: the webhook lands a moment after the redirect, so look again a few times */

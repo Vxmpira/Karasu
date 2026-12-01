@@ -5,6 +5,16 @@ export function fake(calls = []) {
   let tapeCalls = 0; // the live board moves a tick on every call, so a page can be seen updating
   return async (url, opts = {}) => {
     calls.push(url);
+    if (url.includes("api.census.gov/data/timeseries/intltrade/")) {
+      // The shape the Census guide documents: a header row, then one row per port, every value a string. A month not out yet is a 204 with no body.
+      const u = new URL(url), month = u.searchParams.get("time"), fields = u.searchParams.get("get").split(","), imports = url.includes("/imports/"), key = u.searchParams.get("key");
+      if (key === "census-not-activated") return json("<html><body><h1>Invalid Key</h1><p>A valid <em>key</em> must be included with each data API request.</p></body></html>");
+      if (key === "census-lean-key" && fields.includes("CNT_VAL_MO")) return json("error: unknown variable 'CNT_VAL_MO'", 400);
+      if (month > "2026-09") return json("", 204);
+      const y = month.startsWith("2026") ? 1 : 0.9, ports = [["2704", "LOS ANGELES, CA", 20e9, 18e9, 2.4e9], ["2720", "LOS ANGELES INTERNATIONAL AIRPORT, CA", 9e9, 0, 0], ["2709", "LONG BEACH, CA", 10e9, 9.5e9, 2.0e9], ["4601", "NEWARK, NJ", 16e9, 12e9, 1.6e9], ["1703", "SAVANNAH, GA", 9e9, 8e9, 1.5e9], ["5301", "HOUSTON, TX", 8e9, 5e9, 1.1e9], ["2304", "LAREDO, TX", 17e9, 0, 0], ["3801", "DETROIT, MI", 11e9, 0, 0]];
+      const cell = (p, f) => String(Math.round((f === "GEN_VAL_MO" ? p[2] : f === "ALL_VAL_MO" ? p[2] * 0.6 : f === "VES_VAL_MO" ? p[3] * 1.2 : f === "CNT_VAL_MO" ? p[3] : f === "CNT_WGT_MO" ? p[4] : 0) * y));
+      return json([[...fields, "time"], ...ports.map((p) => [...fields.map((f) => (f === "PORT" ? p[0] : f === "PORT_NAME" ? p[1] : cell(p, f))), month])]);
+    }
     if (url.includes("publicreporting.cftc.gov")) return json([
       { cftc_contract_market_code: "067651", market_and_exchange_names: "WTI-PHYSICAL - NEW YORK MERCANTILE EXCHANGE", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "250000", m_money_positions_short_all: "70000", open_interest_all: "1900000", prod_merc_positions_long: "300000", prod_merc_positions_short: "760000", swap_positions_long_all: "500000", swap__positions_short_all: "220000", other_rept_positions_long: "120000", other_rept_positions_short: "90000" },
       { cftc_contract_market_code: "054642", market_and_exchange_names: "BUTTER (CASH SETTLED) - CHICAGO MERCANTILE EXCHANGE", report_date_as_yyyy_mm_dd: "2026-11-24T00:00:00.000", m_money_positions_long_all: "5", m_money_positions_short_all: "9", open_interest_all: "100" },

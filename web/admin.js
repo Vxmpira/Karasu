@@ -44,7 +44,7 @@
     if (url === "/messages" && method === "GET") return ok({ messages: demo.messages });
     m = /^\/messages\/(\w+)$/.exec(url);
     if (m) { var g = demo.messages.filter(function (x) { return x.id === m[1]; })[0]; g.handled = body.handled ? new Date().toISOString() : null; return ok({ ok: true, handled: g.handled }); }
-    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader, mail: { on: true, missing: [], last: null } });
+    if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader, mail: { on: true, missing: [], last: null }, backups: { on: true, keepDays: 30, days: 12, newest: "2026-12-01", oldest: "2026-11-20", last: null, error: null, where: "data/backups on this server" }, alerts: { on: false, missing: "ALERT_WEBHOOK_URL", sent: 0, last: null, open: [] } });
     m = /^\/reader\/(\w+)\/(run|pull)$/.exec(url);
     if (m) { var dk = demo.reader.desks.filter(function (x) { return x.id === m[1]; })[0]; if (m[2] === "pull") { dk.read = null; dk.paused = true; dk.last = { at: Date.now(), ok: false, reason: "Pulled by the owner. It stays down until Write now is pressed." }; return ok({ desk: dk, reader: demo.reader }); } dk.paused = false; dk.last = { at: Date.now(), ok: true, reason: "Published." }; dk.read = { label: "Sample read", tone: "flat", text: "A sample. On the live site Crown writes this from the desk's figures.", when: "just now", at: Date.now() }; return ok({ started: true, reader: demo.reader }); }
     m = /^\/feeds\/(\w+)\/run$/.exec(url);
@@ -92,6 +92,22 @@
     if (!m) return "";
     return '<h3 class="adm-h">Mail</h3><p class="fine" style="max-width:80ch;margin-top:0">' + (m.on ? "On. Karasu can send the links that confirm an address and reset a password." + (m.last ? (m.last.ok ? " The last message went out " + agoShort(m.last.at) + "." : ' <span class="st-no">Last send failed</span>' + esc(m.last.reason) + ", " + agoShort(m.last.at) + ".") : " Nothing has been sent since the last restart.") : "Off. Missing in .env on the server: " + esc(m.missing.join(", ")) + ". Until it is on, the forgot-password page tells people to write in.") + "</p>";
   }
+  /* Backups and alerts: the two things that look after the service when nobody is watching it. */
+  function safetyHTML(b, a) {
+    if (!b && !a) return "";
+    var h = "";
+    if (b) h += '<h3 class="adm-h">Backups</h3><p class="fine" style="max-width:80ch;margin-top:0">' +
+      (b.error ? '<span class="st-no">Last run failed</span>' + esc(b.error.text) + ". " : b.days ? '<span class="st-ok">On</span>' : '<span class="st-no">None yet</span>') +
+      (b.days ? "Accounts and contact messages are copied once a day. " + b.days + (b.days === 1 ? " day is" : " days are") + " on hand, newest " + esc(b.newest) + ", kept for " + b.keepDays + " days." : "The first copy is made within a minute of the server starting, once there is an account to copy.") +
+      " The copies live in " + esc(b.where) + ", on the same disk as the originals, so they do not cover losing the machine. Turn on EBS snapshots in AWS for a copy off the box.</p>" +
+      '<p style="margin-top:12px"><button type="button" class="btn" data-adm-do="backup">Back up now</button></p>';
+    if (a) h += '<h3 class="adm-h">Alerts</h3><p class="fine" style="max-width:80ch;margin-top:0">' +
+      (a.on ? '<span class="st-ok">On</span>A message goes to your Discord channel when a feed, the ship feed, mail, Stripe, the backup or disk space fails, and again when it comes back. Nothing is posted while everything works.' +
+        (a.open && a.open.length ? " Reported as down right now: " + a.open.length + "." : "") + (a.last ? (a.last.ok ? " Last message " + agoShort(a.last.at) + "." : ' <span class="st-no">Last message failed</span>' + esc(a.last.reason) + ".") : "")
+        : '<span class="st-no">Off</span>' + (a.missing === "ALERT_WEBHOOK_URL" ? "Add ALERT_WEBHOOK_URL to .env on the server: the webhook address of the Discord channel the alerts should go to. In Discord: the channel's settings, Integrations, Webhooks, New Webhook, Copy Webhook URL." : esc(a.missing) + ".")) + "</p>" +
+      (a.on ? '<p style="margin-top:12px"><button type="button" class="btn" data-adm-do="alert-test">Send a test message</button></p>' : "");
+    return h;
+  }
   function readerHTML(rd) {
     if (!rd) return "";
     var last = function (x) { return x.busy ? "Writing now" : !x.last ? "Not tried yet" : (x.last.ok ? '<span class="st-ok">Published</span>' : '<span class="st-no">Not published</span>' + esc(x.last.reason)) + ' <span class="s">' + agoShort(x.last.at) + "</span>"; };
@@ -110,7 +126,7 @@
         '<div class="adm-grid">' +
         '<div class="adm-card"><h3>What people watch</h3><p class="adm-sub">Tickers on the most watchlists</p>' + topList(d.watching.tickers, "No one is watching a ticker yet.") + '<p class="adm-sub" style="margin-top:16px">Data points</p>' + topList(d.watching.points, "No one is watching a data point yet.") + "</div>" +
         '<div class="adm-card"><h3>Feeds</h3><dl class="kv"><dt>Ship feed</dt><dd>' + shipLine(s, false) + "</dd><dt>API keys</dt><dd>" + d.keys.set + " of " + d.keys.total + " set</dd><dt>Paid plan</dt><dd>" + (priced ? '<span class="st-ok">Open</span> Price and checkout link are set.' : '<span class="st-no">Closed</span> Set a price and a checkout link to open it.') + '</dd></dl><p style="margin-top:6px"><button class="btn sm" type="button" data-adm-tab="keys">See keys and feeds</button></p></div>' +
-        '<div class="adm-card"><h3>On the map</h3><dl class="kv"><dt>Data points</dt><dd>' + fmt(d.data.points) + " (" + fmt(d.data.live) + " live)</dd><dt>Tickers tied</dt><dd>" + fmt(d.data.tickers) + "</dd><dt>Sources</dt><dd>" + fmt(d.data.sources) + "</dd><dt>Newest entry</dt><dd>" + (d.data.latest ? esc(d.data.latest.when) + ". " + esc(d.data.latest.text) : "None") + '</dd></dl><h3 style="margin-top:20px">Server</h3><dl class="kv"><dt>Up for</dt><dd>' + span(d.server.uptime) + "</dd><dt>Memory</dt><dd>" + d.server.memoryMb + " MB</dd><dt>Node</dt><dd>" + esc(d.server.node) + "</dd></dl></div></div>";
+        '<div class="adm-card"><h3>On the map</h3><dl class="kv"><dt>Data points shown</dt><dd>' + fmt(d.data.live) + "</dd><dt>Tickers tied</dt><dd>" + fmt(d.data.tickers) + "</dd><dt>Sources</dt><dd>" + fmt(d.data.sources) + "</dd><dt>Newest entry</dt><dd>" + (d.data.latest ? esc(d.data.latest.when) + ". " + esc(d.data.latest.text) : "None") + '</dd></dl><h3 style="margin-top:20px">Server</h3><dl class="kv"><dt>Up for</dt><dd>' + span(d.server.uptime) + "</dd><dt>Memory</dt><dd>" + d.server.memoryMb + " MB</dd><dt>Node</dt><dd>" + esc(d.server.node) + "</dd></dl></div></div>";
     } else if (tab === "accounts") {
       var q = filter.q.toLowerCase(), list = d.users.filter(function (u) { return (filter.plan === "all" || u.plan === filter.plan) && (!q || u.email.indexOf(q) >= 0 || (u.name || "").toLowerCase().indexOf(q) >= 0); });
       v.innerHTML = '<div class="adm-tools"><input type="search" data-adm="q" placeholder="Find by email or name" aria-label="Find an account" value="' + esc(filter.q) + '"><div class="adm-seg">' + [["all", "All"], ["paid", "Paid"], ["free", "Free"]].map(function (f) { return '<button type="button" data-adm-plan="' + f[0] + '" aria-pressed="' + (filter.plan === f[0]) + '">' + f[1] + "</button>"; }).join("") + '</div><span class="adm-count">' + list.length + " of " + d.users.length + "</span></div>" +
@@ -133,7 +149,7 @@
         '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
         feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours * 60 < 1 ? Math.round(f.everyHours * 3600) + " seconds" : f.everyHours < 1 ? (Math.round(f.everyHours * 60) === 1 ? "minute" : Math.round(f.everyHours * 60) + " minutes") : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
-        readerHTML(d.reader) + mailHTML(d.mail) +
+        readerHTML(d.reader) + mailHTML(d.mail) + safetyHTML(d.backups, d.alerts) +
         '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
         '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
         '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';
@@ -151,6 +167,8 @@
     var t = e.target.closest("button, a"); if (!t) return; var d = t.dataset;
     if (d.admTab) return show(d.admTab);
     if (d.admDo === "refresh") { status("Refreshed.", "ok"); return load(tab); }
+    if (d.admDo === "backup") { t.disabled = true; return api("POST", "/backup", {}).then(function (r) { if (!r.ok) status(r.data.error, "err"); else status(r.data.made.length ? "Backed up: " + r.data.made.map(function (m) { return m.rows + (m.name === "store" ? " account" : " message") + (m.rows === 1 ? "" : "s"); }).join(", ") + "." : "Nothing to copy yet.", "ok"); load("keys"); }); }
+    if (d.admDo === "alert-test") { t.disabled = true; return api("POST", "/alerts/test", {}).then(function (r) { if (!r.ok) status(r.data.error, "err"); else status("Sent. Check the Discord channel.", "ok"); load("keys"); }); }
     if (d.admDo === "signout") return api("POST", "/logout", {}).then(function () { cache = {}; gate(false); });
     if (d.admPlan) { filter.plan = d.admPlan; return draw(); }
     if (d.admOpen) { filter.open = d.admOpen === "1"; return draw(); }

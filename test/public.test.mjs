@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { boot } from "./helpers.mjs";
+import { fake, NOW } from "./fake-sources.mjs";
+
+test("link previews and the sitemap use the site's real address, and a legal page with a blank in it stays out of search", async () => {
+  const s = await boot({ PUBLIC_URL: "https://karasu.example.com/" }); const c = s.client();
+  try {
+    const home = await c.get("/");
+    assert.match(home.text, /<link rel="canonical" href="https:\/\/karasu\.example\.com\/">/);
+    assert.match(home.text, /<meta property="og:image" content="https:\/\/karasu\.example\.com\/img\/og\.jpg">/);
+    assert.match(home.text, /<meta property="og:title" content="[^"]*Karasu[^"]*">/); assert.match(home.text, /<meta name="twitter:card" content="summary_large_image">/);
+    assert.ok(!/name="robots"/.test(home.text), "the front page is indexed");
+    assert.match((await c.get("/signup")).text, /<link rel="canonical" href="https:\/\/karasu\.example\.com\/signup">/);
+    // the three legal drafts still carry blanks such as [EFFECTIVE DATE]: served, but kept out of search until the blanks are filled
+    for (const p of ["/terms", "/privacy", "/disclosure"]) { const r = await c.get(p); assert.equal(r.status, 200); assert.match(r.text, /<meta name="robots" content="noindex">/, p); assert.match(r.text, /\[EFFECTIVE DATE\]/); }
+    const robots = await c.get("/robots.txt"); assert.match(robots.text, /Disallow: \/app\/\nDisallow: \/api\/\nDisallow: \/admin/); assert.match(robots.text, /Sitemap: https:\/\/karasu\.example\.com\/sitemap\.xml/);
+    const map = (await c.get("/sitemap.xml")).text, locs = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace("https://karasu.example.com", ""));
+    assert.deepEqual(locs, ["/", "/signup", "/contact"]);
+    assert.equal((await c.get("/forgot")).headers.get("x-robots-tag"), "noindex"); assert.equal((await c.get("/admin")).headers.get("x-robots-tag"), "noindex");
+    for (const f of ["/img/og.jpg", "/img/favicon.svg"]) assert.equal((await c.get(f)).status, 200, f);
+    assert.match(home.text, /<link rel="icon" href="\/img\/favicon\.svg"/);
+  } finally { s.close(); }
+  const bare = await boot({}); const b = bare.client();
+  try {
+    const home = await b.get("/"); assert.ok(!/rel="canonical"|og:image/.test(home.text), "no address, no absolute links"); assert.match(home.text, /og:title/);
+    assert.equal((await b.get("/sitemap.xml")).status, 404); assert.ok(!/Sitemap:/.test((await b.get("/robots.txt")).text));
+  } finally { bare.close(); }
+});
+
+test("the public coverage route names the feeds that are working, and nothing else", async () => {
+  const s = await boot({}, { feedOptions: { auto: false, fetchFn: fake(), pause: async () => {}, today: NOW } }); const c = s.client();
+  try {
+    assert.deepEqual((await c.get("/api/coverage")).json, { live: [] }, "no sign-in needed, and nothing is live before a feed has run");
+    await s.feeds.run("cftc"); await s.feeds.run("treasury");
+    const cov = await c.get("/api/coverage"); assert.deepEqual(cov.json, { live: ["cftc", "treasury"] }); assert.match(cov.headers.get("cache-control"), /max-age=60/);
+  } finally { s.close(); }
+});
+
+test("planned points are sent to no one's list: the front page and the admin count only what is shown", async () => {
+  const s = await boot({ ADMIN_TOKEN: "an-admin-token-of-enough-length" }); const c = s.client();
+  try {
+    const home = (await c.get("/")).text, n = Number((/<b>(\d+)<\/b><span>data points on the map<\/span>/.exec(home) || [])[1]);
+    assert.ok(n > 40 && n < 60, "the front page counts points that carry data: " + n);
+    assert.ok(!/early access|prototype|Loaded by hand|Coverage at launch/i.test(home));
+    assert.match(home, /Futures prices are live on the paid plan and 15 minutes delayed on the free plan/);
+    assert.match(home, /<tr data-cov="census"><td>Goods<\/td>/);
+  } finally { s.close(); }
+});
+
+test("the server's own watch list runs clean, and a failed mail reaches the alert channel without the customer's address", async () => {
+  const { account, wait } = await import("./helpers.mjs");
+  const posts = [], hook = async (url, init) => { posts.push(JSON.parse(init.body).content); return { ok: true, status: 204 }; };
+  let broken = false; const transport = { sendMail: async (m) => { if (broken) throw new Error(`554 Message rejected: Email address is not verified: ${m.to}`); } };
+  const s = await boot({ PUBLIC_URL: "https://karasu.test", ALERT_WEBHOOK_URL: "https://discord.com/api/webhooks/123456789012345678/abcDEF_ghi-jkl", STRIPE_SECRET_KEY: "sk_test_karasu_0000", STRIPE_WEBHOOK_SECRET: "whsec_test_karasu_0000", STRIPE_PRICE_MONTHLY: "price_m", STRIPE_PRICE_YEARLY: "price_y" },
+    { feedOptions: { auto: false, fetchFn: fake(), pause: async () => {}, today: NOW, mailTransport: transport, alerts: { fetchFn: hook } } });
+  try {
+    assert.equal(s.alerts.on, true);
+    assert.deepEqual(await s.alerts.check(), [], "every item on the watch list reads its state without an error, and nothing is wrong");
+    const c = s.client(); await c.post("/api/auth/signup", account()); await wait(50);
+    assert.deepEqual(await s.alerts.check(), [], "mail that went out is not news");
+    broken = true; const c2 = s.client(); await c2.post("/api/auth/signup", account(2)); await wait(50);
+    const out = await s.alerts.check(); assert.equal(out.length, 1); assert.match(out[0], /\*\*Mail is down\*\* \(karasu\.test\)[\s\S]*554 Message rejected[\s\S]*not going out/);
+    assert.ok(!/trader2|@example\.com/.test(posts.join(" ")), "the address that failed is never posted");
+    // a Stripe event that fails its signature check is reported once, with what to do about it
+    await c.post("/api/stripe/webhook", { id: "evt_1" }, { "stripe-signature": "t=1,v1=00" });
+    const hookOut = await s.alerts.check(); assert.equal(hookOut.length, 1); assert.match(hookOut[0], /The Stripe webhook is down[\s\S]*STRIPE_WEBHOOK_SECRET/);
+    assert.equal((await c.post("/api/stripe/webhook", { id: "evt_2" })).status, 400); // junk with no Stripe header is refused and is not news
+    assert.deepEqual(s.alerts.status().open.sort(), ["mail", "stripe-hook"]);
+  } finally { s.close(); }
+});

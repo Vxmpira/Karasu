@@ -25,7 +25,7 @@
         '<section class="blk pf-card"><h3 class="kick">Plan</h3><p class="pf-lede"><b>' + pl[0] + ".</b> " + pl[1] + '</p><ul class="pf-list">' + pl[2].map(function (t) { return "<li>" + t + "</li>"; }).join("") + pl[3].map(function (t) { return '<li class="no">' + t + "</li>"; }).join("") + '</ul><a class="btn" href="/account#plan">' + (u.plan === "paid" ? "Manage plan" : "See the paid plan") + "</a></section>" +
         '<section class="blk pf-card pf-wide"><h3 class="kick">Watchlist</h3><div class="pf-ws">' +
           chips("tickers", "Tickers", function (s) { return '<a href="#t-' + esc(s.replace("/", "")) + '">' + esc(s) + "</a>"; }) +
-          chips("points", "Data points", function (id) { var p = X.byId[id]; return p ? '<a href="#p-' + esc(id) + '">' + esc(p.lab || p.name) + "</a>" : ""; }) +
+          chips("points", "Data points", function (id) { var p = X.byId[id]; return p && p.hot ? '<a href="#p-' + esc(id) + '">' + esc(p.lab || p.name) + "</a>" : ""; }) +
           chips("ships", "Ships", function (id) { return '<button type="button" data-x="ship:' + esc(id) + '">' + esc(id) + "</button>"; }) +
         "</div></section>" +
         '<section class="blk pf-card"><h3 class="kick">Display name</h3><form data-pf="name"><label>Name<input name="name" maxlength="80" autocomplete="name" value="' + esc(u.name || "") + '"' + off + '></label><p class="pf-msg" role="status"></p><button class="btn" type="submit"' + off + ">Save name</button></form></section>" +

@@ -22,7 +22,7 @@
     var el = $("#watchlist"); if (!el) return;
     var n = watch.tickers.length + watch.points.length + watch.ships.length;
     if (!n) { el.innerHTML = '<p style="font-size:12.5px;color:var(--mute);line-height:1.45">Nothing perched here yet. Press Watch on a data point, ship or ticker to keep it.</p>'; return; }
-    el.innerHTML = watch.points.map(function (id) { var p = X.byId[id]; return p ? '<button type="button" class="hv" data-point="' + p.id + '">' + X.glyph(p.layer, p.hot, 5.5) + "<span><b>" + esc(p.lab) + '</b><small style="--tone:var(--mute)">' + esc(p.hot ? p.detail : "Coverage at launch") + "</small></span></button>" : ""; }).join("") +
+    el.innerHTML = watch.points.map(function (id) { var p = X.byId[id]; return p && p.hot ? '<button type="button" class="hv" data-point="' + p.id + '">' + X.glyph(p.layer, p.hot, 5.5) + "<span><b>" + esc(p.lab) + '</b><small style="--tone:var(--mute)">' + esc(p.hot ? p.detail : "Coverage at launch") + "</small></span></button>" : ""; }).join("") +
       watch.ships.map(function (id) { return '<button type="button" class="hv" data-x="ship:' + esc(id) + '"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5 L13 14 L9 12 L5 14 Z" fill="#DCDAE3"/></svg><span><b>' + esc(shipName(id)) + '</b><small style="--tone:var(--mute)">Ship</small></span></button>'; }).join("") +
       watch.tickers.map(function (s) { var c = T[s] || (X.company && X.company(s)); return '<button type="button" class="hv" data-sym="' + esc(s) + '"><span class="sym" style="font-size:11px;margin-top:2px">' + esc(s.slice(0, 2)) + "</span><span><b>" + esc(s) + '</b><small style="--tone:var(--mute)">' + esc(c ? c.n : "Ticker") + "</small></span></button>"; }).join("");
   }
@@ -121,7 +121,7 @@
       d.innerHTML = '<button type="button" data-x="acct" aria-haspopup="true"><span>' + esc(ini) + "</span><span>" + (state.plan === "paid" ? "Paid" : "Free") + '</span></button><div class="acct-menu" id="acct-menu" hidden><p><b style="color:var(--bone);font-weight:500">' + esc(me.name || "Your account") + "</b><br>" + esc(me.email) + '</p><a href="#profile">Profile</a><a href="/account">Account and plan</a><a href="/contact">Contact</a><button type="button" data-x="signout">Sign out</button></div>';
       plan.replaceWith(d);
     }
-    var chip = document.querySelector(".samplechip"); if (chip) chip.textContent = "Early access · sample data";
+    var chip = document.querySelector(".samplechip"); if (chip) chip.textContent = window.KARASU_PLAN ? "Connecting sources" : "Preview · sample data";
     X.refresh(); renderShipF(); renderWatch(); route(); if (state.view === "profile" && X.profile) X.profile();
   }
   try { var w = JSON.parse(localStorage.getItem("karasu-watch") || "null"); if (w) watch = norm(w); } catch (e) { /* no stored list */ }

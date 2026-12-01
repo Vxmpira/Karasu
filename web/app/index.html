@@ -452,7 +452,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
       <input id="q" type="search" placeholder="Search a ticker, company or place" autocomplete="off" aria-label="Search tickers, companies and places">
       <div id="qres" class="qres" hidden></div>
     </div>
-    <span class="samplechip">Prototype · sample data</span>
+    <span class="samplechip">Preview · sample data</span>
     <div class="plan" role="group" aria-label="Plan preview">
       <button id="plan-free" type="button" data-act="plan-free" aria-pressed="false">Free</button>
       <button id="plan-paid" type="button" data-act="plan-paid" aria-pressed="true">Paid</button>
@@ -557,12 +557,15 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script>
 (function () {
   "use strict";
-  var K = window.KARASU, P = K.points, T = K.tickers, D = K.desks;
+  /* Only points that carry a source and a date are shown. A point no feed has filled yet stays in ALL, so a feed can find it,
+     and out of P, which is what every list, search and marker is drawn from. sift() moves it across the moment it has data. */
+  var K = window.KARASU, ALL = K.points, P = ALL.filter(function (p) { return p.hot; }), T = K.tickers, D = K.desks;
+  function sift() { P.length = 0; ALL.forEach(function (p) { if (p.hot) P.push(p); }); }
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var fmt = function (n) { return Math.round(n).toLocaleString("en-US"); };
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var byId = {}; P.forEach(function (p) { byId[p.id] = p; });
+  var byId = {}; ALL.forEach(function (p) { byId[p.id] = p; });
   var LAY = K.layers, LKEYS = Object.keys(LAY);
   var EFF = { "?": ["Paid plan", "e-z", "#3A3644"], "+": ["Helps", "e-p", "#35E08F"], "-": ["Hurts", "e-m", "#FF7A90"], "~": ["Depends", "e-d", "#E8C77F"], "0": ["Noise", "e-z", "#6F6B80"] };
   var WORDER = { High: 0, Medium: 1, Low: 2, Unknown: 3, Varies: 3 };
@@ -574,7 +577,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   /* ---- indexes */
   var tix = {}; Object.keys(T).forEach(function (s) { tix[s] = []; });
   var back = {};
-  P.forEach(function (p) {
+  ALL.forEach(function (p) {
     (p.tied || []).forEach(function (t) { (tix[t[0]] = tix[t[0]] || []).push({ p: p, e: t[1], w: t[2] }); });
     (p.corr || []).forEach(function (c) { (back[c[0]] = back[c[0]] || []).push([p.id, c[1]]); });
   });
@@ -606,7 +609,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     var head = a.slice(0, 6).map(tieRow).join(""), rest = a.slice(6);
     return '<div class="ties">' + head + (rest.length ? "<details><summary>Show " + rest.length + " more tickers</summary>" + rest.map(tieRow).join("") + "</details>" : "") + "</div>";
   }
-  function pointRow(id, sub) { var p = byId[id]; if (!p) return ""; return '<button type="button" class="rowbtn" data-point="' + p.id + '">' + glyph(p.layer, p.hot) + "<span><b>" + esc(p.name) + "</b><small>" + esc(sub || (p.hot ? p.detail : "Coverage at launch")) + "</small></span></button>"; }
+  function pointRow(id, sub) { var p = byId[id]; if (!p || !p.hot) return ""; return '<button type="button" class="rowbtn" data-point="' + p.id + '">' + glyph(p.layer, p.hot) + "<span><b>" + esc(p.name) + "</b><small>" + esc(sub || p.detail) + "</small></span></button>"; }
   function lockHTML() {
     return '<div class="lock"><span class="kick">On the paid plan</span><ul><li>The read: direction, weight and time horizon</li><li>How to check it yourself</li><li>Tied tickers and what it means for each</li><li>Correlated points on the map</li></ul><button type="button" class="btn pink" data-act="plan-paid">' + (window.KARASU_PLAN ? "See the paid plan" : "See the paid view") + '</button></div>';
   }
@@ -637,7 +640,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   }
   function clusterHTML(m) {
     var live = m.filter(function (p) { return p.hot; }).length;
-    return '<div class="card"><div class="card-top"><span class="kick">Cluster</span></div><h2>' + m.length + " data points here</h2><p class=\"note\">" + live + " live, " + (m.length - live) + " coverage at launch. Zoom in to pull them apart, or pick one.</p><div class=\"sec\">" + m.map(function (p) { return pointRow(p.id); }).join("") + "</div></div>";
+    return '<div class="card"><div class="card-top"><span class="kick">Cluster</span></div><h2>' + m.length + " data points here</h2><p class=\"note\">Zoom in to pull them apart, or pick one.</p><div class=\"sec\">" + m.map(function (p) { return pointRow(p.id); }).join("") + "</div></div>";
   }
   function renderCard() {
     var el = $("#cardp"), ph = KX.panel ? KX.panel() : "";
@@ -650,7 +653,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 
   /* ================= MAP ================= */
   var BW = 1000, BH = 557.3, proj = d3.geoMercator().scale(BW / (2 * Math.PI)).translate([BW / 2, 358.5]).precision(.3), path = d3.geoPath(proj);
-  P.forEach(function (p) { p.xy = proj(p.ll); });
+  ALL.forEach(function (p) { p.xy = proj(p.ll); });
   var svg = d3.select("#map"), gMap = d3.select("#g-map"), W = 0, H = 0, k0 = 1, KMAX = 90, hiReady = false, lodHi = null, xReady = false, xAsked = false, landGeo = null, countries = [], states = [], mapReady = false;
   var zoom = d3.zoom().on("zoom", function (ev) { state.t = ev.transform; draw(); });
   svg.call(zoom);
@@ -753,7 +756,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     /* cluster */
     var sel = state.sel, items = [];
     P.forEach(function (p) {
-      if (!state.layers[p.layer] || (!p.hot && !state.soon && p !== sel)) return;
+      if (!state.layers[p.layer] || !p.hot) return;
       var s = t.apply(p.xy); if (s[0] < -30 || s[0] > W + 30 || s[1] < -30 || s[1] > H + 30) return;
       items.push({ p: p, x: s[0], y: s[1], pr: (p === sel ? 100 : 0) + (p.hot ? 10 : 0) - (WORDER[p.weight] || 0) });
     });
@@ -818,7 +821,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     if (sel && sel.hot && paid() && where[sel.id]) {
       var a = where[sel.id], col = LAY[sel.layer][1];
       (sel.corr || []).forEach(function (cc) {
-        var q = byId[cc[0]]; if (!q) return; var b = where[q.id], bx, by;
+        var q = byId[cc[0]]; if (!q || !q.hot) return; var b = where[q.id], bx, by;
         if (b) { if (b === a) return; bx = b.x; by = b.y; } else { var s = t.apply(q.xy); bx = s[0]; by = s[1]; }
         var dx = bx - a.x, dy = by - a.y, d = Math.hypot(dx, dy); if (d < 30) return;
         var mx = (a.x + bx) / 2 - dy * .14, my = (a.y + by) / 2 + dx * .14;
@@ -875,10 +878,9 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   /* ---- rail, pulse, presets, legend */
   function renderLayers() {
     var h = LKEYS.map(function (k) {
-      var live = P.filter(function (p) { return p.layer === k && p.hot; }).length, soon = P.filter(function (p) { return p.layer === k && !p.hot; }).length;
-      return '<button type="button" class="lyr-row" style="--c:' + LAY[k][1] + '" data-layer="' + k + '" aria-pressed="' + state.layers[k] + '"><span class="sw"></span>' + glyph(k, true, 5.5) + '<span class="nm">' + LAY[k][0] + '</span><span class="ct">' + live + " live<br>" + soon + " planned</span></button>";
+      var live = P.filter(function (p) { return p.layer === k; }).length;
+      return '<button type="button" class="lyr-row" style="--c:' + LAY[k][1] + '" data-layer="' + k + '" aria-pressed="' + state.layers[k] + '"><span class="sw"></span>' + glyph(k, true, 5.5) + '<span class="nm">' + LAY[k][0] + '</span><span class="ct">' + live + " live</span></button>";
     }).join("");
-    h += '<button type="button" class="lyr-row" data-act="soon" aria-pressed="' + state.soon + '" style="margin-top:6px;border-top:1px solid var(--line);border-radius:0 0 7px 7px;padding-top:10px"><span class="sw"></span><span class="nm" style="font-weight:400;font-size:13px">Show coverage at launch</span></button>';
     if (KX.layerRows) h += KX.layerRows();
     $("#layers").innerHTML = h;
   }
@@ -892,7 +894,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   }
   function renderPresets() { $("#presets").innerHTML = K.presets.map(function (p, i) { return '<button type="button" class="chipbtn" data-preset="' + i + '">' + esc(p[0]) + "</button>"; }).join(""); }
   function renderLegend() {
-    $("#legend").innerHTML = "<span>" + glyph("energy", true, 5) + "Live data point</span><span>" + glyph("energy", false, 5) + "Coverage at launch</span>" + "<span>" + glyph("goods", true, 5) + "Square: goods</span><span>" + glyph("livestock", true, 5) + "Diamond: livestock</span><span>" + glyph("contracts", true, 5) + "Ring: contracts</span>" +
+    $("#legend").innerHTML = "<span>" + glyph("energy", true, 5) + "Data point</span>" + "<span>" + glyph("goods", true, 5) + "Square: goods</span><span>" + glyph("livestock", true, 5) + "Diamond: livestock</span><span>" + glyph("contracts", true, 5) + "Ring: contracts</span>" +
       '<span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="#15121A" stroke="#49D7FF" stroke-width="2"/><text x="9" y="12.2" text-anchor="middle" style="font:700 8px JetBrains Mono,monospace;fill:#E4E2EC">4</text></svg>Cluster. Open it or zoom in.</span>' +
       '<span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="4" cy="9" r="1.3" fill="#E4E2EC"/><circle cx="9" cy="7" r="1.3" fill="#E4E2EC"/><circle cx="14" cy="10" r="1.3" fill="#E4E2EC"/></svg>Ships. Illustrative until the feed connects.</span>';
   }
@@ -938,7 +940,6 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
           : lockHTML()) + "</div></div>";
     }).join("");
     if (KX.tickerMore) h += KX.tickerMore(sym); /* blocks that load after the page is drawn, such as SEC filings */
-    h += '<h3 class="kick sect">This page adds at launch</h3><div class="chips">' + ["Earnings dates and estimates", "Fund holdings", "Suppliers and customers", "Shipment records", "Hiring and layoffs", "Patents"].map(function (x) { return '<span class="chip" style="border-style:dashed">' + x + "</span>"; }).join("") + "</div>";
     return h;
   }
   function renderTicker() { renderTkList(); $("#tk-detail").innerHTML = T[state.ticker] ? tickerHTML(state.ticker) : KX.companyHTML ? KX.companyHTML(state.ticker) : ""; $("#tk-detail").scrollTop = 0; }
@@ -1022,19 +1023,19 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     if (!D[state.desk] && !extra.some(function (x) { return x.k === state.desk; })) state.desk = Object.keys(D)[0];
     $("#dk-tabs").innerHTML = Object.keys(D).map(function (k) { return '<button type="button" class="dk-tab" style="--c:' + D[k].color + '" data-desk="' + k + '" aria-pressed="' + (k === state.desk) + '">' + glyph(k, true, 5.5) + D[k].title + "</button>"; }).join("") +
       extra.map(function (x) { return '<button type="button" class="dk-tab" style="--c:' + x.color + '" data-desk="' + x.k + '" aria-pressed="' + (x.k === state.desk) + '"><span class="dot" style="--c:' + x.color + '"></span>' + esc(x.title) + "</button>"; }).join("") +
-      '<span class="dk-sep">At launch</span>' + ["Crops", "Metals", "Macro", "Health"].filter(function (x) { return names.indexOf(x) < 0; }).map(function (x) { return '<button type="button" class="dk-tab soon" data-act="sources">' + x + "</button>"; }).join("");
+      "";
     var body = $("#dk-body"); body.classList.toggle("dk-live", !D[state.desk]);
     body.innerHTML = D[state.desk] ? deskHTML(state.desk) : KX.deskOther(state.desk); body.scrollTop = 0; if (D[state.desk] && KX.deskLive) KX.deskLive(state.desk, body);
   }
 
   /* ================= SOURCES ================= */
-  var STL = { sample: "Sampled in this prototype", next: "Connects next", later: "On the list" };
+  var STL = { sample: "Entered by hand", next: "Connects next", later: "On the list" };
   function renderSources() {
     if (KX.srcView) { $("#src-wrap").innerHTML = KX.srcView() + (KX.sourcesExtra ? KX.sourcesExtra() : ""); return; }
     var n = { sample: 0, next: 0, later: 0 }; K.sources.forEach(function (s) { n[s[5]]++; });
     var rows = K.sources.filter(function (s) { return state.srcFilter === "all" || s[5] === state.srcFilter; });
     $("#src-wrap").innerHTML = '<span class="kick">Sources</span><h2 style="margin-top:6px">Every source the terminal can draw on</h2><p class="lede">More information means more feeds. Each row is a public source that can be pinned to a place and tied to a ticker. All but one are free.</p>' +
-      kpisHTML([["Sampled in this prototype", String(n.sample), "Real figures, entered by hand for now."], ["Connect next", String(n.next), "The first feeds to go live."], ["On the list", String(n.later), "Each adds a layer or deepens one."], ["Paid", "1", "Real-time exchange prices need a license."]]) +
+      kpisHTML([["Entered by hand", String(n.sample), "Real figures from the named source, until its feed connects."], ["Connect next", String(n.next), "The first feeds to go live."], ["On the list", String(n.later), "Each adds a layer or deepens one."], ["Paid", "1", "Real-time exchange prices need a license."]]) +
       '<div class="tk-tools" style="padding:18px 0 10px;border:0"><div class="row">' + [["all", "All " + K.sources.length], ["sample", "Sampled"], ["next", "Next"], ["later", "On the list"]].map(function (f) { return '<button type="button" class="fchip" data-srcf="' + f[0] + '" aria-pressed="' + (state.srcFilter === f[0]) + '">' + f[1] + "</button>"; }).join("") + "</div></div>" +
       '<div class="blk" style="padding:4px 10px"><div class="scroller"><table class="tbl"><thead><tr><th>Source</th><th>Feeds</th><th>What it adds</th><th>Cost</th><th>Refresh</th><th>Status</th></tr></thead><tbody>' + rows.map(function (s) {
         return "<tr><td><b style=\"font-weight:500\">" + esc(s[0]) + '</b></td><td class="sm">' + esc(s[1]) + '</td><td class="sm">' + esc(s[2]) + '</td><td class="mn">' + esc(s[3]) + '</td><td class="mn">' + esc(s[4]) + '</td><td><span class="st ' + s[5] + '">' + STL[s[5]] + "</span></td></tr>";
@@ -1050,7 +1051,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     if (v === "map") { fit(); draw(); } else if (v === "tickers") renderTicker(); else if (v === "desks") renderDesk(); else if (v === "profile") { if (KX.profile) KX.profile(); } else renderSources();
     if (push && location.hash !== "#" + v) { try { history.replaceState(null, "", "#" + v); } catch (e) { location.hash = v; } }
   }
-  function goPoint(id) { var p = byId[id]; if (!p) return; if (!state.layers[p.layer]) { state.layers[p.layer] = true; renderLayers(); } if (!p.hot && !state.soon) { state.soon = true; renderLayers(); } show("map", true); select(p, true); if (window.innerWidth <= 920) $("#mapwrap").scrollIntoView({ block: "start" }); }
+  function goPoint(id) { var p = byId[id]; if (!p || !p.hot) return; if (!state.layers[p.layer]) { state.layers[p.layer] = true; renderLayers(); } show("map", true); select(p, true); if (window.innerWidth <= 920) $("#mapwrap").scrollIntoView({ block: "start" }); }
   function goTicker(s) { if (!T[s] && !(KX.company && KX.company(s))) return; state.ticker = s; state.tkFilter = "all"; state.tkQ = ""; $("#tk-q").value = ""; show("tickers", true); var r = $('#tk-body tr.on'); if (r && r.scrollIntoView) r.scrollIntoView({ block: "nearest" }); }
   function setPlan(p) { state.plan = p; $("#plan-free").setAttribute("aria-pressed", p === "free"); $("#plan-paid").setAttribute("aria-pressed", p === "paid"); renderCard(); show(state.view); }
 
@@ -1081,7 +1082,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     var q = qi.value.trim().toLowerCase(); if (!q) { qr.hidden = true; return; }
     qhits = [];
     SYMS.forEach(function (s) { if (s.toLowerCase().replace("/", "").indexOf(q.replace("/", "")) === 0 || T[s].n.toLowerCase().indexOf(q) >= 0) qhits.push(["Ticker", s + " · " + T[s].n, "sym", s]); });
-    P.forEach(function (p) { if (p.name.toLowerCase().indexOf(q) >= 0) qhits.push([p.hot ? "Point" : "Launch", p.name, "point", p.id]); });
+    P.forEach(function (p) { if (p.name.toLowerCase().indexOf(q) >= 0) qhits.push(["Point", p.name, "point", p.id]); });
     Object.keys(D).forEach(function (k) { if (D[k].title.toLowerCase().indexOf(q) === 0) qhits.push(["Desk", D[k].title, "desk", k]); });
     if (KX.search) KX.search(q, qhits);
     qhits = qhits.slice(0, 9);
@@ -1111,7 +1112,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     .then(function (w) { setWorld(w, true); draw(); return get("water.json"); })
     .then(setWater)
     .catch(function () { if (!mapReady) { var d = document.createElement("div"); d.className = "maperr"; d.textContent = "The map outline did not load. Reload the page to try again. Data points still work."; $("#mapwrap").appendChild(d); } });
-  var core = { K: K, P: P, T: T, D: D, tix: tix, byId: byId, LAY: LAY, POSTAL: POSTAL, state: state, proj: proj, path: path, svg: svg, zoom: zoom, esc: esc, fmt: fmt, glyph: glyph, wbar: wbar, readBox: readBox, checksHTML: checksHTML, tiesHTML: tiesHTML, pointRow: pointRow, lockHTML: lockHTML, paid: paid, kpisHTML: kpisHTML, renderCard: renderCard, renderLayers: renderLayers, renderTicker: renderTicker, renderSources: renderSources, renderFeed: renderFeed, draw: draw, go: go, flyTo: flyTo, boundsT: boundsT, goPoint: goPoint, goTicker: goTicker, show: show, home: home, reduce: reduce, dims: function () { return { W: W, H: H, k0: k0, kmax: KMAX }; } };
+  var core = { K: K, P: P, sift: sift, T: T, D: D, tix: tix, byId: byId, LAY: LAY, POSTAL: POSTAL, state: state, proj: proj, path: path, svg: svg, zoom: zoom, esc: esc, fmt: fmt, glyph: glyph, wbar: wbar, readBox: readBox, checksHTML: checksHTML, tiesHTML: tiesHTML, pointRow: pointRow, lockHTML: lockHTML, paid: paid, kpisHTML: kpisHTML, renderCard: renderCard, renderLayers: renderLayers, renderTicker: renderTicker, renderSources: renderSources, renderFeed: renderFeed, draw: draw, go: go, flyTo: flyTo, boundsT: boundsT, goPoint: goPoint, goTicker: goTicker, show: show, home: home, reduce: reduce, dims: function () { return { W: W, H: H, k0: k0, kmax: KMAX }; } };
   Object.keys(core).forEach(function (k) { KX[k] = core[k]; });
   window.__karasu = KX;
 })();
