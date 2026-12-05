@@ -3,7 +3,8 @@
    - map points whose figure now arrives on its own, and rows in the map feed
    - the header badge and the Sources pipeline, which say what is connected
    A read is a judgment, so it is never rewritten here. Each desk read carries the date it was written.
-   If a feed goes away, the typed-in version comes back: nothing here is kept past the data behind it. */
+   If a feed goes away, what it wrote goes with it. A map point or a feed row falls back to the hand-written entry it replaced.
+   The Energy desk has no hand-written figures to fall back to, so it shows none: nothing here is kept past the data behind it. */
 (function () {
   "use strict";
   var X = window.KX; if (!X || !X.state || !X.K) return;
@@ -29,28 +30,32 @@
   function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) + "." : ""; }
   function energy() {
     var d = K.desks && K.desks.energy; if (!d) return;
-    if (!desk0) desk0 = copy({ kpis: d.kpis, brent: d.brent, range: d.range, positioning: d.positioning, drivers: d.drivers, checks: d.checks });
-    for (var k in desk0) d[k] = copy(desk0[k]);
-    var driver = function (name, text) { d.drivers.forEach(function (x) { if (x[0] === name) x[1] = text; }); }, check = function (starts, text) { d.checks.forEach(function (c, i) { if (c.indexOf(starts) === 0) d.checks[i] = text; }); };
-    var pos = S.detail["pos/CL"];
-    if (pos) {
-      var pl = place(pos.longs, pos.longsYear, pos.weeks), ps = place(pos.shorts, pos.shortsYear, pos.weeks);
-      d.positioning = { week: "WTI crude · " + pos.week, longs: pos.longs, longsChg: pos.longsChg, shorts: pos.shorts, shortsChg: pos.shortsChg, groups: pos.groups,
-        note: "Managed money in WTI crude futures in New York. Source: CFTC Commitments of Traders, " + pos.week.charAt(0).toLowerCase() + pos.week.slice(1) + "." };
-      d.kpis[1] = ["WTI fund longs", fmt(pos.longs), week(pos.longsChg) + cap(pl)]; d.kpis[2] = ["WTI fund shorts", fmt(pos.shorts), week(pos.shortsChg) + cap(ps)];
-      driver("Positioning", "Funds hold " + fmt(pos.longs) + " longs and " + fmt(pos.shorts) + " shorts in WTI crude, " + pos.week.charAt(0).toLowerCase() + pos.week.slice(1) + "." + (pl && ps ? " Longs are " + pl + " and shorts are " + ps + "." : ""));
-      check("Shorts:", "Shorts: a jump well above " + fmt(pos.shorts) + " would mean new sellers arriving.");
-    }
+    if (!desk0) desk0 = copy({ checks: d.checks });
+    /* the desk holds what the feeds say now and nothing else: a figure whose feed has gone is taken off, never left standing */
+    d.kpis = []; d.brent = []; d.range = null; d.positioning = null; d.drivers = []; d.checks = copy(desk0.checks);
+    var check = function (starts, text) { d.checks.forEach(function (c, i) { if (c.indexOf(starts) === 0) d.checks[i] = text; }); };
     var bz = S.detail["spot/BZ"], days = S.series["spot/BZ"];
     if (bz && days && days.length > 30) {
       d.brent = days.map(function (p) { return p[1]; });
       d.range = { low: bz.low, lowAt: dshort(bz.lowAt), high: bz.high, highAt: dshort(bz.highAt), avg: bz.avg, last: bz.last, from: mon(bz.from), to: mon(bz.lastAt), what: "Brent spot price", title: "Brent spot price, one year",
         note: "The daily spot price from the US Energy Information Administration, to " + dlong(bz.lastAt) + ". The dashed line is the average over the year shown. The live futures price is in the readings above." };
       var off = bz.high - bz.last, gap = (bz.last / bz.avg100 - 1) * 100, fromHigh = off > 0.005 ? "down " + two(off) + " from the " + dshort(bz.highAt) + " high" : "at its one-year high";
-      d.kpis[0] = ["Brent spot price", two(bz.last), dshort(bz.lastAt) + ". " + cap(fromHigh)];
-      driver("Price", "Brent spot was " + two(bz.last) + " on " + dshort(bz.lastAt) + ", " + fromHigh + " of " + two(bz.high) + ". It sits " + Math.abs(gap).toFixed(1) + "% " + (gap >= 0 ? "above" : "below") + " its " + bz.avgDays + "-day average of " + two(bz.avg100) + ".");
+      d.kpis.push(["Brent spot price", two(bz.last), dshort(bz.lastAt) + ". " + cap(fromHigh)]);
+      d.drivers.push(["Price", "Brent spot was " + two(bz.last) + " on " + dshort(bz.lastAt) + ", " + fromHigh + " of " + two(bz.high) + ". It sits " + Math.abs(gap).toFixed(1) + "% " + (gap >= 0 ? "above" : "below") + " its " + bz.avgDays + "-day average of " + two(bz.avg100) + "."]);
       check("Brent holding", "Brent holding its " + bz.avgDays + "-day average near " + two(bz.avg100) + ".");
     }
+    var pos = S.detail["pos/CL"];
+    if (pos) {
+      var pl = place(pos.longs, pos.longsYear, pos.weeks), ps = place(pos.shorts, pos.shortsYear, pos.weeks);
+      d.positioning = { week: "WTI crude · " + pos.week, longs: pos.longs, longsChg: pos.longsChg, shorts: pos.shorts, shortsChg: pos.shortsChg, groups: pos.groups,
+        note: "Managed money in WTI crude futures in New York. Source: CFTC Commitments of Traders, " + pos.week.charAt(0).toLowerCase() + pos.week.slice(1) + "." };
+      d.kpis.push(["WTI fund longs", fmt(pos.longs), week(pos.longsChg) + cap(pl)], ["WTI fund shorts", fmt(pos.shorts), week(pos.shortsChg) + cap(ps)]);
+      d.drivers.push(["Positioning", "Funds hold " + fmt(pos.longs) + " longs and " + fmt(pos.shorts) + " shorts in WTI crude, " + pos.week.charAt(0).toLowerCase() + pos.week.slice(1) + "." + (pl && ps ? " Longs are " + pl + " and shorts are " + ps + "." : "")]);
+      check("Shorts:", "Shorts: a jump well above " + fmt(pos.shorts) + " would mean new sellers arriving.");
+    }
+    /* crude in storage at the WTI delivery point, from the same weekly report that feeds the Cushing point on the map */
+    var cu = sample ? null : reading("PET.W_EPC0_SAX_YCUOK_MBBL.W");
+    if (cu) d.kpis.push(["Crude stored at Cushing", cu.r.text.trim(), cu.r.period + "." + (cu.r.change ? " " + cap(cu.r.change) : "")]);
   }
 
   /* ---------- map points whose figure now arrives on its own ---------- */

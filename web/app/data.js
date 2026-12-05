@@ -2,17 +2,11 @@
    Live data points are real and name their source. Points with hot:false mark coverage planned for launch.
    Ties are [symbol, effect, why]. Effect: "+" helps the business, "-" hurts it, "~" depends on an open question, "0" noise. */
 (function () {
-  var ships = "Ship positions · sample from the reference post";
   var usda = "USDA Cattle on Feed · Nov 2025 report, used as a sample";
   var awards = "Federal award records · HigherGov";
   var dod = "Defense Department daily contract announcements";
   function soon(id, layer, name, ll, note) { return { id: id, layer: layer, name: name, lab: name.split(" · ")[0], ll: ll, hot: false, note: note || "" }; }
 
-  var producer = "Producer. Its profit follows the crude price.";
-  var crudeTanker = "Crude tanker owner. Ships held at sea tighten the fleet and lift day rates.";
-  var refiner = "Refiner. Cheaper crude widens its margin, dearer crude squeezes it.";
-  var oilTies = [["BZ", "~", "Brent is priced off Gulf supply."], ["CL", "~", "US crude moves with Brent."], ["XOM", "~", producer], ["CVX", "~", producer], ["SHEL", "~", producer], ["BP", "~", producer], ["COP", "~", producer],
-    ["FRO", "~", crudeTanker], ["DHT", "~", crudeTanker], ["INSW", "~", crudeTanker], ["STNG", "~", "Product tanker owner. Runs LR2 ships like the one flagged."], ["VLO", "~", refiner], ["MPC", "~", refiner], ["DAL", "~", "Airline. Jet fuel is one of its largest costs."]];
   var importer = "Importer. Heavy imports mean it expects to sell, but stock that does not sell becomes markdowns.";
   var cattleTies = [["LE", "+", "Live cattle futures. Tight supply supports the price."], ["GF", "+", "Feeder cattle futures. Scarce calves cost more."],
     ["TSN", "-", "Packer. It pays more for cattle. Its beef unit lost $171M last quarter."], ["JBS", "-", "The world's largest meatpacker. Its US beef unit faces the same squeeze."],
@@ -22,27 +16,8 @@
 
   var points = [
     /* ---------- energy */
-    { id: "hormuz", layer: "energy", name: "Strait of Hormuz and Fujairah", lab: "Hormuz", ll: [56.5, 26.2], hot: true, when: "Nov 19th", detail: "tankers bunching",
-      what: "The strait itself is thin. Tankers are bunching off Fujairah, on the Gulf of Oman side.", src: ships,
-      tone: "open", readLabel: "Unresolved", weight: "High", horizon: "Days to weeks",
-      read: "If those ships are loaded, oil is being held at sea. That is supply waiting to land, and it leans bearish for crude. If they are empty, they are queuing to load and exports are stalled, which leans bullish.",
-      checks: ["Draft readings split loaded from empty. The one tanker profiled so far, AL BATEEN, is riding empty.", "Positioning: funds cut 23,740 Brent longs in the week to Nov 10th. A supply scare would show the opposite.", "Price: Brent fell from 114.29 on Oct 30th to 92.40. The market is not paying up for a shortage."],
-      tied: oilTies,
-      corr: [["albateen", "The flagged tanker parked here"], ["bab", "The next chokepoint on the route west"], ["cape", "The detour if this route shuts"], ["malacca", "Where most Gulf crude is headed"]] },
-    { id: "albateen", layer: "energy", name: "Tanker AL BATEEN", lab: "AL BATEEN", ll: [56.42, 25.2], hot: true, when: "Nov 4th", detail: "silent since Nov 4th",
-      what: "An LR2 tanker, 114,637 tonnes deadweight, sat off Fujairah from Aug 20th to Nov 4th, then stopped reporting its position. Draft 9.30 m of 15.37 m, so it is riding empty.", src: ships,
-      tone: "open", readLabel: "Flagged", weight: "Medium", horizon: "Days",
-      read: "Seventy-six days parked and then silence is unusual for a working tanker. One ship proves nothing about the market, but it is the kind of anomaly worth watching for company.",
-      checks: ["Does it reappear, and where? A ship that resurfaces loaded far away tells a different story.", "Count how many other tankers in the anchorage show the same pattern.", "Its last stated destination was Khor Fakkan."],
-      tied: [["STNG", "~", "Product tanker owner. Runs LR2 ships like this one."], ["FRO", "~", crudeTanker], ["BZ", "~", "Only if the pattern spreads to more ships."]],
-      corr: [["hormuz", "The anchorage it sat in"]] },
-    { id: "bab", layer: "energy", name: "Bab el-Mandeb and the Red Sea", lab: "Red Sea", ll: [43.3, 12.6], hot: true, when: "Nov 19th", detail: "still busy",
-      what: "Tankers still run the full length of the Red Sea, from Suez to Bab el-Mandeb.", src: ships,
-      tone: "flat", readLabel: "Neutral", weight: "Medium", horizon: "Weeks",
-      read: "No sign of tankers rerouting around the Cape. With no detour, there is no extra voyage time or freight cost for the oil market to price.",
-      checks: ["Watch tanker traffic at the Cape of Good Hope. A rise there while the Red Sea thins would flip this read.", "Containers tell a different story: the Port of Los Angeles credits disruption on the Suez route for part of its record volume. Tankers and box ships do not always move together."],
-      tied: [["BZ", "0", "No detour, so no freight premium in the price."], ["FRO", "0", "Longer voyages would lift tanker rates. There are none yet."], ["STNG", "0", "Same: no detour, no rate lift."], ["ZIM", "0", "Container line on this route. Box ships are a separate story."]],
-      corr: [["suez", "Same route, north end"], ["cape", "The alternative route"], ["la", "Container cargo diverted from this route"]] },
+    soon("hormuz", "energy", "Strait of Hormuz", [56.5, 26.2], "Tanker traffic through the strait and at anchor outside it."),
+    soon("bab", "energy", "Bab el-Mandeb and the Red Sea", [43.3, 12.6], "Tanker traffic between Suez and the strait."),
     soon("suez", "energy", "Suez Canal", [32.5, 30.0], "Transits by ship type, queue length, and the change on the week."),
     soon("bosphorus", "energy", "Bosphorus", [29.05, 41.05], "Black Sea crude and grain leaving through the strait."),
     soon("malacca", "energy", "Strait of Malacca", [101.0, 2.5], "Tanker and container flow into East Asia."),
@@ -297,15 +272,11 @@
   fin("UNP", "Q3 2026 · reported Oct 22nd, 2026", 7197, "$7.20B", [["Operating revenue", "$7.20B", "Up 15% on the year. A record."], ["Intermodal volume", "956,000", "Containers and trailers, up 11%."], ["Intermodal revenue", "$1.52B", "Up 27%."], ["Total carloads", "2.29M", "Up 6%."]],
     "A proposed merger with Norfolk Southern is under federal review.");
 
-  fin("BZ", "Reference post · week to Nov 10th", null, null, [["Jan 2027 contract", "92.40", "Up 0.45 on the day."], ["One-year range", "59.32 to 114.29", "Low on Jan 8th, high on Oct 30th."], ["One-year average", "82.81", "The price sits above it."], ["Fund longs", "266,349", "Down 23,740 on the week, near a one-year low."]]);
   fin("LE", "USDA Cattle on Feed · Dec 2025 report, used as a sample", null, null, [["On feed, Dec 1st, 2025", "11.73M head", "98% of a year earlier."], ["Placed in November", "1.60M", "89% of a year earlier."], ["Marketed in November", "1.52M", "88% of a year earlier."], ["The herd", "74-year low", "Fewer cattle exist to place on feed."]]);
 
   var feed = [
-    ["Nov 19th", "energy", "Tankers bunch off Fujairah while the Strait of Hormuz runs thin", "open", "Unresolved", "hormuz"],
     ["Nov 16th", "livestock", "Tyson's beef unit loses $171M in the quarter as cattle stay scarce", "open", "Confirms tight cattle", "tsnq4"],
     ["Nov 12th", "goods", "Port of Los Angeles posts its busiest October on record: 1,026,872 container units", "bull", "Bullish", "la"],
-    ["Nov 10th", "energy", "Funds cut 23,740 Brent long contracts in a week, to 266,349", "bear", "Bearish", "hormuz"],
-    ["Nov 4th", "energy", "Tanker AL BATEEN stops reporting after 76 days parked off Fujairah", "open", "Flagged", "albateen"],
     ["Oct 22nd", "goods", "Union Pacific intermodal volume rises 11% in the third quarter", "bull", "Confirms", "unpq3"],
     ["Sep 28th", "contracts", "Raytheon wins a $20.7B Air Force missile contract", "bull", "Bullish", "tucson"],
     ["Sep 2026", "contracts", "Huntington Ingalls is awarded a $5.10B Navy carrier overhaul", "bull", "Bullish", "hii"],
@@ -330,16 +301,13 @@
   ];
 
   var desks = {
+    /* every figure on this desk comes from a feed: live.js writes the chart, the positioning panel, the key figures and the drivers
+       from what the sources publish, and with no feed there is no figure. Only the reference table and the read are typed in. */
     energy: { title: "Energy", color: "#FF2D95", readAt: "Nov 24th, 2026",
-      kpis: [["Brent, Jan 2027 contract", "92.40", "Up 0.45 on the day. Down 21.89 from the Oct 30th high."], ["Managed money longs", "266,349", "Down 23,740 on the week. Close to a one-year low."], ["Managed money shorts", "135,118", "Up 16,632 on the week. A little above the one-year average."], ["Flagged tankers", "1", "AL BATEEN: parked 76 days, then went silent."]],
-      brent: [64, 63, 61.5, 60.4, 59.32, 62, 66, 72, 80, 88, 82, 80, 89, 90, 86, 85, 78, 72, 74, 80, 77, 80, 83, 88, 100, 108, 114.29, 100, 94, 92.4],
-      range: { low: 59.32, lowAt: "Jan 8th", high: 114.29, highAt: "Oct 30th", avg: 82.81, last: 92.40 },
-      positioning: { week: "Week to Nov 10th", longs: 266349, longsChg: -23740, shorts: 135118, shortsChg: 16632, groups: [["Producers", -460693, -69930], ["Swap dealers", 276460, -10413], ["Managed money", 131231, -40372], ["Other reportables", 33611, 59674]] },
-      tanker: [["Ship", "AL BATEEN"], ["Type", "LR2 tanker"], ["Size", "114,637 tonnes deadweight"], ["Draft", "9.30 m of 15.37 m, riding empty"], ["Parked", "Aug 20th to Nov 4th, 76 days off Fujairah"], ["Last signal", "Nov 4th, 21:31 UTC"], ["Stated destination", "Khor Fakkan"]],
-      choke: [["Strait of Malacca", "About 24M", "At launch", "malacca"], ["Strait of Hormuz", "About 21M", "Thin, tankers bunching outside", "hormuz"], ["Suez Canal and pipeline", "About 9M", "At launch", "suez"], ["Bab el-Mandeb", "About 9M", "Still busy", "bab"], ["Cape of Good Hope", "About 6M", "At launch", "cape"], ["Danish Straits", "About 5M", "At launch", "danish"], ["Bosphorus", "About 3M", "At launch", "bosphorus"], ["Panama Canal", "About 2M", "At launch", "panama"]],
-      drivers: [["Price", "Brent gave back the October spike: 114.29 on Oct 30th, 92.40 now, sitting just above its 101-day average."], ["Positioning", "Funds are leaving. Longs are near a one-year low while shorts are only average, so the selling came from longs closing, not new bets against oil."], ["On the water", "The strait is thin while tankers bunch off Fujairah. One LR2, AL BATEEN, sat 76 days empty and then went silent."], ["What is missing", "Loaded or empty is the whole question, and draft data answers it. That feed is the first one to connect."]],
-      read: { label: "Bearish drift, not a rout", tone: "bear", weight: "High", horizon: "Weeks", text: "The market has priced out the supply scare. For the fall to become a rout, shorts would have to pile in, and they have not. For it to reverse, the ships off Fujairah would have to turn out to be stranded supply." },
-      checks: ["Shorts: a jump well above 135,118 would mean new sellers arriving.", "The Fujairah anchorage: is the count rising or clearing?", "Brent holding its 101-day average near 90.88."],
+      kpis: [], brent: [], range: null, positioning: null, drivers: [],
+      choke: [["Strait of Malacca", "About 24M", "malacca"], ["Strait of Hormuz", "About 21M", "hormuz"], ["Suez Canal and pipeline", "About 9M", "suez"], ["Bab el-Mandeb", "About 9M", "bab"], ["Cape of Good Hope", "About 6M", "cape"], ["Danish Straits", "About 5M", "danish"], ["Bosphorus", "About 3M", "bosphorus"], ["Panama Canal", "About 2M", "panama"]],
+      read: { label: "Bearish drift, not a rout", tone: "bear", weight: "High", horizon: "Weeks", text: "The market has priced out the supply scare. For the fall to become a rout, shorts would have to pile in, and they have not." },
+      checks: ["Shorts: a jump in fund shorts would mean new sellers arriving.", "Brent holding its long-run average."],
       tied: [["Futures", ["BZ", "CL"]], ["Producers", ["XOM", "CVX", "SHEL", "BP", "COP"]], ["Tanker owners", ["FRO", "DHT", "INSW", "STNG"]], ["Refiners", ["VLO", "MPC"]], ["Fuel buyers", ["DAL"]]] },
     goods: { title: "Goods", color: "#49D7FF", readAt: "Nov 24th, 2026",
       kpis: [["Port of Los Angeles, October", "1,026,872", "Container units. The busiest October on record."], ["Loaded imports", "538,620", "Up 25% on the year, and 30% above the five-year October average."], ["Loaded exports", "114,981", "Down 7% on the year. The soft spot."], ["Rail intermodal, Q3", "Up 11%", "Union Pacific moved 956,000 containers and trailers."]],
@@ -364,7 +332,7 @@
       books: [["RTX", 340, "$164B of it defense"], ["LMT", 292, "Up 27% in one quarter"], ["GD", 220.3, "After $98.8B of orders in the quarter"], ["KBR", 23.1, "Backlog and options"], ["VVX", 12.8, "About 10 quarters of revenue"]],
       drivers: [["Size against the company", "$5.1B is more than a full quarter of revenue for a shipbuilder. $45M is under 5% of a quarter for Palantir."], ["Obligated against ceiling", "The ceiling is the most that can be spent. Obligated dollars are what has been committed."], ["New against renewal", "A new customer or a new use says more than an option year on old work."], ["Signal against noise", "A $17.5M radar upkeep order is on the map on purpose, to show what noise looks like."]],
       read: { label: "Weigh each award", tone: "flat", weight: "Varies", horizon: "Quarters to years", text: "The biggest awards this year went to missiles and submarines, and the order books of the large primes are at records. That says where the defense budget is headed. Software and services awards are smaller in dollars but recur faster." },
-      checks: ["Size every award against the company's quarterly revenue. The table does it for you.", "Check the obligated amount, not the ceiling.", "Health, energy, infrastructure, state and foreign awards join at launch."],
+      checks: ["Size every award against the company's quarterly revenue. The table does it for you.", "Check the obligated amount, not the ceiling."],
       tied: [["Missiles", ["RTX"]], ["Ships", ["HII", "GD", "BWXT", "CW"]], ["Aircraft and space", ["LMT", "GE", "BA", "LHX"]], ["Software", ["PLTR"]], ["Services", ["VVX", "KBR", "BAESY"]]] }
   };
 
@@ -619,14 +587,12 @@
   function keep(id, when) { return old[id + "|" + when]; }
   K.feed = [
     ["Nov 20th", "livestock", "Feedyards take in the fewest cattle for any October since 1996", "bull", "Bullish for cattle", "ne"],
-    keep("hormuz", "Nov 19th"),
     ["Nov 19th", "goods", "Walmart lifts its outlook as US online sales grow 23%", "bull", "Confirms", "bentonville"],
     ["Nov 17th", "goods", "Port of Savannah handles 565,366 container units in October, up 25%", "bull", "Bullish", "savannah"],
     ["Nov 17th", "goods", "Port of Long Beach posts its second-busiest October: 937,715 container units", "bull", "Confirms", "longbeach"],
-    keep("tsnq4", "Nov 16th"), keep("la", "Nov 12th"), keep("hormuz", "Nov 10th"),
+    keep("tsnq4", "Nov 16th"), keep("la", "Nov 12th"),
     ["Nov 9th", "livestock", "Brazil's beef exports fall 35.5% as China's quota bites, while sales to the US nearly triple", "open", "Two-sided", "brazil"],
     ["Nov 5th", "goods", "Suez Canal logs 1,490 ships in October, its busiest month since the Red Sea crisis began", "open", "Two-sided", "suez"],
-    keep("albateen", "Nov 4th"),
     ["Nov 2026", "goods", "Singapore fuel sales hit a 2026 high with ship fuel at twice last year's price", "open", "Two-sided", "singapore"],
     ["Nov 1st", "energy", "OPEC+ core members hold output steady through December", "open", "Unresolved", "vienna"],
     ["Oct 30th", "energy", "ExxonMobil runs its Gulf Coast refineries flat out as fuel margins widen", "bull", "Bullish for refiners", "houstonship"],

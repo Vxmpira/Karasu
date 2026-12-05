@@ -33,7 +33,7 @@ cp .env.example .env     # fill in keys as they arrive
 npm start                # http://127.0.0.1:3010
 ```
 
-With no keys the site still runs. Ships are simulated until `AISSTREAM_API_KEY` is set.
+With no keys the site still runs. The ship layer stays empty until `AISSTREAM_API_KEY` is set: the served site never shows a simulated ship.
 
 To see the live ship layer without a key:
 

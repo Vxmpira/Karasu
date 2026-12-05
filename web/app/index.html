@@ -250,7 +250,7 @@ td.r,th.r{text-align:right}
 .tk-head .big{font:700 44px/1 var(--mono);letter-spacing:-.02em}
 .tk-head h2{font:600 20px/1.2 var(--display)}
 .tk-head .sub{color:var(--mute);font-size:13px}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:18px}
+.kpis{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:18px}
 .kpi{background:var(--panel);padding:13px 15px;display:flex;flex-direction:column}
 .kpi .kick{min-height:2.4em;display:flex;align-items:flex-end}
 .kpi b{display:block;font:600 22px/1.15 var(--display);margin:5px 0 4px}
@@ -413,6 +413,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   .tk-scroll{max-height:320px}
   .tk-detail,.dk-body,.src-wrap{padding:18px 16px 32px;overflow:visible}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis .kpi:last-child:nth-child(odd){grid-column:1/-1}
   .dp{grid-template-columns:minmax(0,1fr)}
   .chain{grid-auto-flow:row}
   .node,.node:first-child,.node:last-child{border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
@@ -888,7 +889,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     $("#feed").innerHTML = K.feed.map(function (f) { return '<tr class="fd' + (f[6] ? " fd-live" : "") + '" tabindex="0" ' + (f[5] ? 'data-point="' + f[5] + '"' : f[6] && f[6].charAt(0) === "/" ? 'data-sym="' + esc(f[6]) + '"' : 'data-desk="' + esc(f[6] || f[1]) + '"') + '><td>' + esc(f[0]) + '</td><td class="ly"><span class="dot" style="--c:' + LAY[f[1]][1] + '"></span>' + LAY[f[1]][0] + "</td><td>" + esc(f[2]) + '</td><td class="tg" style="--tone:' + K.tones[f[3]] + '">' + esc(f[4]) + "</td></tr>"; }).join("");
     $("#heavy").innerHTML = P.filter(function (p) { return p.hot && p.weight === "High"; }).map(function (p) { return '<button type="button" class="hv" data-point="' + p.id + '">' + glyph(p.layer, true, 5.5) + "<span><b>" + esc(p.lab) + '</b><small style="--tone:' + K.tones[p.tone] + '">' + esc(p.readLabel || "Read on the paid plan") + "</small></span></button>"; }).join("");
   }
-  var PULSE = [["Brent, Jan 2027", "92.40", "+0.45 on the day", "energy", "point", "hormuz"], ["Port of LA, October", "1.03M", "a record October", "goods", "point", "la"], ["Cattle on feed", "11.59M", "99% of last year", "livestock", "point", "ne"], ["Tyson beef unit", "-$171M", "quarter to Oct 3rd", "livestock", "point", "tsnq4"], ["Largest award", "$20.7B", "RTX, Sep 28th", "contracts", "point", "tucson"], ["PLTR US government", "$953M", "+96% on the year", "contracts", "sym", "PLTR"]];
+  var PULSE = [["Cheniere gas cargoes, Q3", "188", "a record, up 15%", "energy", "point", "sabine"], ["Port of LA, October", "1.03M", "a record October", "goods", "point", "la"], ["Cattle on feed", "11.59M", "99% of last year", "livestock", "point", "ne"], ["Tyson beef unit", "-$171M", "quarter to Oct 3rd", "livestock", "point", "tsnq4"], ["Largest award", "$20.7B", "RTX, Sep 28th", "contracts", "point", "tucson"], ["PLTR US government", "$953M", "+96% on the year", "contracts", "sym", "PLTR"]];
   function renderPulse() {
     $("#pulse").innerHTML = PULSE.map(function (p) { return '<button type="button" style="--c:' + LAY[p[3]][1] + '" data-' + p[4] + '="' + p[5] + '"><span class="kick">' + esc(p[0]) + '</span><span class="v"><b class="num">' + esc(p[1]) + "</b><span>" + esc(p[2]) + "</span></span></button>"; }).join("");
   }
@@ -911,7 +912,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
       return '<tr class="tk-row' + (s === state.ticker ? " on" : "") + '" data-sym="' + esc(s) + '" tabindex="0"><td><span class="sym">' + esc(s) + '</span></td><td class="nm"><b>' + esc(T[s].n) + "</b>" + esc(T[s].s) + '</td><td class="r mono num">' + tix[s].length + '</td><td class="r">' + mixBar(s, "mix") + "</td></tr>";
     }).join("") + (KX.tkRows ? KX.tkRows(q, state.tkFilter) : "") || '<tr><td colspan="4" class="nm" style="padding:16px 10px">No ticker matches that filter.</td></tr>';
   }
-  function kpisHTML(k) { return '<div class="kpis">' + k.map(function (x) { return '<div class="kpi"><span class="kick">' + esc(x[0]) + '</span><b class="num">' + esc(x[1]) + "</b><p>" + esc(x[2]) + "</p></div>"; }).join("") + "</div>"; }
+  function kpisHTML(k) { if (!k || !k.length) return ""; return '<div class="kpis"' + (k.length < 4 ? ' style="--n:' + k.length + '"' : "") + ">" + k.map(function (x) { return '<div class="kpi"><span class="kick">' + esc(x[0]) + '</span><b class="num">' + esc(x[1]) + "</b><p>" + esc(x[2]) + "</p></div>"; }).join("") + "</div>"; }
   function tickerHTML(sym) {
     var t = T[sym], rows = tix[sym], c = effCounts(sym), n = rows.length;
     var lay = {}; rows.forEach(function (x) { lay[x.p.layer] = (lay[x.p.layer] || 0) + 1; });
@@ -996,10 +997,11 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     right += '<div class="blk"><h3 class="kick">Tickers on this desk</h3>' + d.tied.map(function (g) { return '<div class="hb" style="grid-template-columns:118px 1fr"><span style="color:var(--mute)">' + esc(g[0]) + '</span><span class="chips">' + g[1].map(function (s) { return '<button type="button" class="chip" data-sym="' + esc(s) + '">' + esc(s) + "</button>"; }).join("") + "</span></div>"; }).join("") + "</div>";
     right += '<div class="blk"><h3 class="kick">Live points on the map</h3>' + pts.map(function (p) { return pointRow(p.id); }).join("") + "</div>";
     if (k === "energy") {
-      left += '<div class="blk"><h3 class="kick">' + esc(d.range.title || "Brent crude, one year") + "</h3>" + brentChart(d) + '<p class="note">' + esc(d.range.note || "High, low, average and last are exact. The line between them is a sketch of the path, not tick data.") + "</p></div>";
-      left += '<div class="blk"><h3 class="kick">Positioning · ' + esc(d.positioning.week) + "</h3>" + posHTML(d.positioning) + (d.positioning.note ? '<p class="note">' + esc(d.positioning.note) + "</p>" : "") + "</div>";
-      left += '<div class="blk"><h3 class="kick">Chokepoints</h3><div class="scroller"><table class="tbl"><thead><tr><th>Passage</th><th class="r">Typical oil flow, barrels a day</th><th>Now</th><th></th></tr></thead><tbody>' + d.choke.map(function (r) { var live = byId[r[3]] && byId[r[3]].hot; return "<tr><td>" + esc(r[0]) + '</td><td class="r mn num">' + esc(r[1]) + '</td><td class="sm"' + (live ? ' style="color:var(--bone)"' : "") + ">" + esc(r[2]) + '</td><td><button type="button" class="lnk" data-point="' + r[3] + '">Map</button></td></tr>'; }).join("") + '</tbody></table></div><p class="note">Typical flows are US Energy Information Administration estimates for 2023, rounded. Live counts replace them when the ship feed connects.</p></div>';
-      left += '<div class="blk"><h3 class="kick">Flagged tanker</h3><dl class="spec">' + d.tanker.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd>"; }).join("") + '</dl><p class="note">Parked for 76 days and then silent. One ship is an anomaly, not a trend.</p><button type="button" class="btn" style="margin-top:10px" data-point="albateen">Show on map</button></div>';
+      /* every figure here is drawn from a feed. With no feed there is no figure: an old one is never shown in its place */
+      if (d.range && d.brent.length > 1) left += '<div class="blk"><h3 class="kick">' + esc(d.range.title) + "</h3>" + brentChart(d) + '<p class="note">' + esc(d.range.note) + "</p></div>";
+      if (d.positioning) left += '<div class="blk"><h3 class="kick">Positioning · ' + esc(d.positioning.week) + "</h3>" + posHTML(d.positioning) + (d.positioning.note ? '<p class="note">' + esc(d.positioning.note) + "</p>" : "") + "</div>";
+      if (!d.range && !d.positioning) left += '<div class="blk"><h3 class="kick">Price and positioning</h3><p class="note" style="margin-top:0">The Brent chart and the fund positioning on this desk are drawn from the US Energy Information Administration and the CFTC as they publish. No figure is shown until those feeds answer.</p></div>';
+      left += '<div class="blk"><h3 class="kick">Chokepoints</h3><div class="scroller"><table class="tbl"><thead><tr><th>Passage</th><th class="r">Typical oil flow, barrels a day</th><th>On the map</th></tr></thead><tbody>' + d.choke.map(function (r) { var p = byId[r[2]]; return "<tr><td>" + esc(r[0]) + '</td><td class="r mn num">' + esc(r[1]) + '</td><td class="sm">' + (p && p.hot ? '<button type="button" class="lnk" data-point="' + p.id + '">' + esc(p.detail + " · " + p.when) + "</button>" : "") + "</td></tr>"; }).join("") + '</tbody></table></div><p class="note">Typical flows are US Energy Information Administration estimates for 2023, rounded.</p></div>';
     } else if (k === "goods") {
       left += '<div class="blk"><h3 class="kick">' + esc(d.bars.title) + "</h3>" + hbars(d.bars.rows, c, 1100000) + '<p class="note">' + esc(d.bars.note) + "</p></div>";
       var tot = d.split.reduce(function (a, m) { return a + m[1]; }, 0);
@@ -1008,13 +1010,13 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     } else if (k === "livestock") {
       left += '<div class="blk"><h3 class="kick">From herd to shelf</h3>' + chainHTML(d.chain) + '<p class="note">A shortage at the left end takes months to travel right. Each step is a place to check whether it is easing.</p></div>';
       left += '<div class="blk"><h3 class="kick">' + esc(d.bars.title) + "</h3>" + hbars(d.bars.rows.map(function (r) { return [r[0], r[1], r[2] || (r[1] / 1e6).toFixed(2) + "M head"]; }), c, d.bars.max || 3000000) + '<p class="note">' + esc(d.bars.note) + "</p></div>";
-      left += '<div class="blk"><h3 class="kick">Report calendar</h3><div class="scroller"><table class="tbl"><thead><tr><th>Report</th><th>How often</th><th>What it tells you</th></tr></thead><tbody>' + d.calendar.map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td class="mn">' + esc(r[1]) + '</td><td class="sm">' + esc(r[2]) + "</td></tr>"; }).join("") + '</tbody></table></div><p class="note">All from the Agriculture Department, all free. Cattle on Feed is sampled here. The rest join at launch.</p></div>';
+      left += '<div class="blk"><h3 class="kick">Report calendar</h3><div class="scroller"><table class="tbl"><thead><tr><th>Report</th><th>How often</th><th>What it tells you</th></tr></thead><tbody>' + d.calendar.map(function (r) { return "<tr><td>" + esc(r[0]) + '</td><td class="mn">' + esc(r[1]) + '</td><td class="sm">' + esc(r[2]) + "</td></tr>"; }).join("") + '</tbody></table></div><p class="note">All from the Agriculture Department, all free. Cattle on Feed is the one on this desk so far.</p></div>';
     } else {
       left += '<div class="blk"><h3 class="kick">Every award on the map, sized</h3>' + awardsTable() + '<p class="note">The last column divides each award by the company\'s latest quarterly revenue. Palantir is sized against its US government revenue. BAE reports twice a year and is not sized yet.</p></div>';
       left += '<div class="blk"><h3 class="kick">Who is paying</h3>' + payerBars() + '<p class="note">Sample of 13 priced awards. One Navy order shows no value and is left out.</p></div>';
       left += '<div class="blk"><h3 class="kick">Order books after the third quarter</h3>' + hbars(d.books.map(function (b) { return [b[0], b[1], "$" + b[1] + "B"]; }), c) + '<div class="mixleg" style="margin-top:8px">' + d.books.map(function (b) { return "<span><b>" + b[0] + "</b> " + esc(b[2]) + "</span>"; }).join("") + "</div></div>";
     }
-    h += '<div class="dk-grid"><div class="dk-col">' + left + '</div><div class="dk-col">' + right + '<div><h3 class="kick" style="margin-bottom:10px">What is driving it</h3><div class="drivers">' + d.drivers.map(function (x) { return "<div><h4>" + esc(x[0]) + "</h4><p>" + esc(x[1]) + "</p></div>"; }).join("") + "</div></div></div></div>";
+    h += '<div class="dk-grid"><div class="dk-col">' + left + '</div><div class="dk-col">' + right + (d.drivers.length ? '<div><h3 class="kick" style="margin-bottom:10px">What is driving it</h3><div class="drivers">' + d.drivers.map(function (x) { return "<div><h4>" + esc(x[0]) + "</h4><p>" + esc(x[1]) + "</p></div>"; }).join("") + "</div></div>" : "") + "</div></div>";
     return h;
   }
   function renderDesk() {
@@ -1102,7 +1104,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   /* boot */
   if (window.KARASU_PLAN) { var planEl = $(".plan"); if (planEl) planEl.style.visibility = "hidden"; }
   renderPulse(); renderLayers(); renderFeed(); renderPresets(); renderLegend(); buildStatic();
-  state.sel = byId.hormuz; renderCard();
+  state.sel = P.filter(function (p) { return p.weight === "High"; })[0] || P[0] || null; renderCard();
   show(location.hash.slice(1) || "map");
   /* where a position sits against the drawn coast: false at sea, "lake" on a large lake, true inside the coastline */
   KX.inLand = function (lon, lat) { if (!landGeo) return null; var q = [lon, lat]; if (!d3.geoContains(landGeo, q)) return false; return KX.lakes && d3.geoContains(KX.lakes, q) ? "lake" : true; };
