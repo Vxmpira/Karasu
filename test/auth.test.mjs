@@ -81,14 +81,14 @@ test("deleting an account needs the password and removes it", async () => {
 test("a free account is not sent the reads, and a paid account is", async () => {
   const TOKEN = "owner-secret-for-tests"; const s = await boot({ ADMIN_TOKEN: TOKEN }); const c = s.client(); await c.post("/api/auth/signup", account());
   const free = (await c.get("/app/data.js")).text;
-  assert.match(free, /^window\.KARASU_PLAN="free";window\.KARASU=\{/); assert.match(free, /Tankers are bunching off Fujairah/);
-  for (const paidOnly of ["supply waiting to land", "Draft readings split loaded from empty", "Bullish for cattle", "Its profit follows the crude price", "Bearish drift, not a rout"]) assert.equal(free.includes(paidOnly), false, paidOnly);
+  assert.match(free, /^window\.KARASU_PLAN="free";window\.KARASU=\{/); assert.match(free, /1,490 ships crossed in October/);
+  for (const paidOnly of ["most container ships went around Africa", "Weekly container capacity through the canal", "Bullish for cattle", "More ships free means lower freight rates", "Bearish drift, not a rout"]) assert.equal(free.includes(paidOnly), false, paidOnly);
   assert.equal((await c.post("/api/admin/plan", { email: "trader1@example.com", plan: "paid" })).status, 401);
   assert.equal((await c.post("/api/admin/plan", { email: "trader1@example.com", plan: "paid" }, { "x-admin-token": "wrong-token-entirely" })).status, 401);
   assert.equal((await c.post("/api/admin/plan", { email: "trader1@example.com", plan: "gold" }, { "x-admin-token": TOKEN })).status, 400);
   assert.equal((await c.post("/api/admin/plan", { email: "trader1@example.com", plan: "paid" }, { "x-admin-token": TOKEN })).json.user.plan, "paid");
   const paid = (await c.get("/app/data.js")).text; assert.match(paid, /^window\.KARASU_PLAN="paid";/);
-  for (const t of ["supply waiting to land", "Draft readings split loaded from empty", "Its profit follows the crude price"]) assert.equal(paid.includes(t), true, t);
+  for (const t of ["most container ships went around Africa", "Weekly container capacity through the canal", "More ships free means lower freight rates"]) assert.equal(paid.includes(t), true, t);
   s.close();
 });
 
