@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { boot } from "./helpers.mjs";
 import { fake, NOW } from "./fake-sources.mjs";
 
-test("link previews and the sitemap use the site's real address, and a legal page with a blank in it stays out of search", async () => {
+test("link previews and the sitemap use the site's real address, and the finished legal pages are in search", async () => {
   const s = await boot({ PUBLIC_URL: "https://karasu.example.com/" }); const c = s.client();
   try {
     const home = await c.get("/");
@@ -12,11 +12,13 @@ test("link previews and the sitemap use the site's real address, and a legal pag
     assert.match(home.text, /<meta property="og:title" content="[^"]*Karasu[^"]*">/); assert.match(home.text, /<meta name="twitter:card" content="summary_large_image">/);
     assert.ok(!/name="robots"/.test(home.text), "the front page is indexed");
     assert.match((await c.get("/signup")).text, /<link rel="canonical" href="https:\/\/karasu\.example\.com\/signup">/);
-    // the three legal drafts still carry blanks such as [EFFECTIVE DATE]: served, but kept out of search until the blanks are filled
-    for (const p of ["/terms", "/privacy", "/disclosure"]) { const r = await c.get(p); assert.equal(r.status, 200); assert.match(r.text, /<meta name="robots" content="noindex">/, p); assert.match(r.text, /\[EFFECTIVE DATE\]/); }
+    // the legal pages were finished on Dec 4th, 2026: no blank is left in any of them, so none is held back from search
+    for (const p of ["/terms", "/privacy", "/disclosure"]) { const r = await c.get(p); assert.equal(r.status, 200); assert.ok(!/name="robots"/.test(r.text), p + " is indexed"); assert.ok(!/\[[A-Z][A-Z ,]{3,40}\]/.test(r.text), p + " has no blank left"); assert.match(r.text, /Effective Dec 4th, 2026/); }
+    assert.match((await c.get("/terms")).text, /governed by the laws of the State of Texas/);
+    const pv = (await c.get("/privacy")).text; assert.match(pv, /keep these logs for 14 days/); assert.match(pv, /removed within 30 days\. Contact messages are kept for 12 months and then deleted/);
     const robots = await c.get("/robots.txt"); assert.match(robots.text, /Disallow: \/app\/\nDisallow: \/api\/\nDisallow: \/admin/); assert.match(robots.text, /Sitemap: https:\/\/karasu\.example\.com\/sitemap\.xml/);
     const map = (await c.get("/sitemap.xml")).text, locs = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace("https://karasu.example.com", ""));
-    assert.deepEqual(locs, ["/", "/signup", "/contact"]);
+    assert.deepEqual(locs, ["/", "/signup", "/contact", "/terms", "/privacy", "/disclosure"]);
     assert.equal((await c.get("/forgot")).headers.get("x-robots-tag"), "noindex"); assert.equal((await c.get("/admin")).headers.get("x-robots-tag"), "noindex");
     for (const f of ["/img/og.jpg", "/img/favicon.svg"]) assert.equal((await c.get(f)).status, 200, f);
     assert.match(home.text, /<link rel="icon" href="\/img\/favicon\.svg"/);

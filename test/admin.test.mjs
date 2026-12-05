@@ -144,3 +144,24 @@ test("alerts speak once when something has been down long enough, once a day aft
   assert.equal(startAlerts({ env: {}, auto: false }).missing, "ALERT_WEBHOOK_URL");
   assert.equal(scrub("token 0123456789abcdefghijklmnopqrstuvwxyzABCD for bob@corp.io"), "token [key] for [address]");
 });
+
+test("contact messages older than the privacy policy allows are deleted, and nothing else is touched", async () => {
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path"); const crypto = await import("node:crypto");
+  const { startBackups } = await import("../server/backup.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "karasu-msg-")), file = path.join(dir, "contact.jsonl"), t = Date.UTC(2026, 11, 4, 12, 0, 0), day = 86_400_000;
+  const msg = (daysAgo, email) => ({ at: new Date(t - daysAgo * day).toISOString(), name: "A", email, message: "hello" });
+  const old = msg(400, "old@example.com"), edge = msg(364, "edge@example.com"), fresh = msg(2, "new@example.com");
+  fs.writeFileSync(file, [old, edge, fresh].map((m) => JSON.stringify(m)).join("\n") + "\nnot json at all\n");
+  const idOf = (m) => crypto.createHash("sha256").update(m.at + "|" + m.email).digest("hex").slice(0, 16);
+  const store = { data: { handled: { [idOf(old)]: "2025-11-01T00:00:00Z", [idOf(fresh)]: "2026-12-03T00:00:00Z" } }, saved: 0, save() { this.saved++; }, flush() {} };
+  const logs = [], bk = startBackups({ env: {}, dataDir: dir, storeFile: null, store, log: (m) => logs.push(m), now: () => t, auto: false });
+  assert.equal(bk.status().messageDays, 365);
+  assert.equal(bk.run().ok, true);                                   // the daily pass does the tidying
+  const left = fs.readFileSync(file, "utf8").split("\n").filter(Boolean);
+  assert.deepEqual(left, [JSON.stringify(edge), JSON.stringify(fresh), "not json at all"], "only the message past 12 months went, and a line it cannot read is left alone");
+  assert.deepEqual(Object.keys(store.data.handled), [idOf(fresh)]); assert.equal(store.saved, 1);
+  assert.match(logs.join(" "), /deleted 1 contact message older than 365 days/);
+  assert.ok(!fs.readFileSync(path.join(bk.dir, "contact-2026-12-04.jsonl"), "utf8").includes("old@example.com"), "the deleted message is not carried into the new copy");
+  assert.equal(bk.tidy(), 0, "nothing left to delete");
+  assert.equal(startBackups({ env: { MESSAGE_KEEP_DAYS: "90" }, dataDir: dir, storeFile: null, auto: false }).status().messageDays, 90);
+});
