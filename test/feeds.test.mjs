@@ -14,7 +14,7 @@ test("dates read as calendar days", () => { assert.equal(day("2026-11-21"), "Nov
 test("keyless feeds run, keyed feeds wait for their key, and readings are plain facts", async () => {
   const dir = tmp(), calls = [];
   const f = startFeeds({ env: {}, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {} });
-  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false], ["worldbank", true], ["census", false]]);
+  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false], ["worldbank", true], ["census", false], ["usgs", true], ["nws", true], ["grid", false], ["bis", true], ["fda", true], ["ofac", true]]);
   assert.equal((await f.run("eia")).tried, null); assert.equal(calls.length, 0);
   const c = await f.run("cftc"); assert.equal(c.ok, true); assert.equal(c.readings, 4); assert.match(c.note, /Natural gas/);
   const funds = f.public()[0].readings; assert.deepEqual(funds.map((r) => [r.key, r.desk, r.sym]), [["cot/CL", "energy", "/CL"], ["cot/LE", "livestock", "/LE"], ["cot/GC", "metals", undefined], ["cot/ZC", "crops", undefined]], "metals and crops carry a desk and no futures page");
@@ -42,7 +42,9 @@ test("a key turns its feed on, and the key never reaches an error message or the
   const fr = await good.run("fred"); assert.equal(fr.ok, true);
   const fredPub = good.public().find((s) => s.id === "fred"); assert.match(fredPub.notice, /not endorsed or certified by the Federal Reserve Bank of St\. Louis/); assert.ok(fredPub.terms.startsWith("https://fred.stlouisfed.org/"));
   assert.equal(good.public().find((s) => s.id === "eia").notice, undefined);
-  const m = fredPub.readings; assert.equal(m.length, 1, "FRED is kept for the dollar index only");
+  const m = fredPub.readings; assert.deepEqual(m.map((r) => [r.key, r.text, r.change, r.period, r.desk]), [["DTWEXBGS", "121.84", "up 0.34 on the day", "Nov 20th, 2026", "macro"], ["WALCL", "$6.61T", "up $12B on the week", "Week to Nov 25th, 2026", "macro"],
+    ["TSIFRGHT", "138.2", "up 0.5% on the month", "Sep 2026", "goods"], ["RAILFRTCARLOADSD11", "1.01M", "up 1.0% on the month", "Sep 2026", "goods"], ["RAILFRTINTERMODALD11", "1.15M", "down 1.3% on the month", "Sep 2026", "goods"]], "the dollar, the Fed's balance sheet and the monthly freight figures");
+  assert.match(good.status().find((x) => x.id === "fred").note, /Truck tonnage, index \(last published Jan 2025\)/, "a series that stopped being published is left out and named, not shown as current");
   assert.deepEqual([m[0].label, m[0].text, m[0].change, m[0].period], ["US dollar, broad index", "121.84", "up 0.34 on the day", "Nov 20th, 2026"]);
   const bad = startFeeds({ env: { EIA_API_KEY: "wrong-eia-key-123" }, dataDir: dir, fetchFn: async (url) => { throw new Error("connect failed for " + url); }, auto: false, pause: async () => {} });
   const fail = await bad.run("eia"); assert.equal(fail.ok, false); assert.match(fail.error, /\[key\]/); assert.equal(fail.error.includes("wrong-eia-key-123"), false);
@@ -59,7 +61,7 @@ test("the terminal gets readings only when signed in, and the owner can run a fe
   await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
   const ran = await adm.post("/api/admin/feeds/cftc/run", {}); assert.equal(ran.json.feed.ok, true);
   assert.equal((await adm.post("/api/admin/feeds/nope/run", {})).status, 404);
-  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred", "worldbank", "census"]);
+  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred", "worldbank", "census", "usgs", "nws", "grid", "bis", "fda", "ofac"]);
   assert.ok(keys.keys.find((k) => k.id === "eia").signup.startsWith("https://www.eia.gov/"));
   assert.equal((await c.get("/api/feeds")).json.sources[0].id, "cftc");
   s.close();
@@ -91,8 +93,10 @@ test("the BLS feed works with no key, uses the key when there is one, and skips 
   assert.deepEqual([r[3].label, r[3].text, r[3].period, r[3].note], ["US core inflation, year on year", "3.0%", "October 2026", ""]);
   assert.match(b.note, /US hourly pay/);
   const k = startFeeds({ env: { BLS_API_KEY: "bls-secret-key-1" }, dataDir: tmp(), fetchFn: seen, auto: false, pause: async () => {}, today: NOW });
-  const kb = await k.run("bls"); assert.equal(kb.optSet, true); const keyed = calls.filter((c) => /\/v2\//.test(c[0])); assert.equal(keyed.length, 3, "with a key: the national series, then the states in two requests of 50 and 1");
-  assert.equal(keyed[0][1].registrationkey, "bls-secret-key-1"); assert.deepEqual(keyed.slice(1).map((c) => c[1].seriesid.length), [50, 1]);
+  const kb = await k.run("bls"); assert.equal(kb.optSet, true); const keyed = calls.filter((c) => /\/v2\//.test(c[0])); assert.equal(keyed.length, 6, "with a key: the national series, the states' unemployment in two requests, then openings and layoffs by state in three");
+  assert.equal(keyed[0][1].registrationkey, "bls-secret-key-1"); assert.deepEqual(keyed.slice(1).map((c) => c[1].seriesid.length), [50, 1, 50, 50, 2]);
+  const tx = k.series().detail.stateJobs.by.TX; assert.deepEqual([tx.open, tx.cut], [{ n: 610000, month: "September 2026", was: 600000 }, { n: 140000, month: "September 2026", was: 150000 }], "job openings and layoffs by state, in people");
+  assert.equal(calls.filter((c) => /\/v1\//.test(c[0])).length, 4, "with no key the state openings are not asked for: BLS allows 25 requests a day");
 });
 
 test("the cattle on feed readings come from the large-feedlot rows, with the year-earlier comparison", async () => {
@@ -274,13 +278,16 @@ test("the Census feed reads the newest published month of port trade and sets it
   const r = Object.fromEntries(f.public({ paid: true }).find((s) => s.id === "census").readings.map((x) => [x.key, x]));
   // Oct 2026 is not out on Nov 29th (a 204 with no body), so the feed steps back to September
   assert.ok(calls.some((u) => u.includes("/imports/porths") && u.includes("time=2026-10")) && calls.some((u) => u.includes("time=2025-09")));
-  assert.ok(calls.filter((u) => u.includes("api.census.gov")).every((u) => u.includes("get=PORT,PORT_NAME,") && u.includes("key=census-key-000")));
+  assert.ok(calls.filter((u) => u.includes("api.census.gov")).every((u) => (u.includes("get=PORT,PORT_NAME,") || u.includes("get=CTY_CODE,CTY_NAME,")) && u.includes("key=census-key-000")));
   assert.deepEqual([r["census/imp"].text, r["census/imp"].change, r["census/imp"].period, r["census/imp"].desk], ["$100.0B", "up 11.1% on the year", "Sep 2026", "goods"]);
   assert.equal(r["census/exp"].text, "$60.0B");
   assert.deepEqual([r["census/box"].text, r["census/boxwt"].text, r["census/boxwt"].change], ["$52.5B", "8.60M tonnes", "up 11.1% on the year"]);
   assert.deepEqual([r["census/box/la"].label, r["census/box/la"].text], ["Los Angeles: containerized imports", "$18.0B"], "the seaport, not the airport of the same city");
   assert.deepEqual([r["census/imp/lrd"].label, r["census/imp/lrd"].text], ["Laredo: imports", "$17.0B"]);
-  assert.equal(Object.keys(r).length, 10); assert.match(row.note, /revises earlier months/);
+  assert.equal(Object.keys(r).length, 13); assert.match(row.note, /revises earlier months/);
+  // trade with each country: the three largest on the desk, every country for the map's panels, and groups of countries left out
+  assert.deepEqual([r["census/cty/2010"].label, r["census/cty/2010"].text, r["census/cty/2010"].change], ["US imports from Mexico", "$45.0B", "up 11.1% on the year"]); assert.ok(r["census/cty/1220"] && r["census/cty/5700"] && !r["census/cty/0003"]);
+  const trade = f.series().detail.trade; assert.equal(trade.month, "Sep 2026"); assert.deepEqual(trade.by["South Korea"], { imp: 11e9, exp: 6e9, impWas: 9.9e9, expWas: 5.4e9 }); assert.ok(trade.by["Côte d'Ivoire"] && trade.by.China && !trade.by["European Union"] && !trade.by["Total For All Countries"]);
   // a key that was never activated gets a plain reason, and the key is not in it
   const bad = startFeeds({ env: { CENSUS_API_KEY: "census-not-activated" }, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "karasu-feed-")), fetchFn: fake(), auto: false, pause: async () => {}, today: NOW });
   const b = await bad.run("census"); assert.equal(b.ok, false); assert.match(b.error, /key is not valid.*activated from the email/); assert.ok(!b.error.includes("census-not-activated"));

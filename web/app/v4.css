@@ -94,3 +94,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[t
 .lv-c{margin:0;border:1px solid var(--rule);border-radius:6px;background:#060508}
 .lv-c b{color:#fff}
 .drivers div:last-child:nth-child(odd){grid-column:1/-1}
+
+/* a ship that is on the sanctions list: the card says so in the same amber as its ring on the map */
+.sec.sdn{border-left:2px solid #FF9F45;padding-left:12px}
+.sec.sdn .kick{color:#FF9F45}

@@ -137,6 +137,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // slim=1 sends each ship as one short row (the map asks this way and fetches a ship's full record when it is opened);
   // without it each ship is its full record. Past the limit the pick is spread over the view and over every kind of ship.
   const KINDS = ["Tanker", "Cargo", "Passenger", "Fishing", "Tug", "Other"];
+  /** A ship that is on the US sanctions list, matched by its IMO number or its MMSI. Null when it is not, or when the list has not been read. */
+  const listed = (s) => { const k = feeds.kept("ofac"); if (!k || !s) return null; const hit = (s.imo && k.imo && k.imo[s.imo]) || (k.mmsi && k.mmsi[s.id]); return hit ? { name: hit[0], program: hit[1], source: "US Treasury, Office of Foreign Assets Control: Specially Designated Nationals list", by: s.imo && k.imo && k.imo[s.imo] ? "IMO number" : "MMSI" } : null; };
   app.get("/api/ships", (req, res) => {
     const view = shipView();
     if (view === "off") return res.set("Cache-Control", "no-store").json({ live: false, reason: ais.reason === "no key" ? "live feed needs its key on the server" : ais.reason, lastAt: fleet.lastAt || null });
@@ -145,10 +147,11 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
     const slim = req.query.slim === "1", names = req.query.names === "1";
     const limit = Math.min(slim ? 8000 : 3000, Math.max(1, Number(req.query.limit) || 1500));
     const types = req.query.types ? String(req.query.types).split(",").filter((t) => KINDS.includes(t)) : null;
-    const r = fleet.query({ bbox: ok ? bbox : undefined, limit, types: types && types.length ? types : null, stopped: req.query.stopped === "1" });
+    const r = fleet.query({ bbox: ok ? bbox : undefined, limit, types: types && types.length ? types : null, stopped: req.query.stopped === "1", only: req.query.listed === "1" ? (s) => Boolean(listed(s)) : null });
+    const canList = Boolean(feeds.kept("ofac"));
     const at = fleet.lastAt, round = (v, p) => Math.round(v * p) / p;
     const row = (s) => { const a = [s.id, round(s.lon, 1e4), round(s.lat, 1e4), Math.max(0, KINDS.indexOf(s.type)), round(s.sog, 10), Math.round(s.hdg ?? s.cog ?? 0), Math.max(0, Math.round((at - s.ts) / 1000))]; if (names) a.push(s.name || ""); return a; };
-    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true, reason: ais.reason, until: fleet.lastAt + holdMs } : {}), at, ...(fleet.gaps.length ? { gaps: fleet.gaps.slice(-40) } : {}), total: r.total, matched: r.matched, by: r.by,
+    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true, reason: ais.reason, until: fleet.lastAt + holdMs } : {}), at, ...(fleet.gaps.length ? { gaps: fleet.gaps.slice(-40) } : {}), total: r.total, matched: r.matched, by: r.by, ...(canList ? { flagged: r.ships.filter(listed).map((s) => s.id) } : {}),
       ...(slim ? { kinds: KINDS, ships: r.ships.map(row) } : { ships: r.ships }) });
   });
   app.get("/api/ships/near", (req, res) => {
@@ -169,7 +172,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
     if (!trafficIs || now - trafficAt > 60_000 || trafficIs.view !== view) { trafficIs = { view, at: fleet.lastAt, places: traffic(fleet, { now: view === "held" ? fleet.lastAt : now }) }; trafficAt = now; }
     res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true } : {}), at: trafficIs.at, min: MIN_SHIPS, places: trafficIs.places });
   });
-  app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id); return s ? res.json(s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
+  app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id), l = listed(s); return s ? res.json(l ? { ...s, listed: l } : s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
 
   // The latest reading from every connected source. Facts only, so both plans get them. Futures prices come as two boards:
   // paid accounts are sent the live one, free accounts the delayed one.
