@@ -598,7 +598,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   var EFF = { "?": ["Paid plan", "e-z", "#3A3644"], "+": ["Helps", "e-p", "#35E08F"], "-": ["Hurts", "e-m", "#FF7A90"], "~": ["Depends", "e-d", "#E8C77F"], "0": ["Noise", "e-z", "#6F6B80"] };
   var WORDER = { High: 0, Medium: 1, Low: 2, Unknown: 3, Varies: 3 };
 
-  var state = { view: "map", plan: window.KARASU_PLAN || "paid", layers: { energy: true, goods: true, livestock: true, contracts: true }, soon: true, sel: null, cluster: null, ticker: "PLTR", tkFilter: "all", tkQ: "", desk: "energy", srcFilter: "all", t: null };
+  var state = { view: "map", plan: window.KARASU_PLAN || "paid", layers: { energy: true, goods: true, livestock: true, contracts: true, hazards: true }, soon: true, sel: null, cluster: null, ticker: "PLTR", tkFilter: "all", tkQ: "", desk: "energy", srcFilter: "all", t: null };
 
   var KX = window.KX = { onDraw: [], onFit: [], panel: null, clear: null, layerRows: null, act: null, company: null, companyFacts: null, companyHTML: null, tkRows: null, search: null, sourcesExtra: null, onGeo: null, tkList: null, srcView: null, star: null, cardExtra: null, afterCard: null, tickerTop: null };
 
@@ -617,6 +617,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     s = s || 6; var c = LAY[layer][1], a = hot ? 'fill="' + c + '" stroke="none"' : 'fill="none" stroke="' + c + '" stroke-width="1.3" stroke-dasharray="2.2 1.8"';
     var sh = layer === "goods" ? '<rect x="' + (9 - s + 1) + '" y="' + (9 - s + 1) + '" width="' + (2 * s - 2) + '" height="' + (2 * s - 2) + '" rx="1.5" ' + a + "/>"
       : layer === "livestock" ? '<rect x="' + (9 - s + 1.5) + '" y="' + (9 - s + 1.5) + '" width="' + (2 * s - 3) + '" height="' + (2 * s - 3) + '" rx="1" transform="rotate(45 9 9)" ' + a + "/>"
+      : layer === "hazards" ? '<path d="M9 ' + (9 - s + .5) + "L" + (9 + s - .5) + " " + (9 + s - 1.5) + "H" + (9 - s + .5) + 'Z" stroke-linejoin="round" ' + a + "/>"
       : '<circle cx="9" cy="9" r="' + (s - .5) + '" ' + a + "/>" + (layer === "contracts" && hot ? '<circle cx="9" cy="9" r="' + (s * .36) + '" fill="#08070B"/>' : "");
     return '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex:none">' + sh + "</svg>";
   }
@@ -748,7 +749,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
       if (nm === "Nebraska" || nm === "Texas" || nm === "Kansas") fill += '<path class="stf" d="' + path(f) + '"></path>';
     });
     $("#st-fill").innerHTML = fill;
-    KX.stateFeat = fs.filter(function (f) { return POSTAL[f.properties.name]; }); if (KX.onGeo) KX.onGeo();
+    KX.stateFeat = fs.filter(function (f) { return POSTAL[f.properties.name]; }); KX.postal = POSTAL; if (KX.onGeo) KX.onGeo(); if (KX.onStates) KX.onStates();
   }
 
   /* ---- markers */
@@ -756,6 +757,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function shape(layer, s) {
     if (layer === "goods") return '<rect class="sh" x="' + (-s + .5) + '" y="' + (-s + .5) + '" width="' + (2 * s - 1) + '" height="' + (2 * s - 1) + '" rx="1.6"></rect>';
     if (layer === "livestock") return '<rect class="sh" x="' + (-s + 1) + '" y="' + (-s + 1) + '" width="' + (2 * s - 2) + '" height="' + (2 * s - 2) + '" rx="1.2" transform="rotate(45)"></rect>';
+    if (layer === "hazards") return '<path class="sh" stroke-linejoin="round" d="M0 ' + (-s) + "L" + (s * .95) + " " + (s * .72) + "H" + (-s * .95) + 'Z"></path>';
     return '<circle class="sh" r="' + s + '"></circle>';
   }
   var arc = d3.arc();
@@ -1068,7 +1070,9 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function renderDesk() {
     /* a desk fed only by live sources (Macro, once its feeds answer) sits beside the written desks */
     var extra = KX.extraDesks ? KX.extraDesks() : [], names = extra.map(function (x) { return x.title; });
-    if (!D[state.desk] && !extra.some(function (x) { return x.k === state.desk; })) state.desk = Object.keys(D)[0];
+    /* a desk that exists only once its feed has answered (Macro, Health and the like) is remembered when a link asks for it early, and opened when it arrives */
+    if (KX.wantDesk && extra.some(function (x) { return x.k === KX.wantDesk; })) { state.desk = KX.wantDesk; KX.wantDesk = null; if (window.KARASU_ROUTES && KX.sync) setTimeout(function () { KX.sync(true); }, 0); }
+    if (!D[state.desk] && !extra.some(function (x) { return x.k === state.desk; })) { if (!KX.wantDesk && /^[a-z]{3,12}$/.test(state.desk || "")) KX.wantDesk = state.desk; state.desk = Object.keys(D)[0]; }
     $("#dk-tabs").innerHTML = Object.keys(D).map(function (k) { return '<button type="button" class="dk-tab" style="--c:' + D[k].color + '" data-desk="' + k + '" aria-pressed="' + (k === state.desk) + '">' + glyph(k, true, 5.5) + D[k].title + "</button>"; }).join("") +
       extra.map(function (x) { return '<button type="button" class="dk-tab" style="--c:' + x.color + '" data-desk="' + x.k + '" aria-pressed="' + (x.k === state.desk) + '"><span class="dot" style="--c:' + x.color + '"></span>' + esc(x.title) + "</button>"; }).join("") +
       "";
@@ -1117,7 +1121,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     if (d.x) { if (KX.act) KX.act(d.x, el); }
     else if (d.point) goPoint(d.point);
     else if (d.sym) goTicker(d.sym);
-    else if (d.desk) { state.desk = d.desk; show("desks", true); }
+    else if (d.desk) { KX.wantDesk = null; state.desk = d.desk; show("desks", true); }
     else if (d.layer) { state.layers[d.layer] = !state.layers[d.layer]; renderLayers(); draw(); }
     else if (d.preset !== undefined) { var b = K.presets[+d.preset][1]; go(b ? boundsT(b) : home(), 850); }
     else if (d.tkf) { state.tkFilter = d.tkf; renderTkList(); }

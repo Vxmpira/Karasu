@@ -24,7 +24,7 @@
     return VIEWS.indexOf(v) >= 0 ? "/" + v : "/map";
   }
   function title() {
-    var v = state.view, t = v === "map" ? (state.sel && state.sel.hot && state.sel !== bootSel ? state.sel.name : "Map") : v === "tickers" ? (state.ticker && state.ticker !== bootTicker ? state.ticker : "Tickers") : v === "desks" ? ((X.D[state.desk] && X.D[state.desk].title) || "Desks") + (X.D[state.desk] ? " desk" : "") : v === "sources" ? "Sources" : "Profile";
+    var v = state.view, t = v === "map" ? (state.sel && state.sel.hot && state.sel !== bootSel ? state.sel.name : "Map") : v === "tickers" ? (state.ticker && state.ticker !== bootTicker ? state.ticker : "Tickers") : v === "desks" ? (function () { var x = X.D[state.desk] ? X.D[state.desk].title : ((X.extraDesks ? X.extraDesks() : []).filter(function (e) { return e.k === state.desk; })[0] || {}).title; return x ? x + " desk" : "Desks"; })() : v === "sources" ? "Sources" : "Profile";
     document.title = t + " · Karasu";
   }
   /* put the address in step with the screen: a new view, ticker or desk is a step you can go back from, a new point on the map is not */

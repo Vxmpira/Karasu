@@ -33,7 +33,7 @@
   X.companyHTML = function (sym) {
     var c = X.company(sym); if (!c) return "";
     var where = c.st ? '<button type="button" class="btn" data-x="st:' + c.st + '">See ' + esc(c.st) + " on the map</button>" : c.c ? '<button type="button" class="btn" data-x="co:' + esc(c.c) + '">See ' + esc(c.c) + " on the map</button>" : "";
-    return '<div class="tk-head"><span class="big">' + esc(c.s) + "</span><div><h2>" + esc(c.n) + '</h2><div class="sub">' + esc(c.sec || "Listed company") + "</div></div></div>" + (X.tickerTop ? X.tickerTop(c.s) : "") + X.companyFacts(sym) +
+    return '<div class="tk-head"><span class="big">' + esc(c.s) + "</span><div><h2>" + esc(c.n) + '</h2><div class="sub">' + esc(c.sec || "Listed company") + "</div></div></div>" + (X.tickerTop ? X.tickerTop(c.s) : "") + (X.tickerLive ? X.tickerLive(c.s) : "") + X.companyFacts(sym) +
       '<div class="blk"><h3 class="kick">No data points tied yet</h3><p>Nothing on the map touches ' + esc(c.s) + ' yet. Data points attach on their own as feeds connect: a contract award names the company, a shipment record names the importer, a filing names the customer.</p><p class="note">The company is listed here so its page is ready the day the first data point lands.</p><div style="margin-top:12px">' + where + "</div></div>" + (X.tickerMore ? X.tickerMore(c.s) : "");
   };
   X.tkRows = function (q, filter) {
@@ -146,7 +146,7 @@
   /* Where a ship sits on the base map, and which way it points, worked out once when it arrives: a frame only scales and shifts. */
   function place(s) { var b = proj([s.lon, s.lat]); s.px = b[0]; s.py = b[1]; var a = ((s.hdg != null && s.hdg < 360 ? s.hdg : s.cog) || 0) * Math.PI / 180; s.ca = Math.cos(a); s.sa = Math.sin(a); s.q = isQuiet(s); }
   /* one bucket per kind, drawn back to front: the rest, then cargo ships, then tankers */
-  var SEEN = [];
+  var SEEN = [], listable = false;
   var G = [{ c: COL.Tanker, a: .95, d: 2.4, dot: [], still: [], move: [] }, { c: COL.Cargo, a: .95, d: 2.4, dot: [], still: [], move: [] }, { c: GREY, a: .62, d: 1.9, dot: [], still: [], move: [] }];
   function drawShips() {
     var t = state.t, d = X.dims(); if (!t || !d.W) return;
@@ -181,6 +181,7 @@
     }
     ctx.globalAlpha = 1;
     if (quiet.length) { ctx.strokeStyle = "#E8C77F"; ctx.lineWidth = 1.3; ctx.beginPath(); for (j = 0; j < quiet.length; j++) { s = quiet[j]; ctx.moveTo(s.sx + sz + 3.5, s.sy); ctx.arc(s.sx, s.sy, sz + 3.5, 0, 6.2832); } ctx.stroke(); }
+    var marked = 0; ctx.strokeStyle = "#FFB347"; ctx.lineWidth = 1.4; ctx.beginPath(); for (i = 0; i < n; i++) { s = SEEN[i]; if (s.sdn || s.listed) { ctx.moveTo(s.sx + sz + 2.5, s.sy); ctx.arc(s.sx, s.sy, sz + 2.5, 0, 6.2832); ctx.moveTo(s.sx + sz + 5.5, s.sy); ctx.arc(s.sx, s.sy, sz + 5.5, 0, 6.2832); marked++; } } if (marked) ctx.stroke();
     if (sel) { ctx.strokeStyle = "#E4E2EC"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(sel.sx, sel.sy, sz + 6, 0, 6.2832); ctx.stroke(); if (sel.name) names.unshift(sel); }
     if (names.length) { ctx.font = "500 11px 'JetBrains Mono', monospace"; ctx.lineJoin = "round"; names.forEach(function (s) { ctx.lineWidth = 3.2; ctx.strokeStyle = "#08070B"; ctx.strokeText(s.name, s.sx + sz + 9, s.sy + 4); ctx.fillStyle = "#E4E2EC"; ctx.fillText(s.name, s.sx + sz + 9, s.sy + 4); }); }
     if (st) { var line = statLine(n); if (line !== st._t) { st._t = line; st.innerHTML = line; } st.hidden = false; }
@@ -232,6 +233,8 @@
     var what = (s.sub || s.type) + (s.len ? ", " + s.len + " m long" : "") + ". " + (still ? stat + (stillH ? " for " + span(stillH) : "") : stat + " at " + s.sog.toFixed(1) + " knots on course " + Math.round(s.cog) + "°") + (s.dest ? ", " + (still ? "listed for " : "bound for ") + esc(s.dest) : "") + "." + (s.draught ? " Draught " + s.draught.toFixed(1) + " m." : "");
     var spec = [["Status", stat], ["Speed", s.sog.toFixed(1) + " knots"], ["Course", still ? null : Math.round(s.cog) + "°"], ["Draught", s.draught ? s.draught.toFixed(2) + " m" : null], ["Destination", s.dest], ["Arrival", s.eta], ["Size", s.len ? s.len + " m by " + s.beam + " m" : null], ["Flag", s.flag], ["MMSI", s.sim ? null : s.id], ["IMO", s.imo], ["Call sign", s.callsign], ["Position", Math.abs(s.lat).toFixed(3) + "°" + (s.lat >= 0 ? "N" : "S") + " " + Math.abs(s.lon).toFixed(3) + "°" + (s.lon >= 0 ? "E" : "W")], ["Last signal", s.sim ? null : ago(s.ts)]].filter(function (x) { return x[1]; });
     h += '<div class="sec"><h3 class="kick">What we see</h3><p>' + what + '</p><dl class="spec" style="margin-top:12px">' + spec.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + '</dl><p class="src">' + (s.sim ? "Simulated" : "aisstream.io ship position feed") + "</p>" + inlandNote(s) + "</div>";
+    if (s.listed && s.listed.name) h += '<div class="sec sdn"><h3 class="kick">On the US sanctions list</h3><p>This ship matches a vessel on the list by its ' + esc(s.listed.by) + ": " + esc(s.listed.name) + (s.listed.program ? ", listed under " + esc(s.listed.program) : "") + '. A match by number is not proof the ship is the same one: numbers are reused and can be falsified. Check the listing before relying on it.</p><p class="src">' + esc(s.listed.source) + "</p></div>";
+    else if (s.sdn) h += '<div class="sec sdn"><h3 class="kick">On the US sanctions list</h3><p class="note">Reading the listing.</p></div>';
     if (!X.paid()) return h + X.lockHTML() + "</div>";
     var tk = s.type === "Tanker", read, checks;
     if (quiet) { read = X.readBox("Flagged: silent", "open", "Medium", "Days", "No position report for more than six hours. Ships go quiet for ordinary reasons, such as sailing out of range of shore stations. A ship that stays quiet near a loading port is worth a second look."); checks = ["Does it reappear, and where?", "Count the other ships nearby that went quiet in the same window.", "Check its name against the sanctions lists."]; }
@@ -253,7 +256,7 @@
   }
   var polling = false, pollT = null, serverSeen = false, misses = 0, got = null, lastPoll = 0;
   /* what the ship filter means to the server, so the limit is spent on the ships being asked for */
-  function wants() { var f = state.shipFilter; return f === "tanker" ? "&types=Tanker" : f === "cargo" ? "&types=Cargo" : f === "stopped" ? "&stopped=1" : ""; }
+  function wants() { var f = state.shipFilter; return f === "tanker" ? "&types=Tanker" : f === "cargo" ? "&types=Cargo" : f === "stopped" ? "&stopped=1" : f === "listed" ? "&listed=1" : ""; }
   function relNow() { var d = X.dims(); return state.t && d.k0 ? state.t.k / d.k0 : 1; }
   /* a new view needs no new answer while it sits inside one that already held every ship there */
   function covered(bb, q) { if (!got || !got.all || got.q !== q || Date.now() - got.at > 12000) return false; var a = bb.split(",").map(Number), b = got.box; return b[0] <= b[2] && a[0] <= a[2] && a[0] >= b[0] && a[2] <= b[2] && a[1] >= b[1] && a[3] <= b[3]; }
@@ -272,11 +275,12 @@
       var first = mode !== (j.live ? "live" : "held"), at = j.at || Date.now(), kinds = j.kinds || [], was = fleet.length; mode = j.live ? "live" : "held";
       liveInfo = { total: j.total, at: at, gaps: j.gaps || [], matched: j.matched || j.ships.length, sent: j.ships.length, by: j.by || null }; if (j.live && j.at) skew = Date.now() - j.at;
       got = { box: bb.split(",").map(Number), q: q, at: Date.now(), all: liveInfo.matched <= liveInfo.sent };
-      var cur = null, open = state.ship && !state.ship.sim ? state.ship.id : null;
+      var cur = null, open = state.ship && !state.ship.sim ? state.ship.id : null, sdn = {}, could = listable; listable = Array.isArray(j.flagged); (j.flagged || []).forEach(function (id) { sdn[id] = 1; });
+      if (could !== listable && X.shipBar) X.shipBar();
       fleet = j.ships.map(function (r) {
         var s = { id: r[0], lon: r[1], lat: r[2], type: kinds[r[3]] || "Other", sog: r[4], cog: r[5], hdg: null, ts: at - r[6] * 1000, name: r[7] || "" }, kn = known[s.id];
         if (kn) { for (var key in kn) if (key !== "hdg" && (s[key] === undefined || s[key] === "")) s[key] = kn[key]; s.full = true; }
-        place(s); if (s.id === open) cur = s; return s;
+        if (sdn[s.id]) s.sdn = true; place(s); if (s.id === open) cur = s; return s;
       });
       /* the open ship stays on the map and in its card even when this answer left it out */
       if (open) { if (cur) state.ship = cur; else fleet.push(state.ship); detail(state.ship, function (s) { if (state.ship === s) { X.renderCard(); drawShips(); } }); }
@@ -354,6 +358,6 @@
     if (s) return go(s); if (!served || (mode !== "live" && mode !== "held")) return miss();
     fetch("/api/ships/" + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (!j || j.lat === undefined) return miss(); j.full = true; place(j); fleet.push(j); go(j); }).catch(miss);
   }
-  X.ships = { fleet: function () { return fleet; }, mode: function () { return mode; }, select: setShip, open: openShip, at: shipAt, region: setRegion, clock: clock, refresh: function () { got = null; poll(true); } };
+  X.ships = { fleet: function () { return fleet; }, mode: function () { return mode; }, select: setShip, open: openShip, at: shipAt, region: setRegion, clock: clock, refresh: function () { got = null; poll(true); }, listable: function () { return listable; } };
   X.companies = function () { return CO; }; X.capText = cap; X.refresh = refresh;
 })();

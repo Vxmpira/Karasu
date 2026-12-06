@@ -54,7 +54,7 @@
   <div><b>43</b><span>data points on the map</span></div>
   <div><b>5,287</b><span>listed companies, each with a page</span></div>
   <div><b>4</b><span>desks: energy, goods, livestock, contracts</span></div>
-  <div><b>25</b><span>public sources in the catalog</span></div>
+  <div><b>31</b><span>public sources in the catalog</span></div>
 </div></section>
 
 <section class="band" id="read" data-ink="calm"><div class="wrap">
@@ -118,12 +118,15 @@
     <thead><tr><th>Layer</th><th>What it shows</th><th>How it updates</th><th>Status</th></tr></thead>
     <tbody>
       <tr data-cov="ships"><td>Ships</td><td>Tankers, cargo ships and every other ship heard: position, speed, draught, destination</td><td>Continuously, from shore stations</td><td class="s on">Live feed</td></tr>
-      <tr data-cov="eia,cftc,korvus"><td>Energy</td><td>Oil and gas in storage, refinery runs, spot prices, funds' positions, crude and gas futures</td><td>Daily and weekly. Futures as they trade</td><td class="s on">Live feed</td></tr>
+      <tr data-cov="eia,cftc,korvus,grid"><td>Energy</td><td>Oil and gas in storage, refinery runs, spot prices, funds' positions, crude and gas futures, power demand by grid region, reactors offline</td><td>Hourly to weekly. Futures as they trade</td><td class="s on">Live feed</td></tr>
       <tr data-cov="nass,cftc,korvus"><td>Livestock</td><td>Cattle on feed by state, funds' positions, cattle and hog futures</td><td>Monthly and weekly. Futures as they trade</td><td class="s on">Live feed</td></tr>
       <tr data-cov="usaspending"><td>Contracts</td><td>Federal contract dollars by company and by state</td><td>Daily</td><td class="s on">Live feed</td></tr>
-      <tr data-cov="census"><td>Goods</td><td>Imports and exports through the largest US ports</td><td>Monthly</td><td class="s later">Connecting</td></tr>
-      <tr data-cov="nyfed,treasury,bls,fred,korvus"><td>Macro</td><td>Rates, Treasury yields, jobs, inflation, the dollar, index futures</td><td>Daily and monthly. Futures as they trade</td><td class="s on">Live feed</td></tr>
+      <tr data-cov="census"><td>Goods</td><td>Imports and exports through the largest US ports and with each country, rail and truck freight</td><td>Monthly</td><td class="s later">Connecting</td></tr>
+      <tr data-cov="nyfed,treasury,bls,fred,korvus,bis"><td>Macro</td><td>Rates here and at each major central bank, Treasury yields, jobs, inflation, the dollar, index futures</td><td>Daily and monthly. Futures as they trade</td><td class="s on">Live feed</td></tr>
       <tr data-cov="cftc,korvus"><td>Metals and crops</td><td>Funds' positions and futures prices</td><td>Weekly. Futures as they trade</td><td class="s on">Live feed</td></tr>
+      <tr data-cov="fda"><td>Health</td><td>New drug and device approvals and the most serious recalls, by company</td><td>Twice a day</td><td class="s later">Connecting</td></tr>
+      <tr data-cov="usgs,nws"><td>Hazards</td><td>Earthquakes worldwide and US weather warnings, set against the ports and plants near them</td><td>Every 15 to 30 minutes</td><td class="s later">Connecting</td></tr>
+      <tr data-cov="ofac"><td>Sanctions</td><td>Additions to the US sanctions list, and ships on the map that are on it</td><td>Four times a day</td><td class="s later">Connecting</td></tr>
       <tr data-cov="sec"><td>Companies</td><td>Every US-listed company, with its filings and insider trades</td><td>As filed</td><td class="s on">Live feed</td></tr>
       <tr data-cov="worldbank,bls,usaspending"><td>States and countries</td><td>The economy, jobs and contract dollars of each place</td><td>Monthly and yearly</td><td class="s on">Live feed</td></tr>
     </tbody>

@@ -3,33 +3,16 @@
 // so a restart starts from the last good values. A source that needs a key stays off until the key is in .env.
 import fs from "node:fs";
 import path from "node:path";
+import { HOUR, MON, day, monthOf, num, fmt, moved, money, need, FIPS } from "./feedkit.mjs";
+import { MORE } from "./world.mjs";
+export { day };
 
-const HOUR = 3_600_000;
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "2026-11-21" or a Date becomes "Nov 21st, 2026". Read as a calendar date, never shifted by a time zone. */
-export function day(v) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(typeof v === "string" ? v : new Date(v).toISOString());
-  if (!m) return String(v);
-  const n = Number(m[3]), s = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th";
-  return `${MON[Number(m[2]) - 1]} ${n}${s}, ${m[1]}`;
-}
-const monthOf = (v) => { const m = /^(\d{4})-(\d{2})/.exec(v); return m ? `${MON[Number(m[2]) - 1]} ${m[1]}` : String(v); };
-const num = (v) => { if (v === null || v === undefined || v === "" || v === ".") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
-const fmt = (n, dp = 0) => n.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
-/** "up 1.2", "down 0.4" or "unchanged", with a unit and a span such as "on the week". */
-function moved(d, dp, unit, span) {
-  if (d === null || !Number.isFinite(d)) return "";
-  const a = Math.abs(d); if (Number(a.toFixed(dp)) === 0) return `unchanged ${span}`;
-  return `${d > 0 ? "up" : "down"} ${fmt(a, dp)}${unit} ${span}`;
-}
 /** How a net position changed in a week, worded so a smaller short is never read as "up". */
 function netMoved(now, was) {
   const d = now - was, a = fmt(Math.abs(d)); if (d === 0) return "unchanged on the week";
   if (now >= 0 && was < 0) return "flipped from net short on the week"; if (now < 0 && was >= 0) return "flipped from net long on the week";
   return now >= 0 ? `${d > 0 ? "up" : "down"} ${a} on the week` : `${a} ${d > 0 ? "less" : "more"} short on the week`;
 }
-const money = (n) => { const a = Math.abs(n); return (n < 0 ? "-" : "") + "$" + (a >= 1e12 ? fmt(a / 1e12, 2) + "T" : a >= 1e9 ? fmt(a / 1e9, a >= 1e10 ? 1 : 2) + "B" : a >= 1e6 ? fmt(a / 1e6, a >= 1e8 ? 0 : 1) + "M" : fmt(a)); };
-const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 
 /* ---------- CFTC Commitments of Traders: who is long and short each futures contract. No key. */
 const COT = [["067651", "/CL", "WTI crude", "energy", /CRUDE|WTI/i], ["023651", "/NG", "Natural gas", "energy", /NAT(URAL)?\.? GAS|HENRY HUB/i], ["057642", "/LE", "Live cattle", "livestock", /LIVE CATTLE/i], ["061641", "/GF", "Feeder cattle", "livestock", /FEEDER CATTLE/i], ["054642", "/HE", "Lean hogs", "livestock", /LEAN HOGS/i],
@@ -147,22 +130,30 @@ const eia = {
 
 /* ---------- FRED, St. Louis Fed: rates, the dollar, jobs and prices. Free key. */
 // Rates, jobs and prices come straight from the New York Fed, the Treasury and BLS. FRED is kept for the one figure they do not publish.
-const FRED = [["DTWEXBGS", "US dollar, broad index", 2, "", "day"]];
+// Each row: series, label, decimals, unit, how often it comes, desk, scale, and a note. Freight is the Bureau of Transportation Statistics' monthly release.
+const FRED = [["DTWEXBGS", "US dollar, broad index", 2, "", "day"],
+  ["WALCL", "Federal Reserve balance sheet, total assets", 2, "T", "week", "macro", 1e-6, "Everything the Federal Reserve holds, in dollars, from its weekly H.4.1 release."],
+  ["TSIFRGHT", "Freight moved in the US, index", 1, "", "month", "goods", 1, "The Freight Transportation Services Index: trucks, rail, barges, pipelines and air freight together. 2000 is 100. Bureau of Transportation Statistics."],
+  ["RAILFRTCARLOADSD11", "Rail freight carloads", 2, "M", "month", "goods", 1e-6, "Carloads originated on US railroads in the month, seasonally adjusted. Bureau of Transportation Statistics, from the railroads' weekly traffic reports."],
+  ["RAILFRTINTERMODALD11", "Rail intermodal units", 2, "M", "month", "goods", 1e-6, "Containers and trailers moved by rail in the month, seasonally adjusted. Bureau of Transportation Statistics."],
+  ["TRUCKD11", "Truck tonnage, index", 1, "", "month", "goods", 1, "Seasonally adjusted. Bureau of Transportation Statistics, from the American Trucking Associations' monthly index."]];
 const fred = {
   id: "fred", name: "FRED (St. Louis Fed)", env: "FRED_API_KEY", every: 6 * HOUR,
   // The FRED API terms of use ask for this notice, a link to the terms, and a line saying use means agreeing to them.
   notice: "This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. By using these figures you agree to the FRED® API terms of use.", terms: "https://fred.stlouisfed.org/docs/api/terms_of_use.html",
-  what: "The broad US dollar index, daily",
-  async run({ get, key, sleep }) {
+  what: "The dollar index, the Fed's balance sheet, and monthly rail and truck freight",
+  async run({ get, key, sleep, today }) {
     const out = [], missing = [], hist = {};
-    for (const [id, label, dp, unit, kind] of FRED) {
+    for (const [id, label, dp, unit, kind, desk = "macro", scale = 1, about = ""] of FRED) {
       const j = await get(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${encodeURIComponent(key)}&file_type=json&sort_order=desc&limit=${kind === "yoy" ? 14 : 260}`);
-      const obs = ((j && j.observations) || []).map((o) => ({ date: o.date, v: num(o.value) })).filter((o) => o.v !== null);
+      const obs = ((j && j.observations) || []).map((o) => ({ date: o.date, v: num(o.value) === null ? null : num(o.value) * scale })).filter((o) => o.v !== null);
       if (!obs.length || (kind === "yoy" && obs.length < 14)) { missing.push(label); continue; }
+      // A monthly or weekly series that has stopped being published is left out, not shown as if it were the latest figure.
+      if ((kind === "month" || kind === "week") && (today().getTime() - Date.parse(obs[0].date)) / (24 * HOUR) > (kind === "month" ? 200 : 30)) { missing.push(`${label} (last published ${monthOf(obs[0].date)})`); continue; }
       let now, was, period, span;
       if (kind === "yoy") { const yoy = (i) => (obs[i].v / obs[i + 12].v - 1) * 100; now = yoy(0); was = yoy(1); period = monthOf(obs[0].date); span = "on the month"; }
-      else { now = obs[0].v; was = obs[1] ? obs[1].v : null; period = kind === "month" ? monthOf(obs[0].date) : day(obs[0].date); span = kind === "month" ? "on the month" : "on the day"; }
-      out.push({ key: id, label, value: now, text: fmt(now, dp) + unit, change: was === null ? "" : moved(now - was, dp, unit === "%" ? " points" : "", span), period, desk: "macro", note: "" });
+      else { now = obs[0].v; was = obs[1] ? obs[1].v : null; period = kind === "month" ? monthOf(obs[0].date) : kind === "week" ? "Week to " + day(obs[0].date) : day(obs[0].date); span = kind === "month" ? "on the month" : kind === "week" ? "on the week" : "on the day"; }
+      out.push({ key: id, label, value: now, text: (unit === "T" ? "$" : "") + fmt(now, dp) + unit, change: was === null ? "" : unit === "T" ? moved((now - was) * 1000, 0, "B", span).replace(/(up|down) /, "$1 $") : kind === "month" && unit !== "%" && was ? moved((now / was - 1) * 100, 1, "%", span) : moved(now - was, dp, unit === "%" ? " points" : "", span), period, desk, note: about });
       if (kind !== "yoy") hist[id] = obs.map((o) => [o.date, o.v]).reverse();
       await sleep(250);
     }
@@ -232,8 +223,7 @@ const treasury = {
 };
 
 /* ---------- Bureau of Labor Statistics: jobs and prices. Works with no key; a free key raises the daily limit. */
-const BLS = [["LNS14000000", "US unemployment rate", "level"], ["CES0000000001", "US jobs added in the month", "jobs"], ["CUUR0000SA0", "US inflation, year on year", "yoy"], ["CUUR0000SA0L1E", "US core inflation, year on year", "yoy"], ["CES0500000003", "US hourly pay, year on year", "yoy"]];
-const FIPS = { AL: "01", AK: "02", AZ: "04", AR: "05", CA: "06", CO: "08", CT: "09", DE: "10", DC: "11", FL: "12", GA: "13", HI: "15", ID: "16", IL: "17", IN: "18", IA: "19", KS: "20", KY: "21", LA: "22", ME: "23", MD: "24", MA: "25", MI: "26", MN: "27", MS: "28", MO: "29", MT: "30", NE: "31", NV: "32", NH: "33", NJ: "34", NM: "35", NY: "36", NC: "37", ND: "38", OH: "39", OK: "40", OR: "41", PA: "42", RI: "44", SC: "45", SD: "46", TN: "47", TX: "48", UT: "49", VT: "50", VA: "51", WA: "53", WV: "54", WI: "55", WY: "56" };
+const BLS = [["LNS14000000", "US unemployment rate", "level"], ["CES0000000001", "US jobs added in the month", "jobs"], ["CUUR0000SA0", "US inflation, year on year", "yoy"], ["CUUR0000SA0L1E", "US core inflation, year on year", "yoy"], ["CES0500000003", "US hourly pay, year on year", "yoy"], ["JTS000000000000000JOL", "US job openings", "count"], ["JTS000000000000000LDL", "US layoffs and discharges in the month", "count"]];
 const bls = {
   id: "bls", name: "Bureau of Labor Statistics", env: null, opt: "BLS_API_KEY", every: 12 * HOUR,
   what: "Unemployment, payrolls, inflation and pay, monthly",
@@ -251,6 +241,7 @@ const bls = {
       if (kind === "level") hist[id] = rows.slice(0, 36).map((r) => [ym(r), r.v]).reverse();
       if (kind === "yoy") hist[id] = rows.slice(0, 24).map((r) => { const base = at(r.y - 1, r.m); return base ? [ym(r), (r.v / base.v - 1) * 100] : null; }).filter(Boolean).reverse();
       if (kind === "level") out.push({ key: id, label, value: a.v, text: fmt(a.v, 1) + "%", change: p ? moved(a.v - p.v, 1, " points", "on the month") : "", period, desk: "macro", note: "" });
+      else if (kind === "count") { hist[id] = rows.slice(0, 36).map((r) => [ym(r), r.v / 1000]).reverse(); out.push({ key: id, label, value: a.v * 1000, text: fmt(a.v / 1000, 2) + "M", change: p ? moved((a.v - p.v) * 1000, 0, "", "on the month") : "", period, desk: "macro", note: "From the Job Openings and Labor Turnover Survey, seasonally adjusted." }); }
       else if (kind === "jobs") { if (!p) { missing.push(label); continue; } const d = (a.v - p.v) * 1000, pp = before(p), dp = pp ? (p.v - pp.v) * 1000 : null;
         out.push({ key: id, label, value: d, text: (d < 0 ? "-" : "+") + fmt(Math.abs(d)), change: dp === null ? "" : `after ${dp < 0 ? "-" : "+"}${fmt(Math.abs(dp))} the month before`, period, desk: "macro", note: `Total nonfarm payrolls ${fmt(a.v / 1000, 1)}M.` }); }
       else {
@@ -275,6 +266,17 @@ const bls = {
         }
       }
       if (Object.keys(by).length >= 40) detail.stateJobs = { by }; else stateNote = "Unemployment by state did not come back complete.";
+      // Job openings and layoffs by state, for the same panels. 102 more series, so only with a key: without one BLS allows 25 requests a day.
+      if (key && detail.stateJobs) {
+        const jolts = Object.entries(FIPS).flatMap(([ab, code]) => [[ab, "open", `JTS000000${code}0000000JOL`], [ab, "cut", `JTS000000${code}0000000LDL`]]);
+        for (let i = 0; i < jolts.length; i += 50) {
+          const part = jolts.slice(i, i + 50), r = await get("https://api.bls.gov/publicAPI/v2/timeseries/data/", { method: "POST", body: JSON.stringify({ seriesid: part.map((x) => x[2]), startyear: String(y - 1), endyear: String(y), registrationkey: key }) });
+          for (const [ab, field, id] of part) {
+            const srs = ((r && r.Results && r.Results.series) || []).find((x) => x.seriesID === id), rows = ((srs && srs.data) || []).filter((d) => /^M(0[1-9]|1[0-2])$/.test(d.period) && num(d.value) !== null).sort((a, b) => Number(b.year) - Number(a.year) || b.period.localeCompare(a.period));
+            if (rows.length && by[ab]) by[ab][field] = { n: num(rows[0].value) * 1000, month: `${rows[0].periodName} ${rows[0].year}`, was: rows[1] ? num(rows[1].value) * 1000 : null };
+          }
+        }
+      }
     } catch (e) { stateNote = "Unemployment by state did not load."; }
     return { readings: out, series: hist, detail, note: [missing.length ? "Left out: " + missing.join(", ") + "." : "", stateNote].filter(Boolean).join(" ") };
   },
@@ -428,6 +430,8 @@ const worldbank = {
 const CENSUS = "https://api.census.gov/data/timeseries/intltrade";
 const PORTS = [["la", /^LOS ANGELES,?\s+CA/i, "Los Angeles", "sea"], ["lb", /^LONG BEACH,?\s+CA/i, "Long Beach", "sea"], ["nwk", /^NEWARK,?\s+NJ/i, "Newark, New Jersey", "sea"],
   ["sav", /^SAVANNAH,?\s+GA/i, "Savannah", "sea"], ["hou", /^HOUSTON,?\s+TX/i, "Houston", "sea"], ["lrd", /^LAREDO,?\s+TX/i, "Laredo", "land"]];
+// Census writes country names its own way. These are the ones the map spells differently.
+const CTY = { "KOREA, SOUTH": "South Korea", "KOREA, NORTH": "North Korea", BURMA: "Myanmar", "CZECH REPUBLIC": "Czechia", TURKIYE: "Turkey", "COTE D'IVOIRE": "Côte d'Ivoire", "CONGO (KINSHASA)": "Dem. Rep. Congo", "CONGO (BRAZZAVILLE)": "Congo", "BOSNIA AND HERZEGOVINA": "Bosnia and Herz.", "DOMINICAN REPUBLIC": "Dominican Rep.", "EQUATORIAL GUINEA": "Eq. Guinea", ESWATINI: "eSwatini", SWAZILAND: "eSwatini", "CENTRAL AFRICAN REPUBLIC": "Central African Rep.", "SOUTH SUDAN": "S. Sudan", "SOLOMON ISLANDS": "Solomon Is.", "NORTH MACEDONIA": "Macedonia", "GUINEA-BISSAU": "Guinea-Bissau", "TIMOR-LESTE": "Timor-Leste" };
 const census = {
   id: "census", name: "US Census Bureau", env: "CENSUS_API_KEY", every: 24 * HOUR,
   what: "Goods trade through US ports: imports, exports and containers, monthly",
@@ -476,11 +480,28 @@ const census = {
       if (kind === "land" || lean) add("imp/" + id, `${label}: imports`, now.val, money(now.val), then ? yoy(now.val, then.val) : "", kind === "land" ? "A land port: trucks and rail from Mexico. All goods, by value." : "All goods through the port, by value.");
       else add("box/" + id, `${label}: containerized imports`, now.box, money(now.box), then ? yoy(now.box, then.box) : "", "The value of imports that arrived at this port by ship in containers.");
     }
-    return { readings: out, note: [missing.length ? "No port by this name in the answer: " + missing.join(", ") : "", lean ? "Census turned down the container fields, so ports show all goods by value." : "", "Census revises earlier months as late filings arrive."].filter(Boolean).join(". ").replace(/\.\./g, ".") };
+    // Trade with each country, for the country panels and the Goods desk: the same two months, by country instead of by port.
+    const detail = {}; let ctyNote = "";
+    try {
+      const cty = async (flow, m) => {
+        const total = flow === "imports" ? "GEN_VAL_MO" : "ALL_VAL_MO", text = String((await getText(`${CENSUS}/${flow}/hs?get=CTY_CODE,CTY_NAME,${total}&time=${m}&key=${encodeURIComponent(key)}`)) || "").trim(); if (!text) return null;
+        const rows = JSON.parse(text), at = Object.fromEntries(rows[0].map((h, i) => [h, i])), by = new Map(); need(at.CTY_CODE !== undefined && at[total] !== undefined, "no country column");
+        // A country has a four-digit code. Groups such as the European Union and the world total carry other codes and are left out.
+        for (const r of rows.slice(1)) { const code = String(r[at.CTY_CODE]); if (!/^[1-9]\d{3}$/.test(code)) continue; const v = num(r[at[total]]) ?? 0, had = by.get(code); if (!had || v > had.v) by.set(code, { name: String(r[at.CTY_NAME] ?? ""), v }); }
+        return by;
+      };
+      const ci = await cty("imports", month); await sleep(300); const ce = await cty("exports", month); await sleep(300); const ciW = await cty("imports", was); await sleep(300); const ceW = await cty("exports", was);
+      need(ci && ci.size >= 100, "too few countries");
+      const by = {}, named = (n) => CTY[n.toUpperCase()] || n.toLowerCase().replace(/(^|[\s\-(])([a-z])/g, (m0, a, b) => a + b.toUpperCase()).replace(/ (And|Of|The) /g, (m0) => m0.toLowerCase());
+      for (const [code, r] of ci) { const e = ce && ce.get(code), iw = ciW && ciW.get(code), ew = ceW && ceW.get(code); by[named(r.name)] = { imp: r.v, exp: e ? e.v : null, impWas: iw ? iw.v : null, expWas: ew ? ew.v : null }; }
+      detail.trade = { month: period, by };
+      for (const [code, r] of [...ci.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 3)) { const iw = ciW && ciW.get(code); add("cty/" + code, "US imports from " + named(r.name), r.v, money(r.v), iw ? yoy(r.v, iw.v) : "", "All goods, by value, counted by the country they came from."); }
+    } catch (e) { ctyNote = "Trade by country did not load"; }
+    return { readings: out, detail, note: [ctyNote, missing.length ? "No port by this name in the answer: " + missing.join(", ") : "", lean ? "Census turned down the container fields, so ports show all goods by value." : "", "Census revises earlier months as late filings arrive."].filter(Boolean).join(". ").replace(/\.\./g, ".") };
   },
 };
 
-export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred, worldbank, census];
+export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred, worldbank, census, ...MORE];
 
 /**
  * Starts the feeds. Returns:
@@ -520,8 +541,8 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
     if (running.has(id)) return row(s);
     running.add(id); const prev = state[id] || {};
     try {
-      const out = await s.run({ get: getter(s), getText: getter(s, true), key: keyOf(s), key2: key2Of(s), sleep: pause, today });
-      state[id] = { at: now(), tried: now(), ok: true, error: "", note: out.note || "", readings: out.readings, ...(out.live ? { live: out.live } : {}), ...(out.series ? { series: out.series } : {}), ...(out.detail ? { detail: out.detail } : {}) };
+      const out = await s.run({ get: getter(s), getText: getter(s, true), key: keyOf(s), key2: key2Of(s), sleep: pause, today, prev: prev.keep || null });
+      state[id] = { at: now(), tried: now(), ok: true, error: "", note: out.note || "", readings: out.readings, ...(out.live ? { live: out.live } : {}), ...(out.series ? { series: out.series } : {}), ...(out.detail ? { detail: out.detail } : {}), ...(out.keep ? { keep: out.keep } : {}) };
       // A board that answers every few seconds would bury the log, so it is logged when it comes up and when it goes down.
       if (!s.volatile || !prev.ok) log(`[feeds] ${id}: ${(out.live || out.readings).length} readings`);
     } catch (e) {
@@ -552,6 +573,8 @@ export function startFeeds({ env = process.env, dataDir, log = () => {}, fetchFn
     }).filter(Boolean),
     /** The history behind the readings, and the fuller tables some desks draw: { series: { key: [[date, value], ...] }, detail: { name: {...} } }. */
     series: () => { const series = {}, detail = {}; for (const s of sources) if (on(s) && state[s.id] && fresh(s)) { Object.assign(series, state[s.id].series || {}); Object.assign(detail, state[s.id].detail || {}); } return { series, detail }; },
+    /** What a source keeps for the server's own use and never sends to a page, such as the list ships are checked against. */
+    kept: (id) => { const s = sources.find((x) => x.id === id); return (s && on(s) && state[id] && state[id].keep) || null; },
     stop: () => { for (const t of timers.values()) clearTimeout(t); timers.clear(); },
   };
 }

@@ -115,13 +115,49 @@
   /* asked when the ship feed comes up, drops or returns, and every five minutes while it runs */
   setInterval(function () { if (document.hidden || !X.ships) return; var m = X.ships.mode(); if (m !== trafficMode) { trafficMode = m; if (m === "live" || m === "held" || m === "off") traffic(true); } else if (m === "live") traffic(); }, 5000);
 
+  /* ---------- hazards: earthquakes and US weather warnings, each a point that fills itself and leaves when it is over ----------
+     A strong quake is always shown. A moderate one is shown only when it is within 300 km of something already on the map.
+     Weather warnings are issued for forecast zones, so a state gets one marker at its middle that lists what is in force. */
+  function utc(ms) { var d = new Date(ms), h = d.getUTCHours(), m = d.getUTCMinutes(); return MON[d.getUTCMonth()] + " " + ord(d.getUTCDate()) + " at " + (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m + " UTC"; }
+  function hazards() {
+    if (sample || !window.d3) return; var seen = {}, changed = false, q = S.detail.quakes, al = S.detail.alerts;
+    var others = K.points.filter(function (p) { return p.hot && !p.hazard; });
+    function near(ll, max) { return others.map(function (p) { return [p, d3.geoDistance(p.ll, ll) * 6371]; }).filter(function (x) { return x[1] <= max; }).sort(function (a, b) { return a[1] - b[1]; }).slice(0, 4); }
+    function put(id, ll, set) {
+      var p = X.byId[id]; if (!p) { p = { id: id, layer: "hazards", ll: ll, xy: X.proj(ll) }; K.points.push(p); X.byId[id] = p; } seen[id] = 1;
+      var sig = set.what + "|" + set.src; if (p.hot && p.sig === sig) return;
+      for (var k in set) p[k] = set[k]; p.sig = sig; p.hazard = true; p.live = true; p.hot = true; p.tied = []; p.tone = "flat"; changed = true;
+    }
+    if (q && q.list) q.list.forEach(function (e) {
+      var nr = near(e.ll, 300); if (e.mag < 5.5 && !nr.length) return;
+      var d = new Date(e.t), day = MON[d.getUTCMonth()] + " " + ord(d.getUTCDate()), m = e.mag.toFixed(1);
+      put("quake-" + e.id, e.ll, { name: "Magnitude " + m + " earthquake", lab: "M" + m + " quake", when: day, weight: e.mag >= 6.5 ? "High" : e.mag >= 5.5 ? "Medium" : "Low", detail: e.place || "Location not named",
+        what: "A magnitude " + m + " earthquake struck " + (e.place || "here") + " on " + utc(e.t) + (e.depth !== null && e.depth !== undefined ? ", " + Math.round(e.depth) + " km deep" : "") + "." + (e.tsunami ? " A tsunami message was issued for it." : "") + (e.alert ? " The agency's impact alert for it is " + e.alert + "." : ""),
+        src: "US Geological Survey · " + day, corr: nr.map(function (x) { return [x[0].id, "About " + fmt(Math.max(10, Math.round(x[1] / 10) * 10)) + " km away"]; }),
+        liveNote: "Shown as the US Geological Survey located it. Size and position can be revised as more stations report. " + (nr.length ? "The points below are within 300 km. Being near is not the same as being damaged: check each one." : "Nothing on the map is within 300 km of it.") + " No read has been written for it." });
+    });
+    if (al && al.by && X.stateFeat && X.postal) X.stateFeat.forEach(function (f) {
+      var name = f.properties.name, ab = X.postal[name], list = al.by[ab]; if (!list || !list.length) return;
+      var ll = d3.geoCentroid(f), d = new Date(al.at), day = MON[d.getUTCMonth()] + " " + ord(d.getUTCDate()), top = list[0], inside = others.filter(function (p) { return d3.geoContains(f, p.ll); }).slice(0, 5);
+      var parts = list.map(function (e) { return e.event + " across " + e.zones + (e.zones === 1 ? " forecast zone" : " forecast zones") + (e.ends ? ", until " + utc(e.ends) : ""); });
+      put("wx-" + ab, ll, { name: "Weather warnings: " + name, lab: top.event, when: day, weight: top.sev >= 3 ? "High" : top.sev === 2 ? "Medium" : "Low", detail: list.length === 1 ? top.zones + (top.zones === 1 ? " zone" : " zones") : list.length + " kinds of warning",
+        what: "In force in " + name + ": " + parts.join("; ") + ".", src: "National Weather Service · in force " + utc(al.at), corr: inside.map(function (p) { return [p.id, "In " + name]; }),
+        liveNote: "Warnings are issued for forecast zones, so this marker sits at the middle of the state, not on the weather itself. " + (inside.length ? "The points below are in the state, not necessarily under the warning." : "") + " No read has been written for it." });
+    });
+    K.points.forEach(function (p) { if (p.hazard && p.hot && !seen[p.id]) { p.hot = false; delete p.live; changed = true; } });
+    if (!changed) return;
+    if (X.sift) X.sift(); X.draw(); X.renderLayers();
+    var sel = X.state.sel; if (sel && sel.hazard) { if (!sel.hot) X.state.sel = null; X.renderCard(); }
+  }
+  X.onStates = function () { hazards(); };
+
   /* ---------- the map feed: the newest figure from each dated source, in with the written entries ---------- */
   var feed0 = null;
   function feed() {
     if (!X.renderFeed) return; if (!feed0) feed0 = K.feed.slice();
     var rows = feed0.map(function (f, i) { var t = when(f[0]); return { f: f, t: t ? t.getTime() : 0, i: i }; }), pointOf = {}; POINTS.forEach(function (d) { pointOf[d.key] = d.id; });
     if (!sample) F.forEach(function (s) { if (s.tier) return; s.readings.forEach(function (r) {
-      var t = when(r.period); if (!t || !K.layers[r.desk]) return; /* trailing totals and prices are not events, and a figure needs a layer to sit in */
+      var t = when(r.period); if (!t || r.quiet || !K.layers[r.desk]) return; /* trailing totals and prices are not events, and a figure needs a layer to sit in */
       var p = pointOf[r.key] && X.byId[pointOf[r.key]] && X.byId[pointOf[r.key]].live ? pointOf[r.key] : "";
       rows.push({ f: [MON[t.getUTCMonth()] + " " + ord(t.getUTCDate()), r.desk, r.label + ": " + r.text.trim() + (r.change ? ", " + r.change : ""), "flat", "Figure", p, r.sym || r.desk], t: t.getTime(), i: 1e6 });
     }); });
@@ -130,8 +166,9 @@
   }
 
   /* ---------- what is connected: the header badge and the Sources pipeline ---------- */
-  var STAGE = { "Trader positioning": "cftc", "Federal contract awards": "usaspending", "Oil and gas inventories": "eia", "Cattle, hogs, poultry and dairy": "nass", "Real-time exchange prices": "korvus", "Company results and filings": "sec", "Country economies": "worldbank" };
-  X.liveStage = function (row) { if (row[0] === "Ship positions") return X.ships && X.ships.mode() === "live" ? "live" : row[5]; var id = STAGE[row[0]]; return id && (has(id) || (!sample && (X.extras || []).indexOf(id) >= 0)) ? "live" : row[5]; };
+  var STAGE = { "Trader positioning": "cftc", "Federal contract awards": "usaspending", "Oil and gas inventories": "eia", "Cattle, hogs, poultry and dairy": "nass", "Real-time exchange prices": "korvus", "Company results and filings": "sec", "Country economies": "worldbank",
+    "US trade with each country": "d:trade", "Rail and truck freight": "k:RAILFRTCARLOADSD11", "Power grid load and outages": "grid", "Weather warnings": "nws", "Earthquakes": "usgs", "Central bank decisions": "bis", "Sanctions": "ofac", "Drug and device approvals": "fda", "Job openings and layoffs": "k:JTS000000000000000JOL" };
+  X.liveStage = function (row) { if (row[0] === "Ship positions") return X.ships && X.ships.mode() === "live" ? "live" : row[5]; var id = STAGE[row[0]]; if (id && id.charAt(1) === ":") return !sample && (id.charAt(0) === "k" ? reading(id.slice(2)) : S.detail[id.slice(2)]) ? "live" : row[5]; return id && (has(id) || (!sample && (X.extras || []).indexOf(id) >= 0)) ? "live" : row[5]; };
   function badge() { var chip = document.querySelector(".samplechip"); if (!chip || sample || !F.length) return; var n = F.length + (X.ships && X.ships.mode() === "live" ? 1 : 0); chip.textContent = n + " live sources"; chip.title = "Sources that update on their own. Every data point names its source and its date."; }
 
   /* ---------- state and country panels: the latest figures for the place ---------- */
@@ -142,6 +179,10 @@
     var rows = [], j = S.detail.stateJobs && S.detail.stateJobs.by[ab], a = S.detail.stateAwards && S.detail.stateAwards.by[ab];
     if (j) rows.push(["Unemployment", pct(j.rate), j.month + (j.was !== null && j.was !== undefined && j.was !== j.rate ? ", from " + pct(j.was) + " the month before" : "")]);
     if (a) rows.push(["Federal contracts", a.text, S.detail.stateAwards.asOf + (a.perPerson ? ", about $" + fmt(Math.round(a.perPerson)) + " a person" : "")]);
+    if (j && j.open) rows.push(["Job openings", fmt(j.open.n), j.open.month + (j.open.was ? ", from " + fmt(j.open.was) + " the month before" : "")]);
+    if (j && j.cut) rows.push(["Layoffs in the month", fmt(j.cut.n), j.cut.month + (j.cut.was ? ", from " + fmt(j.cut.was) + " the month before" : "")]);
+    var w = S.detail.alerts && S.detail.alerts.by[ab];
+    if (w && w.length) rows.push(["Weather warnings", w.map(function (e) { return e.event; }).join(", "), "in force " + utc(S.detail.alerts.at)]);
     return rows;
   }
   function countryRows(name) {
@@ -150,8 +191,17 @@
     if (c.jobless) rows.push(["Unemployment", pct(c.jobless[0]), c.jobless[1]]); if (c.people) rows.push(["People", big(c.people[0]), c.people[1]]); if (c.trade) rows.push(["Trade, share of the economy", Math.round(c.trade[0]) + "%", c.trade[1]]);
     return rows;
   }
-  X.regionFacts = function (kind, name, ab) { if (sample) return ""; return kind === "state" ? facts(stateRows(ab), "Bureau of Labor Statistics and USAspending.gov. Contract dollars count work done in the state.") : facts(countryRows(name), "World Bank. Each figure is the latest year it publishes."); };
-  X.regionHas = function (kind, name, ab) { if (sample) return []; if (kind === "state") return S.detail.stateJobs && S.detail.stateJobs.by[ab] ? ["Jobs and unemployment"] : []; return countryRows(name).length ? ["GDP, inflation and rates"] : []; };
+  /* figures that come more often than once a year: the central bank's rate, and trade with the United States */
+  function yoy(now, was) { if (!was) return ""; var d = (now / was - 1) * 100; return ", " + (Math.abs(d) < .05 ? "unchanged" : (d > 0 ? "up " : "down ") + Math.abs(d).toFixed(1) + "%") + " on the year"; }
+  function countryNow(name) {
+    var rows = [], p = S.detail.policy && S.detail.policy.by[name], t = name !== "United States" && S.detail.trade && S.detail.trade.by[name];
+    if (p) rows.push(["Central bank rate", (Math.abs(p.rate * 100 - Math.round(p.rate * 100)) < 1e-9 ? p.rate.toFixed(2) : p.rate.toFixed(3)) + "%", p.since ? (p.rate > p.was ? "raised" : "cut") + " " + dlong(p.since) : "no change since before " + dlong(p.first)]);
+    if (t && t.imp) rows.push(["US imports from here", "$" + big(t.imp), S.detail.trade.month + yoy(t.imp, t.impWas)]);
+    if (t && t.exp) rows.push(["US exports to here", "$" + big(t.exp), S.detail.trade.month + yoy(t.exp, t.expWas)]);
+    return rows;
+  }
+  X.regionFacts = function (kind, name, ab) { if (sample) return ""; return kind === "state" ? facts(stateRows(ab), "Bureau of Labor Statistics, USAspending.gov and the National Weather Service. Contract dollars count work done in the state.") : facts(countryRows(name), "World Bank. Each figure is the latest year it publishes.") + facts(countryNow(name), "Bank for International Settlements and the US Census Bureau.").replace("Latest figures", "This year"); };
+  X.regionHas = function (kind, name, ab) { if (sample) return []; if (kind === "state") return S.detail.stateJobs && S.detail.stateJobs.by[ab] ? ["Jobs and unemployment"] : []; return countryRows(name).length || countryNow(name).length ? ["GDP, inflation and rates"] : []; };
 
   /* ---------- a small history line under a figure ---------- */
   X.spark = function (key) {
@@ -168,13 +218,13 @@
     k.textContent = "Brent futures"; v.textContent = hit.r.text; sub.textContent = hit.r.change || hit.r.period; b.removeAttribute("data-point"); b.setAttribute("data-sym", "/BZ");
   }
 
-  function apply() { energy(); points(); feed(); badge(); pulse(); if (X.state.view === "desks" || X.state.view === "sources") X.show(X.state.view); }
+  function apply() { energy(); points(); hazards(); feed(); badge(); pulse(); if (X.state.view === "desks" || X.state.view === "sources") X.show(X.state.view); }
   var asked = 0;
   function history() {
     if (sample || Date.now() - asked < 6e4) return; asked = Date.now();
     fetch("/api/series").then(function (r) { if (!r.ok) throw new Error("none"); return r.json(); }).then(function (j) { S = { series: j.series || {}, detail: j.detail || {} }; apply(); }).catch(function () { /* the terminal works without history */ });
   }
-  (X.onFeeds = X.onFeeds || []).push(function (list, isSample) { var first = !F.length; F = list; sample = isSample; points(); feed(); badge(); pulse(); if (first || Date.now() - asked > 18e5) history(); });
+  (X.onFeeds = X.onFeeds || []).push(function (list, isSample) { var first = !F.length; F = list; sample = isSample; points(); feed(); badge(); pulse(); if (first || Date.now() - asked > 54e4) history(); });
   (X.onPrices = X.onPrices || []).push(function () { pulse(); });
   if (X.feeds) { F = X.feeds(); if (F.length) history(); }
 })();

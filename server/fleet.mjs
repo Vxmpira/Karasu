@@ -80,7 +80,7 @@ export class Fleet {
       When more ships match than `limit`, the ones returned are spread over the whole box and over every kind of ship, so a wide
       view shows where ships are and what they are. The same ships are picked from one call to the next while they stay put.
       `by` counts every match by group, so the page can say how many it is not drawing. */
-  query({ bbox = [-180, -90, 180, 90], limit = 1500, types = null, stopped = false } = {}) {
+  query({ bbox = [-180, -90, 180, 90], limit = 1500, types = null, stopped = false, only = null } = {}) {
     const [w, s0, e, n] = bbox, wrap = w > e, out = [], by = { Tanker: 0, Cargo: 0, Other: 0 };
     const group = (x) => (x.type === "Tanker" ? 0 : x.type === "Cargo" ? 1 : 2);
     for (const s of this.ships.values()) {
@@ -88,6 +88,7 @@ export class Fleet {
       if (wrap ? s.lon < w && s.lon > e : s.lon < w || s.lon > e) continue;
       if (types && !types.includes(s.type) && !(types.includes("Other") && group(s) === 2)) continue;
       if (stopped && !(s.sog < 0.5)) continue;
+      if (only && !only(s)) continue;
       by[group(s) === 0 ? "Tanker" : group(s) === 1 ? "Cargo" : "Other"]++; out.push(s);
     }
     const order = (a, b) => group(a) - group(b) || b.ts - a.ts;

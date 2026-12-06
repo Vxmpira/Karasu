@@ -60,8 +60,15 @@
 
   /* ---------- ship filters */
   state.shipFilter = "all";
-  X.shipPass = function (s) { var f = state.shipFilter; return f === "all" || (f === "tanker" && s.type === "Tanker") || (f === "cargo" && s.type === "Cargo") || (f === "stopped" && s.sog < .5); };
-  function renderShipF() { var el = $("#shipf"); if (!el) return; el.hidden = !state.ships; el.innerHTML = [["all", "All ships"], ["tanker", "Tankers"], ["cargo", "Cargo"], ["stopped", "Stopped only"]].map(function (f) { return '<button type="button" class="chipbtn" data-x="sf:' + f[0] + '" aria-pressed="' + (state.shipFilter === f[0]) + '">' + f[1] + "</button>"; }).join(""); }
+  X.shipPass = function (s) { var f = state.shipFilter; return f === "all" || (f === "tanker" && s.type === "Tanker") || (f === "cargo" && s.type === "Cargo") || (f === "stopped" && s.sog < .5) || (f === "listed" && Boolean(s.sdn || s.listed)); };
+  /* the Sanctioned choice joins the ship filter once the server has the list to check ships against, and leaves if it loses it */
+  X.shipBar = function () {
+    renderShipF(); var on = X.ships && X.ships.listable && X.ships.listable(), seg = document.querySelector("#mb-shipgrp .seg"), sel = $("#mb-ships"); if (!seg || !sel) return;
+    var b = seg.querySelector('[data-x="sf:listed"]'), o = sel.querySelector('option[value="listed"]');
+    if (on && !b) { b = document.createElement("button"); b.type = "button"; b.setAttribute("data-x", "sf:listed"); b.textContent = "Sanctioned"; b.title = "Ships on the US sanctions list"; seg.appendChild(b); o = document.createElement("option"); o.value = "listed"; o.textContent = "Ships: sanctioned"; sel.appendChild(o); }
+    else if (!on && b) { b.remove(); if (o) o.remove(); if (state.shipFilter === "listed") X.act("sf:all"); }
+  };
+  function renderShipF() { var el = $("#shipf"); if (!el) return; el.hidden = !state.ships; el.innerHTML = [["all", "All ships"], ["tanker", "Tankers"], ["cargo", "Cargo"], ["stopped", "Stopped only"]].concat(X.ships && X.ships.listable && X.ships.listable() ? [["listed", "Sanctioned"]] : []).map(function (f) { return '<button type="button" class="chipbtn" data-x="sf:' + f[0] + '" aria-pressed="' + (state.shipFilter === f[0]) + '">' + f[1] + "</button>"; }).join(""); }
 
   /* ---------- copy and deep links */
   function copy(text, done) { try { navigator.clipboard.writeText(text).then(function () { toast(done); }, function () { toast("Copy was blocked by the browser"); }); } catch (e) { toast("Copy is not available here"); } }
