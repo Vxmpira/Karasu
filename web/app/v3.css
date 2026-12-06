@@ -166,7 +166,7 @@ th button[aria-sort="ascending"]::after{border-top-color:transparent;border-bott
 }
 @media (max-width:920px){
   .stone{display:none}
-  body{padding-bottom:64px;background:radial-gradient(120% 420px at 88% 0,rgba(26,107,184,.13),transparent 70%),radial-gradient(110% 380px at 0 260px,rgba(255,45,149,.06),transparent 70%),#060508;background-repeat:no-repeat}
+  body{padding-bottom:64px;background:radial-gradient(120% 420px at 88% 0,rgba(26,107,184,.13),transparent 70%),radial-gradient(110% 380px at 0 260px,rgba(255,63,164,.06),transparent 70%),#060508;background-repeat:no-repeat}
   .top{flex-wrap:nowrap;position:sticky;top:0;z-index:30;gap:10px;background:#0a090d}
   .tabs{display:none}
   .search{display:none;position:absolute;left:0;right:0;top:100%;max-width:none;margin:0;padding:8px 12px;background:#0b0a0f;border-bottom:1px solid var(--rule);order:0;flex:none}

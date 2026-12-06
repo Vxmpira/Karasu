@@ -17,7 +17,7 @@ test("link previews and the sitemap use the site's real address, and the finishe
     for (const p of ["/terms", "/privacy", "/disclosure"]) { const r = await c.get(p); assert.equal(r.status, 200); assert.ok(!/name="robots"/.test(r.text), p + " is indexed"); assert.ok(!/\[[A-Z][A-Z ,]{3,40}\]/.test(r.text), p + " has no blank left"); assert.match(r.text, /Effective Dec 4th, 2026/); }
     assert.match((await c.get("/terms")).text, /governed by the laws of the State of Texas/);
     const pv = (await c.get("/privacy")).text; assert.match(pv, /keep these logs for 14 days/); assert.match(pv, /removed within 30 days\. Contact messages are kept for 12 months and then deleted/);
-    const robots = await c.get("/robots.txt"); assert.match(robots.text, /Disallow: \/app\/\nDisallow: \/api\/\nDisallow: \/admin/); assert.match(robots.text, /Sitemap: https:\/\/karasu\.example\.com\/sitemap\.xml/);
+    const robots = await c.get("/robots.txt"); for (const off of ["/app/", "/map", "/tickers", "/futures", "/desks", "/sources", "/profile", "/api/", "/admin"]) assert.ok(robots.text.includes("Disallow: " + off + "\n"), off); assert.match(robots.text, /Sitemap: https:\/\/karasu\.example\.com\/sitemap\.xml/);
     const map = (await c.get("/sitemap.xml")).text, locs = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace("https://karasu.example.com", ""));
     assert.deepEqual(locs, ["/", "/signup", "/contact", "/terms", "/privacy", "/disclosure"]);
     assert.equal((await c.get("/forgot")).headers.get("x-robots-tag"), "noindex"); assert.equal((await c.get("/admin")).headers.get("x-robots-tag"), "noindex");

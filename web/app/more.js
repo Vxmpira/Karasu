@@ -53,7 +53,7 @@
     renderWatch();
     var el = $("#nearsec"); if (!el) return; var p = X.byId[el.dataset.pt]; if (!p) return;
     var put = function (r, how) { var h = nearHTML(r, how); el.hidden = !h; el.innerHTML = h; }, m = X.ships.mode();
-    if (m === "live" || m === "held") fetch("/api/ships/near?km=" + KM + "&lat=" + p.ll[1] + "&lon=" + p.ll[0]).then(function (r) { return r.json(); }).then(function (r) { if (r && r.tanker && $("#nearsec") === el) put(r, r.held ? "held" : "live"); }).catch(function () {});
+    if (m === "live" || m === "held") fetch("/api/ships/near?km=" + (p.km || KM) + "&lat=" + p.ll[1] + "&lon=" + p.ll[0]).then(function (r) { return r.json(); }).then(function (r) { if (r && r.tanker && $("#nearsec") === el) put(r, r.held ? "held" : "live"); }).catch(function () {});
     else if (m === "sim") put(countLocal(p), "sim");
     else { el.hidden = true; el.innerHTML = ""; } /* no ship feed and no recent positions: no count, rather than a made-up one */
   };
@@ -76,10 +76,10 @@
   var act0 = X.act;
   X.act = function (x, el) {
     if (x.indexOf("watch:") === 0) { var a = x.split(":"), k = a[1], id = a.slice(2).join(":"), i = watch[k].indexOf(id); if (i >= 0) watch[k].splice(i, 1); else watch[k].unshift(id); saveWatch(); X.renderCard(); if (state.view === "tickers") X.renderTicker(); renderWatch(); return; }
-    if (x.indexOf("sf:") === 0) { state.shipFilter = x.slice(3); if (state.ship && !X.shipPass(state.ship)) { state.ship = null; X.renderCard(); } renderShipF(); X.draw(); return; }
-    if (x.indexOf("ship:") === 0) { var s = X.ships.fleet().filter(function (v) { return v.id === x.slice(5); })[0]; if (!s) { toast("That ship is not in view right now"); return; } X.show("map", true); state.shipFilter = "all"; renderShipF(); X.ships.select(s); if (s.lat !== undefined) X.flyTo({ xy: X.proj([s.lon, s.lat]) }, 9); return; }
+    if (x.indexOf("sf:") === 0) { state.shipFilter = x.slice(3); if (state.ship && !X.shipPass(state.ship)) { state.ship = null; X.renderCard(); } renderShipF(); X.draw(); X.ships.refresh(); return; }
+    if (x.indexOf("ship:") === 0) { if (state.shipFilter !== "all") { state.shipFilter = "all"; renderShipF(); } X.ships.open(x.slice(5), function () { toast("That ship is not being tracked right now"); }); return; }
     if (x.indexOf("copy:") === 0) { var p = X.byId[x.slice(5)]; if (p) copy(pointText(p), "Copied"); return; }
-    if (x.indexOf("link:") === 0) { copy(location.origin + location.pathname + "#" + x.slice(5).toLowerCase(), "Link copied"); return; }
+    if (x.indexOf("link:") === 0) { var lk = x.slice(5); copy(location.origin + (X.routed ? X.url(lk.charAt(0), lk.slice(2)) : location.pathname + "#" + lk.toLowerCase()), "Link copied"); return; }
     if (x === "keys") { var kb = $("#keys"); kb.hidden = !kb.hidden; return; }
     if (x === "acct") { var m = $("#acct-menu"); m.hidden = !m.hidden; return; }
     if (x === "signout") { fetch("/api/auth/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(function () { location.href = "/"; }, function () { location.href = "/"; }); return; }

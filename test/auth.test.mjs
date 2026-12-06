@@ -9,6 +9,7 @@ import { Store } from "../server/store.mjs";
 test("the terminal and its data are closed to visitors who are not signed in", async () => {
   const s = await boot(); const c = s.client();
   const app = await c.get("/app/"); assert.equal(app.status, 302); assert.equal(app.headers.get("location"), "/login?next=%2Fapp%2F");
+  for (const at of ["/map", "/map/suez", "/tickers", "/tickers/ORA", "/futures/BZ", "/desks/energy", "/sources", "/profile"]) { const r = await c.get(at); assert.equal(r.status, 302, at); assert.equal(r.headers.get("location"), "/login?next=" + encodeURIComponent(at)); }
   assert.equal((await c.get("/app/data.js")).status, 302);
   assert.equal((await c.get("/account")).status, 302);
   assert.equal((await c.get("/api/ships")).status, 401);
@@ -26,7 +27,16 @@ test("sign-up checks its input, then signs the person in with an HttpOnly cookie
   const ok = await c.post("/api/auth/signup", { ...account(), email: "  Trader1@Example.com " });
   assert.equal(ok.status, 201); assert.deepEqual([ok.json.user.email, ok.json.user.plan], ["trader1@example.com", "free"]);
   assert.match(ok.headers.getSetCookie()[0], /^karasu_sid=[0-9a-f]{64}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000$/);
-  assert.equal((await c.get("/app/")).status, 200);
+  // signed in: the old address moves on to the map, and every view has an address that serves the terminal, with its files still under /app/
+  const moved = await c.get("/app/"); assert.equal(moved.status, 302); assert.equal(moved.headers.get("location"), "/map");
+  for (const at of ["/map", "/map/suez", "/tickers", "/tickers/ORA", "/futures/BZ", "/desks", "/desks/energy", "/sources", "/profile"]) {
+    const r = await c.get(at); assert.equal(r.status, 200, at); assert.match(r.text, /<head>\n<script>window\.KARASU_ROUTES=true;window\.KARASU_FILES="\/app\/"<\/script>/); assert.match(r.text, /<script src="\/app\/data\.js"><\/script>/); assert.match(r.text, /<link rel="stylesheet" href="\/app\/v3\.css">/); assert.ok(!/(src|href)="(?!https?:|\/|#)[^"]+\.(js|css)"/.test(r.text), "no file is asked for beside an address like " + at); assert.equal(r.headers.get("x-robots-tag"), "noindex");
+  }
+  for (const f of ["route.js", "look.js", "v4.css"]) assert.equal((await c.get("/app/" + f)).status, 200, f);
+  assert.equal((await c.get("/tickers/ORA/extra")).status, 404);
+  // the loading curtain is in the page itself, with a line that takes it down if the page's code never runs
+  const term = (await c.get("/map")).text; assert.match(term, /<div id="curtain" class="curtain on boot"/); assert.match(term, /getElementById\("curtain"\)[^<]*classList\.remove\("on","boot"\)/);
+  assert.match(term, /<script src="\/app\/look\.js"><\/script>\n<script src="\/app\/route\.js"><\/script>/);
   assert.equal((await s.client().post("/api/auth/signup", account())).status, 409);
   s.close();
 });

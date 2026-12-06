@@ -76,18 +76,55 @@ export class Fleet {
 
   get(id) { return this.ships.get(String(id)) || null; }
 
-  /** Ships with a known position inside the box [west, south, east, north]. Tankers and cargo ships first, newest first. */
-  query({ bbox = [-180, -90, 180, 90], limit = 1500, types = null } = {}) {
-    const [w, s0, e, n] = bbox, wrap = w > e, out = [];
+  /** Ships with a known position inside the box [west, south, east, north].
+      When more ships match than `limit`, the ones returned are spread over the whole box and over every kind of ship, so a wide
+      view shows where ships are and what they are. The same ships are picked from one call to the next while they stay put.
+      `by` counts every match by group, so the page can say how many it is not drawing. */
+  query({ bbox = [-180, -90, 180, 90], limit = 1500, types = null, stopped = false } = {}) {
+    const [w, s0, e, n] = bbox, wrap = w > e, out = [], by = { Tanker: 0, Cargo: 0, Other: 0 };
+    const group = (x) => (x.type === "Tanker" ? 0 : x.type === "Cargo" ? 1 : 2);
     for (const s of this.ships.values()) {
       if (s.lat === undefined || s.lat < s0 || s.lat > n) continue;
       if (wrap ? s.lon < w && s.lon > e : s.lon < w || s.lon > e) continue;
-      if (types && !types.includes(s.type)) continue;
-      out.push(s);
+      if (types && !types.includes(s.type) && !(types.includes("Other") && group(s) === 2)) continue;
+      if (stopped && !(s.sog < 0.5)) continue;
+      by[group(s) === 0 ? "Tanker" : group(s) === 1 ? "Cargo" : "Other"]++; out.push(s);
     }
-    const rank = (x) => (x.type === "Tanker" ? 0 : x.type === "Cargo" ? 1 : 2);
-    out.sort((a, b) => rank(a) - rank(b) || b.ts - a.ts);
-    return { total: this.ships.size, matched: out.length, ships: out.slice(0, limit) };
+    const order = (a, b) => group(a) - group(b) || b.ts - a.ts;
+    if (out.length <= limit) return { total: this.ships.size, matched: out.length, by, ships: out.sort(order) };
+    // A grid over the box. Every cell with a ship in it gets one, and the rest of the limit is shared out by how many ships
+    // each cell holds, so a busy port still looks busy. Inside a cell, tankers and cargo ships count double against the rest,
+    // and every kind present is kept. Ships are picked by a fixed scramble of their id, so the pick does not flicker.
+    const W = [2, 2, 1], span = (wrap ? 360 - w + e : e - w) || 1, tall = n - s0 || 1; let cells, COLS = 80, ROWS = 44;
+    const mix = (v) => { let h = Math.imul(v ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0; };
+    // The grid is made coarser until most of the limit is left to share out by how busy each cell is.
+    for (;;) {
+      cells = new Map();
+      for (const s of out) {
+        const cx = Math.min(COLS - 1, Math.floor((((s.lon - w) % 360 + 360) % 360) / span * COLS)), cy = Math.min(ROWS - 1, Math.floor((s.lat - s0) / tall * ROWS)), key = cy * COLS + cx;
+        let c = cells.get(key); if (!c) { c = { key, g: [[], [], []], n: 0, quota: 1 }; cells.set(key, c); }
+        c.g[group(s)].push(s); c.n++;
+      }
+      if (cells.size <= limit * 0.4 || COLS <= 5) break;
+      COLS = Math.ceil(COLS / 2); ROWS = Math.ceil(ROWS / 2);
+    }
+    let list = [...cells.values()].sort((a, b) => mix(a.key) - mix(b.key));
+    if (list.length > limit) list = list.slice(0, limit);
+    else {
+      const spare = limit - list.length, extra = out.length - list.length; let given = list.length;
+      for (const c of list) { c.quota = 1 + Math.floor(spare * (c.n - 1) / extra); given += c.quota - 1; }
+      for (let i = 0; given < limit && i < list.length * 4; i++) { const c = list[i % list.length]; if (c.quota < c.n) { c.quota++; given++; } }
+    }
+    const picked = [];
+    for (const c of list) {
+      const len = c.g.map((g) => g.length), tot = len[0] * W[0] + len[1] * W[1] + len[2] * W[2], take = len.map((l, i) => (l ? Math.min(l, Math.max(1, Math.round(c.quota * l * W[i] / tot))) : 0));
+      let sum = take[0] + take[1] + take[2];
+      // rounding can miss the quota by one or two: trim the kind holding the most, or top up the kind with the most left over
+      while (sum > c.quota) { const i = take[2] > 1 || (take[0] <= 1 && take[1] <= 1 && take[2]) ? 2 : take[1] >= take[0] ? 1 : 0; take[i]--; sum--; }
+      while (sum < c.quota) { let i = -1; for (let k = 0; k < 3; k++) if (take[k] < len[k] && (i < 0 || len[k] - take[k] > len[i] - take[i])) i = k; if (i < 0) break; take[i]++; sum++; }
+      for (let i = 0; i < 3; i++) { if (!take[i]) continue; const g = take[i] < len[i] ? c.g[i].sort((a, b) => mix(Number(a.id.slice(-7))) - mix(Number(b.id.slice(-7)))) : c.g[i]; for (let k = 0; k < take[i]; k++) picked.push(g[k]); }
+    }
+    return { total: this.ships.size, matched: out.length, by, ships: picked.sort(order) };
   }
 
   /** Count ships within `km` of a point, split by type and by moving or stopped, with the longest-stopped named. */

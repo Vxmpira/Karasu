@@ -251,7 +251,7 @@
   function fin(sym, asof, rev, revLabel, kpis, note) { tickers[sym].asof = asof; tickers[sym].rev = rev; tickers[sym].revLabel = revLabel; tickers[sym].kpis = kpis; if (note) tickers[sym].note = note; }
   fin("PLTR", "Q3 2026 · reported Nov 2nd, 2026", 2313, "$2.31B", [["Revenue", "$2.313B", "Up 96% on the year. The first quarter above $2B."], ["US government", "$953M", "Up 96% on the year and 18% on the quarter."], ["US commercial", "$984M", "Up 148%. It passed US government for the first time."], ["Next quarter guide", "$2.65B", "The company's own forecast: $2.649B to $2.653B."]],
     "Palantir sells software, so it leaves no cargo to track. What it leaves is contract awards, and every one is a public record with a date, an amount and a place. The Army agreement behind these orders has a ceiling of $10B over 10 years, signed Jul 31st, 2025.");
-  tickers.PLTR.mix = [["US commercial", 984, "#FF2D95"], ["US government", 953, "#ECEAF4"], ["Rest of world", 376, "#6F6B80"]];
+  tickers.PLTR.mix = [["US commercial", 984, "#FF3FA4"], ["US government", 953, "#ECEAF4"], ["Rest of world", 376, "#6F6B80"]];
   tickers.PLTR.base = 953; tickers.PLTR.baseLabel = "US government revenue ($953M)";
   tickers.PLTR.read = { label: "Supportive, low weight", tone: "bull", weight: "Low", horizon: "Quarters", parts: [
     ["What the trail says", "Orders keep landing under the Army agreement, and across more uses each time: analytics, training, logistics. The contract is being used, not just held."],
@@ -303,7 +303,7 @@
   var desks = {
     /* every figure on this desk comes from a feed: live.js writes the chart, the positioning panel, the key figures and the drivers
        from what the sources publish, and with no feed there is no figure. Only the reference table and the read are typed in. */
-    energy: { title: "Energy", color: "#FF2D95", readAt: "Nov 24th, 2026",
+    energy: { title: "Energy", color: "#FF3FA4", readAt: "Nov 24th, 2026",
       kpis: [], brent: [], range: null, positioning: null, drivers: [],
       choke: [["Strait of Malacca", "About 24M", "malacca"], ["Strait of Hormuz", "About 21M", "hormuz"], ["Suez Canal and pipeline", "About 9M", "suez"], ["Bab el-Mandeb", "About 9M", "bab"], ["Cape of Good Hope", "About 6M", "cape"], ["Danish Straits", "About 5M", "danish"], ["Bosphorus", "About 3M", "bosphorus"], ["Panama Canal", "About 2M", "panama"]],
       read: { label: "Bearish drift, not a rout", tone: "bear", weight: "High", horizon: "Weeks", text: "The market has priced out the supply scare. For the fall to become a rout, shorts would have to pile in, and they have not." },
@@ -365,7 +365,7 @@
   ];
 
   window.KARASU = { points: points, tickers: tickers, feed: feed, lanes: lanes, desks: desks, sources: sources,
-    layers: { energy: ["Energy", "#FF2D95"], goods: ["Goods", "#49D7FF"], livestock: ["Livestock", "#E8C77F"], contracts: ["Contracts", "#35E08F"] },
+    layers: { energy: ["Energy", "#FF3FA4"], goods: ["Goods", "#49D7FF"], livestock: ["Livestock", "#E8C77F"], contracts: ["Contracts", "#35E08F"] },
     tones: { bull: "#35E08F", bear: "#FF7A90", open: "#E8C77F", flat: "#A3A0B4" },
     presets: [["World", null], ["United States", [[-125.5, 24], [-66.5, 49.8]]], ["Persian Gulf", [[41, 10], [66, 33]]], ["Europe", [[-12, 35], [42, 60]]], ["East Asia", [[95, -4], [146, 42]]]] };
 })();
