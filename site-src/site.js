@@ -2,7 +2,7 @@
    On the server it talks to /api. In the preview build (window.KARASU_PREVIEW) it uses a stand-in so the pages can be reviewed with no server. */
 (function () {
   "use strict";
-  var PREVIEW = !!window.KARASU_PREVIEW, TERMINAL = window.KARASU_TERMINAL || "/app/";
+  var PREVIEW = !!window.KARASU_PREVIEW, TERMINAL = window.KARASU_TERMINAL || "/map";
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var demo = { user: null, watch: { tickers: ["PLTR", "HII", "TSN"], points: ["suez"], ships: [] } };
   function fake(method, url, body) {
@@ -50,7 +50,7 @@
   var me = null;
   function paint() {
     document.body.classList.toggle("in", !!me);
-    if (PREVIEW) $$('a[href="/app/"]').forEach(function (a) { a.href = TERMINAL; a.target = "_blank"; a.rel = "noopener"; });
+    if (PREVIEW) $$('a[href="/map"]').forEach(function (a) { a.href = TERMINAL; a.target = "_blank"; a.rel = "noopener"; });
     var acct = $("[data-me]"); if (!acct || acct.closest("[hidden]")) return;
     if (!me) { if (PREVIEW) go("/login"); return; }
     var u = me.user, paid = u.plan === "paid";

@@ -63,22 +63,57 @@
     { id: "cushing", key: "PET.W_EPC0_SAX_YCUOK_MBBL.W", tied: ["/CL"], detail: function (r) { return r.text + " in storage"; },
       what: function (r) { return "Crude oil held at Cushing, Oklahoma, the delivery point for WTI futures, stood at " + r.text + " in the " + low(r.period) + (r.change ? ", " + r.change : "") + "."; } },
     { id: "henryhub", key: "NG.NW2_EPG0_SWO_R48_BCF.W", tied: ["/NG", "LNG"], detail: function (r) { return r.text.trim() + " in storage"; },
-      what: function (r) { var sp = S.detail["spot/NG"]; return "Natural gas in storage across the lower 48 states stood at " + r.text.trim() + " in the " + low(r.period) + (r.change ? ", " + r.change : "") + "." + (sp ? " Henry Hub spot gas was " + two(sp.last) + " on " + dshort(sp.lastAt) + "." : ""); } }
+      what: function (r) { var sp = S.detail["spot/NG"]; return "Natural gas in storage across the lower 48 states stood at " + r.text.trim() + " in the " + low(r.period) + (r.change ? ", " + r.change : "") + "." + (sp ? " Henry Hub spot gas was " + two(sp.last) + " on " + dshort(sp.lastAt) + "." : ""); } },
+    /* a monthly figure: the point carries the month, not a day */
+    { id: "laredo", key: "census/imp/lrd", month: true, tied: [], detail: function (r) { return r.text + " of imports"; },
+      what: function (r) { return "Goods worth " + r.text + " entered the United States through the land port at Laredo, Texas in " + r.period + (r.change ? ", " + r.change : "") + ". These are trucks and rail from Mexico, all goods, by value."; } }
   ];
   function low(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
   function points() {
     var changed = false;
     POINTS.forEach(function (def) {
       var p = X.byId[def.id]; if (!p || (p.hot && !p.live)) return; /* a point someone wrote up by hand is left alone */
-      var hit = sample ? null : reading(def.key), t = hit && when(hit.r.period);
+      var hit = sample ? null : reading(def.key), t = hit && (def.month ? /^[A-Z][a-z]+ \d{4}$/.test(hit.r.period) : when(hit.r.period));
       if (hit && t) {
         var what = def.what(hit.r); if (p.live && p.what === what) return;
-        p.live = true; p.hot = true; p.when = MON[t.getUTCMonth()] + " " + ord(t.getUTCDate()); p.detail = def.detail(hit.r); p.what = what; p.src = hit.s.name + " · " + low(hit.r.period); p.tied = def.tied.map(function (s) { return [s]; }); changed = true;
+        p.live = true; p.hot = true; p.when = def.month ? hit.r.period.replace(/^([A-Z][a-z]{2})[a-z]*/, "$1") : MON[t.getUTCMonth()] + " " + ord(t.getUTCDate()); p.detail = def.detail(hit.r); p.what = what; p.src = hit.s.name + " · " + low(hit.r.period); p.tied = def.tied.map(function (s) { return [s]; }); if (!p.tone) p.tone = "flat"; changed = true;
       } else if (p.live) { p.hot = false; delete p.live; changed = true; }
     });
     if (changed) { if (X.sift) X.sift(); X.draw(); X.renderLayers(); if (X.renderFeed) X.renderFeed(); }
     return changed;
   }
+
+  /* ---------- ports, terminals and sea passages: ship traffic counted from Karasu's own ship feed ----------
+     Each place the server sends is a point that fills itself: how many ships are reporting near it, by kind, and how many are
+     stopped. A place with too few ships heard is not sent, and its point leaves the map: a low count can be thin coverage. */
+  var trafficAt = 0, trafficBusy = false, trafficMode = "";
+  function list(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+  function traffic(force) {
+    if (sample || !window.KARASU_PLAN || trafficBusy || (!force && Date.now() - trafficAt < 3e5)) return; trafficBusy = true;
+    fetch("/api/traffic").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      trafficBusy = false; trafficAt = Date.now(); if (!j) return;
+      var seen = {}, changed = false, at = j.at || Date.now(), d = new Date(at), day = MON[d.getMonth()] + " " + ord(d.getDate()), clock = X.ships && X.ships.clock ? X.ships.clock(at) : day;
+      (j.places || []).forEach(function (r) {
+        var p = X.byId[r.id]; if (p && p.hot && !p.traffic) return; /* a point someone wrote up by hand is left alone */
+        if (!p) { p = { id: r.id, layer: r.layer, ll: r.ll, xy: X.proj(r.ll) }; K.points.push(p); X.byId[r.id] = p; }
+        seen[r.id] = 1;
+        var kinds = [[r.tanker, "tanker", "tankers"], [r.cargo, "cargo ship", "cargo ships"], [r.other, "other", "others"]].filter(function (x) { return x[0]; }).map(function (x) { return fmt(x[0]) + " " + (x[0] === 1 ? x[1] : x[2]); });
+        var what = fmt(r.n) + " ships are reporting within " + r.km + " km: " + list(kinds) + ". " + (r.stopped ? fmt(r.stopped) + (r.stopped === 1 ? " is stopped." : " are stopped.") : "None are stopped.");
+        var src = "Karasu ship feed, from aisstream.io positions · " + (j.held ? "the last positions before the feed dropped, " : "counted ") + clock;
+        if (p.traffic && p.hot && p.what === what && p.src === src) return;
+        p.name = r.name; p.lab = r.lab; p.layer = r.layer; p.km = r.km; p.traffic = true; p.live = true; p.hot = true; p.when = day; p.detail = fmt(r.n) + " ships nearby"; p.what = what; p.src = src; p.tied = []; p.count = r.n; p.tone = "flat";
+        p.liveNote = "A count of the ships whose signals reach the feed's shore stations, shown as counted. A low count can mean thin coverage, not a quiet " + (r.kind === "port" ? "port" : r.kind === "terminal" ? "terminal" : "passage") + ". No read has been written for it.";
+        changed = true;
+      });
+      K.points.forEach(function (p) { if (p.traffic && p.hot && !seen[p.id]) { p.hot = false; delete p.live; changed = true; } });
+      if (!changed) return;
+      if (X.sift) X.sift(); X.draw(); X.renderLayers();
+      var sel = X.state.sel; if (sel && sel.traffic) { if (!sel.hot) X.state.sel = null; X.renderCard(); }
+      if (X.state.view === "desks") X.show("desks");
+    }).catch(function () { trafficBusy = false; });
+  }
+  /* asked when the ship feed comes up, drops or returns, and every five minutes while it runs */
+  setInterval(function () { if (document.hidden || !X.ships) return; var m = X.ships.mode(); if (m !== trafficMode) { trafficMode = m; if (m === "live" || m === "held" || m === "off") traffic(true); } else if (m === "live") traffic(); }, 5000);
 
   /* ---------- the map feed: the newest figure from each dated source, in with the written entries ---------- */
   var feed0 = null;

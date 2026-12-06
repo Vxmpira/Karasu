@@ -2,9 +2,9 @@
    Layout: full-width bands on the stone, content as slabs with a gold top edge, product screenshots at real size.
    Type: Space Grotesk for display, Manrope for text, JetBrains Mono for data and field notes. */
 :root{
-  --void:#060508; --bone:#ECEAF4; --mute:#A3A0B4; --dim:#6F6C80; --pink:#FF2D95; --hot:#FFE3F1; --cyan:#49D7FF; --gold:#E8C77F; --green:#35E08F; --down:#FF7A90;
+  --void:#000; --bone:#ECEAF4; --mute:#A3A0B4; --dim:#6F6C80; --pink:#FF3FA4; --hot:#FFE3F1; --cyan:#49D7FF; --gold:#E8C77F; --green:#35E08F; --down:#FF7A90;
   --rule:rgba(255,255,255,.085); --rule2:rgba(255,255,255,.17); --inlay:rgba(232,199,127,.44); --inlay-soft:rgba(232,199,127,.16);
-  --glass:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0) 28%),#0b0a0f; --lift:inset 0 1px 0 rgba(255,255,255,.04),0 30px 70px -34px rgba(0,0,0,.95);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0) 28%),#060508; --lift:inset 0 1px 0 rgba(255,255,255,.04),0 30px 70px -34px rgba(0,0,0,.95);
   --display:"Space Grotesk",system-ui,sans-serif; --text:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   --r:3px; --r-lg:5px; --ease:cubic-bezier(.16,1,.3,1);
   color-scheme:dark;
@@ -17,7 +17,7 @@ img{max-width:100%;height:auto;display:block}
 h1,h2,h3,p,ul,ol,dl,dd,figure,blockquote{margin:0}
 ul,ol{padding:0;list-style:none}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-.stone{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:radial-gradient(90% 70% at 82% 38%,rgba(255,45,149,.14),transparent 62%),radial-gradient(70% 60% at 8% 100%,rgba(232,199,127,.05),transparent 60%),var(--void)}
+.stone{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden;background:radial-gradient(90% 70% at 82% 38%,rgba(255,63,164,.14),transparent 62%),radial-gradient(70% 60% at 8% 100%,rgba(232,199,127,.05),transparent 60%),var(--void)}
 .stone canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s}
 .stone.live canvas{opacity:1}
 .wrap{max-width:1400px;margin:0 auto;padding:0 clamp(20px,4vw,64px)}
@@ -42,7 +42,7 @@ p{max-width:68ch}
 .nav a:hover,.top .txt:hover{color:var(--bone)}
 .top .right{margin-left:auto;display:flex;align-items:center;gap:18px}
 .btn{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:11px 24px;border:1px solid var(--rule2);border-radius:var(--r);background:#0d0c11;color:#fff;font:600 15.5px var(--display);text-decoration:none;cursor:pointer;white-space:nowrap;transition:border-color .2s,box-shadow .25s,transform .25s var(--ease)}
-.btn::before{content:"";position:absolute;inset:-1px;z-index:-1;background:radial-gradient(9rem circle at var(--bx,50%) var(--by,120%),rgba(255,45,149,.34),transparent 70%);opacity:0;transition:opacity .25s}
+.btn::before{content:"";position:absolute;inset:-1px;z-index:-1;background:radial-gradient(9rem circle at var(--bx,50%) var(--by,120%),rgba(255,63,164,.34),transparent 70%);opacity:0;transition:opacity .25s}
 .btn:hover{border-color:var(--inlay)}
 .btn:hover::before{opacity:1}
 .btn:active{transform:scale(.98)}
@@ -204,7 +204,7 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
   .stone{display:none}
   .band,.band.end,.legal{background:#060508}
   .band.hero{background:linear-gradient(180deg,rgba(6,5,8,.3),rgba(6,5,8,.55) 55%,#060508),url(img/stone-still.jpg) center top/cover no-repeat}
-  .split,.acct{background:radial-gradient(120% 340px at 92% 0,rgba(255,45,149,.08),transparent 70%),#060508;background-repeat:no-repeat}
+  .split,.acct{background:radial-gradient(120% 340px at 92% 0,rgba(255,63,164,.08),transparent 70%),#060508;background-repeat:no-repeat}
   .nav{display:none}
   .hero .wrap,.head,.row,.split,.acct{grid-template-columns:minmax(0,1fr)}
   .row.flip>figure{order:0}

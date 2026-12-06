@@ -5,6 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { Fleet } from "./fleet.mjs";
+import { traffic, MIN_SHIPS } from "./places.mjs";
 import { startAis } from "./ais.mjs";
 import { startBackups } from "./backup.mjs";
 import { startAlerts } from "./alerts.mjs";
@@ -133,15 +134,22 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.use("/api/billing", billing.routes);
 
   // Ships inside a map view. bbox is west,south,east,north in degrees.
+  // slim=1 sends each ship as one short row (the map asks this way and fetches a ship's full record when it is opened);
+  // without it each ship is its full record. Past the limit the pick is spread over the view and over every kind of ship.
+  const KINDS = ["Tanker", "Cargo", "Passenger", "Fishing", "Tug", "Other"];
   app.get("/api/ships", (req, res) => {
     const view = shipView();
     if (view === "off") return res.set("Cache-Control", "no-store").json({ live: false, reason: ais.reason === "no key" ? "live feed needs its key on the server" : ais.reason, lastAt: fleet.lastAt || null });
     const bbox = String(req.query.bbox || "").split(",").map(Number);
     const ok = bbox.length === 4 && bbox.every(Number.isFinite);
-    const limit = Math.min(3000, Math.max(1, Number(req.query.limit) || 1500));
-    const types = req.query.types ? String(req.query.types).split(",") : null;
-    const r = fleet.query({ bbox: ok ? bbox : undefined, limit, types });
-    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true, reason: ais.reason, until: fleet.lastAt + holdMs } : {}), at: fleet.lastAt, ...(fleet.gaps.length ? { gaps: fleet.gaps.slice(-40) } : {}), total: r.total, matched: r.matched, ships: r.ships });
+    const slim = req.query.slim === "1", names = req.query.names === "1";
+    const limit = Math.min(slim ? 8000 : 3000, Math.max(1, Number(req.query.limit) || 1500));
+    const types = req.query.types ? String(req.query.types).split(",").filter((t) => KINDS.includes(t)) : null;
+    const r = fleet.query({ bbox: ok ? bbox : undefined, limit, types: types && types.length ? types : null, stopped: req.query.stopped === "1" });
+    const at = fleet.lastAt, round = (v, p) => Math.round(v * p) / p;
+    const row = (s) => { const a = [s.id, round(s.lon, 1e4), round(s.lat, 1e4), Math.max(0, KINDS.indexOf(s.type)), round(s.sog, 10), Math.round(s.hdg ?? s.cog ?? 0), Math.max(0, Math.round((at - s.ts) / 1000))]; if (names) a.push(s.name || ""); return a; };
+    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true, reason: ais.reason, until: fleet.lastAt + holdMs } : {}), at, ...(fleet.gaps.length ? { gaps: fleet.gaps.slice(-40) } : {}), total: r.total, matched: r.matched, by: r.by,
+      ...(slim ? { kinds: KINDS, ships: r.ships.map(row) } : { ships: r.ships }) });
   });
   app.get("/api/ships/near", (req, res) => {
     const lat = Number(req.query.lat), lon = Number(req.query.lon), km = Math.min(500, Math.max(5, Number(req.query.km) || 80));
@@ -150,6 +158,16 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
     if (view === "off") return res.set("Cache-Control", "no-store").json({ live: false, off: true });
     // While the feed is down, "stopped for" is measured to the last message, not to now: nobody saw what happened after it.
     res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true } : {}), at: fleet.lastAt, ...fleet.near(lat, lon, km, view === "held" ? fleet.lastAt : Date.now()) });
+  });
+  // Ship traffic at ports, terminals and sea passages, counted from the fleet. Counting every place takes a moment, so one count
+  // serves everyone for a minute. While the feed is down the counts are of the last positions, and say so; with none, no places.
+  let trafficAt = 0, trafficIs = null;
+  app.get("/api/traffic", (req, res) => {
+    const view = shipView();
+    if (view === "off") return res.set("Cache-Control", "no-store").json({ live: false, places: [] });
+    const now = Date.now();
+    if (!trafficIs || now - trafficAt > 60_000 || trafficIs.view !== view) { trafficIs = { view, at: fleet.lastAt, places: traffic(fleet, { now: view === "held" ? fleet.lastAt : now }) }; trafficAt = now; }
+    res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true } : {}), at: trafficIs.at, min: MIN_SHIPS, places: trafficIs.places });
   });
   app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id); return s ? res.json(s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
 
@@ -187,6 +205,15 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send(req.user.plan === "paid" ? data.paid : data.free));
   // The company list the SEC collector wrote wins over the stand-in that ships with the code.
   app.get("/app/companies.json", (req, res, next) => { const f = path.join(dataDir, "companies.json"); return fs.existsSync(f) ? res.set("Cache-Control", "private, max-age=300").sendFile(f) : next(); });
+  // The terminal has an address for each view, company, future, desk and data point. The page is one file whichever address
+  // asks for it. Its scripts and data stay under /app/, so the copy served here names them in full, and the old address moves on.
+  let terminal = null;
+  const page = () => (terminal = terminal || fs.readFileSync(path.join(appDir, "index.html"), "utf8")
+    .replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")(?![a-z]+:|\/|#)([^"]+\.(?:js|css)")/g, "$1/app/$2")
+    .replace("<head>", '<head>\n<script>window.KARASU_ROUTES=true;window.KARASU_FILES="/app/"</script>'));
+  app.get(["/map", "/map/:id", "/tickers", "/tickers/:sym", "/futures/:sym", "/desks", "/desks/:desk", "/sources", "/profile"], gate,
+    (req, res) => res.type("html").set({ "Cache-Control": "private, no-cache", "X-Robots-Tag": "noindex" }).send(page()));
+  app.get(["/app", "/app/", "/app/index.html"], (req, res) => res.redirect(302, "/map"));
   app.use("/app", express.static(appDir, { maxAge: "5m" }));
   app.get(["/account", "/account.html"], gate, (req, res) => res.set("Cache-Control", "private, no-store").sendFile(path.join(web, "account.html")));
   // The admin page is only a sign-in form until the owner token is given. Nothing on it is data.
@@ -215,7 +242,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
     res.set("Cache-Control", "public, max-age=300").type("html").send(page.html);
   });
   app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(
-    ["User-agent: *", "Allow: /", "Disallow: /app/", "Disallow: /api/", "Disallow: /admin", "Disallow: /account", "Disallow: /forgot", "Disallow: /reset", ...(origin ? ["", `Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n"));
+    ["User-agent: *", "Allow: /", "Disallow: /app/", "Disallow: /map", "Disallow: /tickers", "Disallow: /futures", "Disallow: /desks", "Disallow: /sources", "Disallow: /profile", "Disallow: /api/", "Disallow: /admin", "Disallow: /account", "Disallow: /forgot", "Disallow: /reset", ...(origin ? ["", `Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n"));
   app.get("/sitemap.xml", (req, res) => {
     if (!origin) return res.status(404).type("text/plain").send("Set PUBLIC_URL to publish a sitemap.");
     const urls = Object.keys(shared).filter((r) => !shared[r].draft && r !== "/login").map((r) => `  <url><loc>${origin}${r === "/" ? "/" : r}</loc></url>`).join("\n");

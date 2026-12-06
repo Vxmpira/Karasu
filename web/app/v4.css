@@ -1,0 +1,96 @@
+/* Karasu terminal, fourth pass: pitch black, a brighter pink, calmer panels and clearer tabs.
+   It sits on top of v3.css and only changes colour, weight and spacing. Layout stays where v3 put it. */
+:root{
+  --ink:#000; --panel:#060508; --panel2:#0B0A0F; --panel3:#131118;
+  --pink:#FF3FA4; --pinksoft:#FF85C4; --bone:#EEECF6; --mute:#B4B1C4; --dim:#838096;
+  --rule:rgba(255,255,255,.075); --rule2:rgba(255,255,255,.16); --line:var(--rule); --line2:var(--rule2);
+  --inlay:rgba(232,199,127,.4); --inlay-soft:rgba(232,199,127,.15);
+  --glass:#050407; --lift:none;
+  --glow:0 0 0 1px rgba(255,63,164,.4),0 0 24px -8px rgba(255,63,164,.7);
+}
+body{background:#000;color:var(--bone)}
+/* the stone stays, as a whisper at the edges: the page reads as black, never as flat grey */
+.stone{background:#000}
+.stone.live canvas{opacity:.3}
+
+/* ---------- the bar across the top ---------- */
+.top{position:relative;background:#000;border-bottom-color:transparent}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,var(--pink) 0,rgba(232,199,127,.75) 22%,rgba(232,199,127,.16) 62%,transparent);pointer-events:none}
+.tabs a{display:inline-flex;align-items:center;gap:8px;color:var(--mute);transition:color .15s}
+.tabs a svg{flex:none;opacity:.75;transition:opacity .15s}
+.tabs a:hover{color:#fff}
+.tabs a:hover svg{opacity:1}
+.tabs a[aria-current="page"]{color:#fff;text-shadow:0 0 22px rgba(255,63,164,.6)}
+.tabs a[aria-current="page"] svg{stroke:var(--pink);opacity:1;filter:drop-shadow(0 0 6px rgba(255,63,164,.7))}
+.search input{background:#060508;border-color:var(--rule2)}
+.search input:focus{border-color:var(--pink);box-shadow:var(--glow);outline:0}
+.samplechip{border-color:var(--rule2);color:var(--bone);background:#060508}
+.samplechip::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:8px;background:var(--green);box-shadow:0 0 8px var(--green);vertical-align:1px}
+
+/* ---------- surfaces: black, one hairline, a gold edge on top ---------- */
+.top,.rail,.cardp,.blotter,.status,.tk-list,.dk-tabs,.mapbar{background:#000}
+.rail,.cardp{background:#030304}
+.pulse{background:#000}
+.pulse button{transition:background .15s}
+.pulse button:hover{background:rgba(255,63,164,.05)}
+.blk,.dp,.kpis,.facts,.minis,.drivers{background:#060508;border-color:var(--rule);border-top-color:var(--inlay);border-radius:6px;box-shadow:none}
+.kpis,.drivers,.minis{background:var(--rule)}
+.kpi,.drivers div,.minis div{background:#060508}
+.read{background:rgba(255,255,255,.035)}
+.qres{background:#08070B;border-color:var(--rule2)}
+
+/* ---------- words: a touch brighter and a touch larger where the eye lands first ---------- */
+.kick{color:#CFCCDC;font-size:12.5px;letter-spacing:.01em}
+th{color:var(--dim)}
+.note,.src{color:var(--dim)}
+.card h2,.tk-head h2,.src-wrap h2{color:#fff}
+.sec p,.blk p,.dp p{color:#DDDBE8}
+.kpi b,.minis b{color:#fff}
+
+/* ---------- what is switched on is pink ---------- */
+.seg button[aria-pressed="true"]{color:#fff;background:rgba(255,63,164,.16);box-shadow:inset 0 -2px 0 var(--pink)}
+.fchip[aria-pressed="true"]{background:rgba(255,63,164,.16);border-color:var(--pink);color:#fff}
+.dk-tab[aria-pressed="true"]{color:#fff}
+.btn{background:#08070B;transition:border-color .15s,box-shadow .15s}
+.btn:hover{border-color:var(--pink);box-shadow:var(--glow)}
+.btn.pink{color:#0A0408}
+.btn.pink:hover{box-shadow:0 0 0 1px var(--pink),0 0 28px -6px var(--pink)}
+.hv:hover,.rowbtn:hover,.tk-row:hover td{background:rgba(255,63,164,.06)}
+.tk-row.on td{background:rgba(255,63,164,.1)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+
+/* ---------- the map: black water, land a shade above it ---------- */
+.mapwrap{background:#000}
+.land{fill:#121016}
+.lake{fill:#000}
+.coast{stroke:rgba(232,199,127,.36)}
+.bord{stroke:rgba(255,255,255,.12)}
+.shipstat{background:#000;border-color:var(--rule2)}
+.hud{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:7px;font:500 9.5px var(--mono);letter-spacing:.32em;color:rgba(232,199,127,.6);pointer-events:none;user-select:none}
+.hud svg{width:15px;height:13px;fill:none;stroke:rgba(232,199,127,.75);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.hud i{font-style:normal;color:rgba(255,63,164,.75);letter-spacing:0}
+
+/* ---------- the foot of the page ---------- */
+.status{background:#000;border-top-color:var(--inlay-soft)}
+.st-crown{display:inline-flex}
+.st-crown svg{width:14px;height:12px;fill:none;stroke:rgba(232,199,127,.7);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+
+/* ---------- scrolling ---------- */
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:9px;border:2px solid #000}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,63,164,.6)}
+::-webkit-scrollbar-track{background:transparent}
+
+@media (max-width:920px){
+  .tabs a svg,.hud{display:none}
+  .botnav{background:#000}
+  .botnav a[aria-current="page"]{color:#fff}
+  .botnav a[aria-current="page"] svg{stroke:var(--pink);filter:drop-shadow(0 0 6px rgba(255,63,164,.7))}
+}
+
+/* ---------- figures from the feeds: a card each, so a short row leaves no empty boxes ---------- */
+.lv-grid{background:transparent;border:0;border-radius:0;overflow:visible;gap:10px}
+.lv-c{margin:0;border:1px solid var(--rule);border-radius:6px;background:#060508}
+.lv-c b{color:#fff}
+.drivers div:last-child:nth-child(odd){grid-column:1/-1}

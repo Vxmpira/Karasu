@@ -13,13 +13,28 @@
   --ink:#08070B; --panel:#0E0C13; --panel2:#15121A; --panel3:#1C1823;
   --line:rgba(228,226,236,.09); --line2:rgba(228,226,236,.17);
   --bone:#E4E2EC; --mute:#A3A0B4; --dim:#6F6B80;
-  --pink:#FF2D95; --pinksoft:#FF6FB6; --cyan:#49D7FF; --green:#35E08F; --gold:#E8C77F; --down:#FF7A90;
+  --pink:#FF3FA4; --pinksoft:#FF6FB6; --cyan:#49D7FF; --green:#35E08F; --gold:#E8C77F; --down:#FF7A90;
   --display:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
+/* the curtain: drawn over the view while a tab is built, and over the whole terminal while it opens */
+.curtain{position:fixed;left:0;right:0;top:57px;bottom:0;z-index:60;display:none;place-items:center;background:#000;opacity:1}
+.curtain.boot{top:0;z-index:90}
+.curtain.on{display:grid}
+.curtain.out{opacity:0;transition:opacity .14s ease-out;pointer-events:none}
+.cur-in{width:min(320px,76vw);text-align:left}
+.cur-brand{display:flex;align-items:center;gap:10px;font:500 11px var(--mono);letter-spacing:.42em;color:#E8C77F;text-shadow:0 0 14px rgba(232,199,127,.45)}
+.cur-brand svg{width:22px;height:20px;fill:none;stroke:#E8C77F;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(232,199,127,.5))}
+.cur-name{margin-top:18px;font:600 30px/1.1 var(--display);letter-spacing:-.01em;color:#fff}
+.cur-say{margin-top:6px;min-height:1.4em;font:500 13px/1.4 "Manrope",system-ui,sans-serif;color:#A9A6B8}
+.cur-bar{margin-top:18px;height:2px;background:rgba(255,255,255,.1);overflow:hidden}
+.cur-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#FF3FA4,#FF8CC8);box-shadow:0 0 12px #FF3FA4}
+.cur-pct{margin-top:9px;font:500 12px var(--mono);letter-spacing:.08em;color:#FF6FB9;text-align:right}
+.cur-pct b{font-weight:500;color:#fff}
+@media (max-width:920px){.curtain{top:0;bottom:0}}
 body{background:var(--ink);color:var(--bone);font:14px/1.5 var(--display);-webkit-font-smoothing:antialiased}
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
@@ -35,7 +50,7 @@ ol,ul{padding:0;list-style:none}
 /* header */
 .top{display:flex;align-items:center;gap:18px;padding:9px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;flex:none}
-.brand svg{filter:drop-shadow(0 0 5px rgba(255,45,149,.45))}
+.brand svg{filter:drop-shadow(0 0 5px rgba(255,63,164,.45))}
 .brand b{display:block;font:700 19px/1 var(--display);letter-spacing:.01em}
 .brand i{display:block;margin-top:4px;font:500 9px/1 var(--mono);letter-spacing:.2em;color:var(--pink);font-style:normal}
 .tabs{display:flex;gap:2px;flex:none}
@@ -104,9 +119,10 @@ main{min-height:0;position:relative}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none}
 
 .mapwrap{position:relative;min-height:0;min-width:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 40%,#100D17 0%,var(--ink) 70%)}
-#base,#shipc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#shipc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#base{position:absolute;left:-160px;top:-160px;width:calc(100% + 320px);height:calc(100% + 320px);pointer-events:none;transform-origin:0 0;will-change:transform}
 #map{position:relative;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-.region{fill:rgba(255,45,149,.07);stroke:var(--pink);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.region{fill:rgba(255,63,164,.07);stroke:var(--pink);stroke-width:1.6;vector-effect:non-scaling-stroke}
 .shiptip{position:absolute;z-index:5;pointer-events:none;padding:4px 8px;border-radius:6px;background:var(--panel3);border:1px solid var(--line2);font:500 11px var(--mono);white-space:nowrap}
 .shipstat{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);padding:5px 10px;border-radius:99px;border:1px solid var(--line2);background:rgba(14,12,19,.86);font:500 11px var(--mono);color:var(--mute);backdrop-filter:blur(6px);pointer-events:none}
 .shipstat b{color:var(--c,var(--gold));font-weight:500}
@@ -433,13 +449,24 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 @media (prefers-reduced-motion:reduce){.mk .pulse-r{animation:none;opacity:0}}
 </style>
 <link rel="stylesheet" href="v3.css">
+<link rel="stylesheet" href="v4.css">
 </head>
 <body data-stone="chart" data-stone-hold>
+<div id="curtain" class="curtain on boot" role="status" aria-live="polite">
+  <div class="cur-in">
+    <div class="cur-brand"><svg viewBox="0 0 36 32" aria-hidden="true"><path d="M4 24 L4 9 L12 16 L18 5 L24 16 L32 9 L32 24 Z"/><path d="M8 28 L28 28"/></svg>BLACKCROWN</div>
+    <div class="cur-name" id="cur-name">Karasu</div>
+    <div class="cur-say" id="cur-say">Opening the terminal</div>
+    <div class="cur-bar"><i id="cur-fill"></i></div>
+    <div class="cur-pct"><b id="cur-pct">0</b>%</div>
+  </div>
+</div>
+<script>setTimeout(function(){var c=document.getElementById("curtain");if(c&&c.classList.contains("boot"))c.classList.remove("on","boot")},7000)</script>
 <div class="stone" aria-hidden="true"><canvas></canvas></div>
 <div id="app">
   <header class="top">
     <a class="brand" href="#map" aria-label="Karasu by BlackCrown, go to the map">
-      <svg aria-hidden="true" width="40" height="36" viewBox="0 0 36 32" fill="none" stroke="#FF2D95" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M35 10 L28 7 L24 4 L18.5 8.5 L2 24 L22 21.5 L26 14.5 L28 12.5 Z"></path><path d="M7 28.5 L28 28.5"></path></svg>
+      <svg aria-hidden="true" width="40" height="36" viewBox="0 0 36 32" fill="none" stroke="#FF3FA4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M35 10 L28 7 L24 4 L18.5 8.5 L2 24 L22 21.5 L26 14.5 L28 12.5 Z"></path><path d="M7 28.5 L28 28.5"></path></svg>
       <span><b>Karasu</b><i>BY BLACKCROWN</i></span>
     </a>
     <nav class="tabs" aria-label="Views">
@@ -627,7 +654,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     var h = '<div class="card">' + top + '<span class="when">' + esc(p.when) + "</span></div><h2>" + esc(p.name) + '</h2><div class="sec"><h3 class="kick">What we see</h3><p>' + esc(p.what) + '</p><p class="src">' + esc(p.src) + "</p></div>" + xtra;
     if (p.live && !p.read) {
       /* a figure that arrived from a feed: shown as reported, with what it is tied to, and no read until one is written */
-      h += '<div class="sec"><h3 class="kick">The read</h3><p class="note">This figure came in from its source on its own. No read has been written for it yet, so it is shown as reported.</p></div>';
+      h += '<div class="sec"><h3 class="kick">The read</h3><p class="note">' + esc(p.liveNote || "This figure came in from its source on its own. No read has been written for it yet, so it is shown as reported.") + "</p></div>";
       if (p.tied && p.tied.length) h += '<div class="sec"><h3 class="kick">Tied to</h3><div class="chips">' + p.tied.map(function (t) { return '<button type="button" class="chip" data-sym="' + esc(t[0]) + '">' + esc(t[0]) + "</button>"; }).join("") + "</div></div>";
       if (p.corr && p.corr.length) h += '<div class="sec"><h3 class="kick">Correlated on the map</h3>' + p.corr.map(function (c) { return pointRow(c[0], c[1]); }).join("") + "</div>";
       return h + "</div>";
@@ -741,16 +768,32 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     });
     return h + '<text dy="3.8">' + n + "</text>";
   }
+  /* The base map is painted at one position and then only slid and scaled, as a picture, while the view moves. Painting every
+     coastline and river again on each frame is what made the map feel heavy to drag. It is painted fresh once the view rests,
+     and sooner when the picture has been stretched too far or no longer covers the frame. */
+  var PAD = 160, baseEl = $("#base"), baseT = null, baseTimer = null;
+  function paintBase() {
+    clearTimeout(baseTimer); baseTimer = null; var t = state.t; if (!t || !W) return; baseT = t;
+    var rel = t.k / k0, lod = xReady && rel >= 7 ? 2 : hiReady && rel >= 2.6 ? 1 : 0;
+    if (lod !== lodHi) { lodHi = lod; ["lo", "hi", "x"].forEach(function (n, i) { $("#land-" + n).style.display = $("#coast-" + n).style.display = i === lod ? "" : "none"; }); $("#bord-lo").style.display = lod ? "none" : ""; $("#bord-hi").style.display = lod ? "" : "none"; }
+    $("#riv-a").style.display = rel >= 3 ? "" : "none"; $("#riv-b").style.display = $("#lake-b").style.display = rel >= 7 ? "" : "none";
+    $("#st-bord").style.display = rel >= 2.2 ? "" : "none";
+    gMap.attr("transform", "translate(" + (t.x + PAD) + "," + (t.y + PAD) + ") scale(" + t.k + ")"); baseEl.style.transform = "";
+  }
+  function moveBase(t) {
+    if (!baseT || lodHi === null) return paintBase();
+    var s = t.k / baseT.k, tx = t.x - baseT.x * s + PAD * (1 - s), ty = t.y - baseT.y * s + PAD * (1 - s);
+    if (s === 1 && !tx && !ty) { if (baseEl.style.transform) baseEl.style.transform = ""; return; }
+    if (s > 2.4 || s < .5 || tx > PAD || ty > PAD || tx + s * (W + 2 * PAD) < W + PAD || ty + s * (H + 2 * PAD) < H + PAD) return paintBase();
+    baseEl.style.transform = "translate(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px) scale(" + s.toFixed(5) + ")";
+    clearTimeout(baseTimer); baseTimer = setTimeout(paintBase, 140);
+  }
   var last = { clusters: [], where: {} };
   function draw() {
     var t = state.t; if (!t || !W) return;
     var rel = t.k / k0;
-    gMap.attr("transform", t);
+    moveBase(t);
     if (!xAsked && hiReady && rel >= 4.5) { xAsked = true; get("land10.json").then(setLandX).catch(function () {}); }
-    var lod = xReady && rel >= 7 ? 2 : hiReady && rel >= 2.6 ? 1 : 0;
-    if (lod !== lodHi) { lodHi = lod; ["lo", "hi", "x"].forEach(function (n, i) { $("#land-" + n).style.display = $("#coast-" + n).style.display = i === lod ? "" : "none"; }); $("#bord-lo").style.display = lod ? "none" : ""; $("#bord-hi").style.display = lod ? "" : "none"; }
-    $("#riv-a").style.display = rel >= 3 ? "" : "none"; $("#riv-b").style.display = $("#lake-b").style.display = rel >= 7 ? "" : "none";
-    $("#st-bord").style.display = rel >= 2.2 ? "" : "none";
     $("#st-fill").style.display = state.layers.livestock ? "" : "none";
     $("#st-zoom").textContent = "Zoom " + (rel < 10 ? rel.toFixed(1) : Math.round(rel)) + "x";
 
@@ -959,12 +1002,12 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     for (var v = Math.floor(lo / step) * step + step; v <= hi; v += step) g += '<line x1="' + l + '" x2="' + (w - r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="rgba(228,226,236,.08)"/><text x="' + (l - 8) + '" y="' + (y(v) + 3.5) + '" text-anchor="end">' + v + "</text>";
     /* a label sits on whichever side of its point has room */
     var hEnd = x(iH) > w * .4, lEnd = x(iL) > w * .62, lastY = y(R.last) - 8, avgY = y(R.avg) + 3.5; if (Math.abs(avgY - lastY) < 13) avgY = lastY + 15; /* the average label steps aside when the last price sits on the average */
-    return '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc((R.what || "Brent crude") + " over one year: low " + two(R.low) + " on " + R.lowAt + ", high " + two(R.high) + " on " + R.highAt + ", last " + two(R.last)) + '"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF2D95" stop-opacity=".28"/><stop offset="1" stop-color="#FF2D95" stop-opacity="0"/></linearGradient></defs>' + g +
+    return '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc((R.what || "Brent crude") + " over one year: low " + two(R.low) + " on " + R.lowAt + ", high " + two(R.high) + " on " + R.highAt + ", last " + two(R.last)) + '"><defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF3FA4" stop-opacity=".28"/><stop offset="1" stop-color="#FF3FA4" stop-opacity="0"/></linearGradient></defs>' + g +
       '<path d="' + ar + '" fill="url(#bg1)"/><line x1="' + l + '" x2="' + (w - r) + '" y1="' + y(R.avg) + '" y2="' + y(R.avg) + '" stroke="#E8C77F" stroke-dasharray="4 4" opacity=".7"/><text x="' + (w - r + 8) + '" y="' + avgY + '" fill="#E8C77F" style="fill:#E8C77F">Avg ' + two(R.avg) + "</text>" +
-      '<path d="' + ln + '" fill="none" stroke="#FF2D95" stroke-width="2"/>' +
+      '<path d="' + ln + '" fill="none" stroke="#FF3FA4" stroke-width="2"/>' +
       '<circle cx="' + x(iH) + '" cy="' + y(R.high) + '" r="3.5" fill="#08070B" stroke="#E4E2EC" stroke-width="1.5"/><text class="b" x="' + (x(iH) + (hEnd ? -12 : 10)) + '" y="' + (y(R.high) - 4) + '" text-anchor="' + (hEnd ? "end" : "start") + '">High ' + two(R.high) + " · " + esc(R.highAt) + "</text>" +
       '<circle cx="' + x(iL) + '" cy="' + y(R.low) + '" r="3.5" fill="#08070B" stroke="#E4E2EC" stroke-width="1.5"/><text class="b" x="' + (x(iL) + (lEnd ? -8 : 8)) + '" y="' + (y(R.low) + 14) + '" text-anchor="' + (lEnd ? "end" : "start") + '">Low ' + two(R.low) + " · " + esc(R.lowAt) + "</text>" +
-      '<circle cx="' + x(n - 1) + '" cy="' + y(R.last) + '" r="5" fill="#FF2D95" stroke="#08070B" stroke-width="2"/><text class="b" x="' + (w - r + 8) + '" y="' + (y(R.last) - 8) + '" style="font-size:13px;font-weight:700">' + R.last.toFixed(2) + "</text>" +
+      '<circle cx="' + x(n - 1) + '" cy="' + y(R.last) + '" r="5" fill="#FF3FA4" stroke="#08070B" stroke-width="2"/><text class="b" x="' + (w - r + 8) + '" y="' + (y(R.last) - 8) + '" style="font-size:13px;font-weight:700">' + R.last.toFixed(2) + "</text>" +
       '<text x="' + l + '" y="' + (h - 8) + '">' + esc(R.from || "Nov 2025") + '</text><text x="' + (w - r) + '" y="' + (h - 8) + '" text-anchor="end">' + esc(R.to || "Nov 2026") + "</text></svg>";
   }
   function posHTML(p) {
@@ -995,7 +1038,10 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     var cr = paid() && KX.crownFor ? KX.crownFor(k) : null, rd = cr || d.read;
     right += '<div class="blk"><h3 class="kick">The desk read</h3>' + (paid() ? readBox(rd.label, rd.tone, rd.weight, rd.horizon, rd.text) + '<h3 class="kick" style="margin:16px 0 6px">How to check it</h3>' + checksHTML(cr ? cr.checks : d.checks) + (cr ? KX.crownNote(cr) : d.readAt ? '<p class="note" style="margin-top:14px">Read written ' + esc(d.readAt) + ". The figures on this page update on their own. The read does not, yet.</p>" : "") : lockHTML()) + "</div>";
     right += '<div class="blk"><h3 class="kick">Tickers on this desk</h3>' + d.tied.map(function (g) { return '<div class="hb" style="grid-template-columns:118px 1fr"><span style="color:var(--mute)">' + esc(g[0]) + '</span><span class="chips">' + g[1].map(function (s) { return '<button type="button" class="chip" data-sym="' + esc(s) + '">' + esc(s) + "</button>"; }).join("") + "</span></div>"; }).join("") + "</div>";
-    right += '<div class="blk"><h3 class="kick">Live points on the map</h3>' + pts.map(function (p) { return pointRow(p.id); }).join("") + "</div>";
+    /* written points get a row each. Places counted from the ship feed can be many, so they sit together as chips */
+    var counted = pts.filter(function (p) { return p.traffic; });
+    right += '<div class="blk"><h3 class="kick">Live points on the map</h3>' + pts.filter(function (p) { return !p.traffic; }).map(function (p) { return pointRow(p.id); }).join("") +
+      (counted.length ? '<h3 class="kick" style="margin:16px 0 8px">Ship traffic, counted from the ship feed</h3><div class="chips">' + counted.map(function (p) { return '<button type="button" class="chip" data-point="' + p.id + '">' + esc(p.lab) + ' <b class="num" style="color:var(--bone)">' + fmt(p.count) + "</b></button>"; }).join("") + '</div><p class="note" style="margin-top:10px">Ships reporting near each place right now. Open one for the count by kind.</p>' : "") + "</div>";
     if (k === "energy") {
       /* every figure here is drawn from a feed. With no feed there is no figure: an old one is never shown in its place */
       if (d.range && d.brent.length > 1) left += '<div class="blk"><h3 class="kick">' + esc(d.range.title) + "</h3>" + brentChart(d) + '<p class="note">' + esc(d.range.note) + "</p></div>";
@@ -1046,15 +1092,23 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 
   /* ================= SHELL ================= */
   var VIEWS = ["map", "tickers", "desks", "sources", "profile"];
-  function show(v, push) {
-    if (VIEWS.indexOf(v) < 0) v = "map"; state.view = v;
+  /* Changing tab: the frame and the tab bar switch at once, a short curtain is drawn over the view, and the view is built behind
+     it, so the screen answers the press straight away and never shows a half-built page. `then` runs once the view is built.
+     Showing the view that is already up (a feed arriving, a filter) redraws it in place with no curtain. */
+  function show(v, push, then) {
+    if (VIEWS.indexOf(v) < 0) v = "map";
+    var change = v !== state.view; state.view = v;
     VIEWS.forEach(function (x) { $("#v-" + x).hidden = x !== v; });
     document.querySelectorAll(".tabs a").forEach(function (a) { if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    if (v === "map") { fit(); draw(); } else if (v === "tickers") renderTicker(); else if (v === "desks") renderDesk(); else if (v === "profile") { if (KX.profile) KX.profile(); } else renderSources();
-    if (push && location.hash !== "#" + v) { try { history.replaceState(null, "", "#" + v); } catch (e) { location.hash = v; } }
+    var build = function () {
+      if (v === "map") { fit(); draw(); } else if (v === "tickers") renderTicker(); else if (v === "desks") renderDesk(); else if (v === "profile") { if (KX.profile) KX.profile(); } else renderSources();
+      if (then) { then(); if (window.KARASU_ROUTES && KX.sync) KX.sync(); } /* what `then` opened (a point, a ship) belongs in the address too */
+    };
+    if (push) { if (window.KARASU_ROUTES) { if (KX.sync) KX.sync(); } else if (location.hash !== "#" + v) { try { history.replaceState(null, "", "#" + v); } catch (e) { location.hash = v; } } }
+    if (change && KX.curtain) KX.curtain(v, build); else build();
   }
-  function goPoint(id) { var p = byId[id]; if (!p || !p.hot) return; if (!state.layers[p.layer]) { state.layers[p.layer] = true; renderLayers(); } show("map", true); select(p, true); if (window.innerWidth <= 920) $("#mapwrap").scrollIntoView({ block: "start" }); }
-  function goTicker(s) { if (!T[s] && !(KX.company && KX.company(s))) return; state.ticker = s; state.tkFilter = "all"; state.tkQ = ""; $("#tk-q").value = ""; show("tickers", true); var r = $('#tk-body tr.on'); if (r && r.scrollIntoView) r.scrollIntoView({ block: "nearest" }); }
+  function goPoint(id) { var p = byId[id]; if (!p || !p.hot) return; if (!state.layers[p.layer]) { state.layers[p.layer] = true; renderLayers(); } show("map", true, function () { select(p, true); if (window.innerWidth <= 920) $("#mapwrap").scrollIntoView({ block: "start" }); }); }
+  function goTicker(s) { if (!T[s] && !(KX.company && KX.company(s))) return; state.ticker = s; state.tkFilter = "all"; state.tkQ = ""; $("#tk-q").value = ""; show("tickers", true, function () { var r = $('#tk-body tr.on'); if (r && r.scrollIntoView) r.scrollIntoView({ block: "nearest" }); }); }
   function setPlan(p) { state.plan = p; $("#plan-free").setAttribute("aria-pressed", p === "free"); $("#plan-paid").setAttribute("aria-pressed", p === "paid"); renderCard(); show(state.view); }
 
   document.addEventListener("click", function (e) {
@@ -1080,15 +1134,25 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 
   /* search */
   var qi = $("#q"), qr = $("#qres"), qhits = [];
+  /* How well a symbol and a name answer what was typed: the symbol itself, then a symbol that starts with it, then a name that starts
+     with it, then a word in the name that starts with it, then a name that only contains it. Lower is better, -1 is no match.
+     Without this a search for "ormat" filled up with every company that has "information" in its name. */
+  function rank(q, sym, name) {
+    var s = String(sym || "").toLowerCase().replace("/", ""), n = String(name || "").toLowerCase(), qq = q.replace("/", "");
+    if (s && s === qq) return 0; if (s && s.indexOf(qq) === 0) return 1; if (n.indexOf(q) === 0) return 2;
+    if ((" " + n.replace(/[^a-z0-9]+/g, " ")).indexOf(" " + q) >= 0) return 3; return q.length > 2 && n.indexOf(q) >= 0 ? 4 : -1;
+  }
+  KX.rank = rank;
   function runSearch() {
     var q = qi.value.trim().toLowerCase(); if (!q) { qr.hidden = true; return; }
-    qhits = [];
-    SYMS.forEach(function (s) { if (s.toLowerCase().replace("/", "").indexOf(q.replace("/", "")) === 0 || T[s].n.toLowerCase().indexOf(q) >= 0) qhits.push(["Ticker", s + " · " + T[s].n, "sym", s]); });
-    P.forEach(function (p) { if (p.name.toLowerCase().indexOf(q) >= 0) qhits.push(["Point", p.name, "point", p.id]); });
-    Object.keys(D).forEach(function (k) { if (D[k].title.toLowerCase().indexOf(q) === 0) qhits.push(["Desk", D[k].title, "desk", k]); });
+    qhits = []; var r;
+    SYMS.forEach(function (s) { r = rank(q, s, T[s].n); if (r >= 0) qhits.push(["Ticker", s + " · " + T[s].n, "sym", s, r]); });
+    P.forEach(function (p) { r = rank(q, "", p.name); if (r >= 0) qhits.push(["Point", p.name, "point", p.id, r + .2]); });
+    Object.keys(D).forEach(function (k) { if (D[k].title.toLowerCase().indexOf(q) === 0) qhits.push(["Desk", D[k].title, "desk", k, 2.1]); });
     if (KX.search) KX.search(q, qhits);
-    qhits = qhits.slice(0, 9);
-    qr.innerHTML = qhits.length ? qhits.map(function (h, i) { return '<button type="button" class="' + (i ? "" : "on") + '" data-' + h[2] + '="' + esc(h[3]) + '"><span class="k">' + h[0] + "</span><span>" + esc(h[1]) + "</span></button>"; }).join("") : '<div class="none">Nothing matches. Try a ticker like HII or a place like Suez.</div>';
+    qhits.forEach(function (h, i) { h[5] = i; }); qhits.sort(function (a, b) { return (a[4] === undefined ? 3 : a[4]) - (b[4] === undefined ? 3 : b[4]) || a[5] - b[5]; });
+    qhits = qhits.slice(0, 10);
+    qr.innerHTML = qhits.length ? qhits.map(function (h, i) { return '<button type="button" class="' + (i ? "" : "on") + '" data-' + h[2] + '="' + esc(h[3]) + '"><span class="k">' + h[0] + "</span><span>" + esc(h[1]) + "</span></button>"; }).join("") : '<div class="none">Nothing matches. Try a ticker like HII, a company like Ormat or a place like Suez.</div>';
     qr.hidden = false;
   }
   qi.addEventListener("input", runSearch); qi.addEventListener("focus", runSearch);
@@ -1105,10 +1169,15 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   if (window.KARASU_PLAN) { var planEl = $(".plan"); if (planEl) planEl.style.visibility = "hidden"; }
   renderPulse(); renderLayers(); renderFeed(); renderPresets(); renderLegend(); buildStatic();
   state.sel = P.filter(function (p) { return p.weight === "High"; })[0] || P[0] || null; renderCard();
-  show(location.hash.slice(1) || "map");
+  KX.boot = { sel: state.sel, ticker: state.ticker }; /* what the terminal opens with, before any address or link is followed */
+  /* served at its own addresses, the terminal opens on the view the address names. In the preview it follows the # link */
+  var first = location.hash.slice(1) || "map"; if (window.KARASU_ROUTES) { first = location.pathname.split("/")[1] || "map"; if (first === "futures") first = "tickers"; }
+  show(first);
   /* where a position sits against the drawn coast: false at sea, "lake" on a large lake, true inside the coastline */
   KX.inLand = function (lon, lat) { if (!landGeo) return null; var q = [lon, lat]; if (!d3.geoContains(landGeo, q)) return false; return KX.lakes && d3.geoContains(KX.lakes, q) ? "lake" : true; };
-  function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
+  /* the terminal's own files sit beside this page, or under the folder the server names when the page is served at /map and the like */
+  var FILES = window.KARASU_FILES || "";
+  function get(u) { return fetch(FILES + u).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
   get("world110.json").then(function (w) { setWorld(w, false); mapReady = true; draw(); return get("states.json"); })
     .then(function (s) { setStates(s); draw(); return get("world50.json"); })
     .then(function (w) { setWorld(w, true); draw(); return get("water.json"); })
@@ -1127,6 +1196,8 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script src="live.js"></script>
 <script src="filings.js"></script>
 <script src="reader.js"></script>
+<script src="look.js"></script>
+<script src="route.js"></script>
 <script src="stone.js"></script>
 </body>
 </html>
