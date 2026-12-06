@@ -36,7 +36,7 @@
     if (!demo.in) return no(401, "Sign in as the owner first.");
     var st = window.KARASU_STATS || { points: 97, live: 46, tickers: 62, sources: 25, latest: null };
     if (url === "/overview") return ok({ accounts: { total: 4, paid: 1, free: 3, new7: 3, seen7: 3 }, messages: { total: 2, open: demo.messages.filter(function (m) { return !m.handled; }).length },
-      watching: { tickers: [["PLTR", 3], ["/BZ", 2], ["HII", 2], ["TSN", 1]], points: [["hormuz", 3], ["la", 2], ["ne", 1]], ships: [] }, ships: { live: false, reason: "no key", tracked: 0, messages: 0, lastAt: null }, keys: { set: 0, total: 28 },
+      watching: { tickers: [["PLTR", 3], ["/BZ", 2], ["HII", 2], ["TSN", 1]], points: [["suez", 3], ["la", 2], ["ne", 1]], ships: [] }, ships: { live: false, reason: "no key", tracked: 0, messages: 0, lastAt: null }, keys: { set: 0, total: 28 },
       pricing: { PRICE_MONTHLY: false, PRICE_YEARLY: false, CHECKOUT_LINK_MONTHLY: false, CHECKOUT_LINK_YEARLY: false }, data: st, server: { uptime: 3 * 86400 + 4000, node: "v22", memoryMb: 96 } });
     if (url === "/users") return ok({ users: demo.users });
     var m = /^\/users\/(\w+)\/(plan|signout)$/.exec(url);

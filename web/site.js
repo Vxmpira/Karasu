@@ -4,7 +4,7 @@
   "use strict";
   var PREVIEW = !!window.KARASU_PREVIEW, TERMINAL = window.KARASU_TERMINAL || "/app/";
   var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var demo = { user: null, watch: { tickers: ["PLTR", "HII", "TSN"], points: ["hormuz"], ships: [] } };
+  var demo = { user: null, watch: { tickers: ["PLTR", "HII", "TSN"], points: ["suez"], ships: [] } };
   function fake(method, url, body) {
     var ok = function (d, s) { return Promise.resolve({ ok: true, status: s || 200, data: d }); }, no = function (s, d) { return Promise.resolve({ ok: false, status: s, data: d }); };
     if (url === "/api/config") return ok({ priceMonthly: null, priceYearly: null, linkMonthly: null, linkYearly: null });

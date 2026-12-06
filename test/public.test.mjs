@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { boot } from "./helpers.mjs";
 import { fake, NOW } from "./fake-sources.mjs";
+import { readFileSync, readdirSync } from "node:fs";
 
 test("link previews and the sitemap use the site's real address, and the finished legal pages are in search", async () => {
   const s = await boot({ PUBLIC_URL: "https://karasu.example.com/" }); const c = s.client();
@@ -70,4 +71,19 @@ test("the server's own watch list runs clean, and a failed mail reaches the aler
     assert.equal((await c.post("/api/stripe/webhook", { id: "evt_2" })).status, 400); // junk with no Stripe header is refused and is not news
     assert.deepEqual(s.alerts.status().open.sort(), ["mail", "stripe-hook"]);
   } finally { s.close(); }
+});
+
+test("everything shown names a source of its own, and the Energy desk holds no typed-in figure", () => {
+  const at = (f) => new URL("../web/app/" + f, import.meta.url), w = {}; new Function("window", readFileSync(at("data.js"), "utf8"))(w);
+  const K = w.KARASU, shown = K.points.filter((p) => p.hot);
+  for (const p of shown) { assert.ok(p.src && p.src.length > 8, p.id + " names its source"); assert.ok(p.when, p.id + " carries its date"); }
+  /* the three points that cited an unnamed post are off the map: the two straits wait, hidden, for a source of their own */
+  assert.deepEqual(["hormuz", "bab", "albateen"].map((id) => { const p = K.points.find((x) => x.id === id); return p ? p.hot : null; }), [false, false, null]);
+  for (const f of readdirSync(at(""))) if (/\.(js|html)$/.test(f)) assert.ok(!/reference post|AL BATEEN|Fujairah/i.test(readFileSync(at(f), "utf8")), f + " still carries the unsourced post");
+  for (const f of K.feed) if (f[5]) assert.ok(shown.some((p) => p.id === f[5]), "a feed row opens a point that is shown: " + f[2]);
+  for (const p of K.points) for (const c of p.corr || []) assert.ok(K.points.some((x) => x.id === c[0]), p.id + " links to a point that exists: " + c[0]);
+  /* a figure on the Energy desk arrives from a feed or is not there: nothing typed in can stand in for it when a feed is down */
+  const e = K.desks.energy; assert.deepEqual([e.kpis, e.brent, e.range, e.positioning, e.drivers], [[], [], null, null, []]);
+  assert.ok(!/\d/.test(e.read.text + e.checks.join(" ")), "the typed read and checks carry no figure");
+  assert.equal(K.tickers["/BZ"].kpis, undefined);
 });
