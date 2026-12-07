@@ -98,3 +98,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,[t
 /* a ship that is on the sanctions list: the card says so in the same amber as its ring on the map */
 .sec.sdn{border-left:2px solid #FF9F45;padding-left:12px}
 .sec.sdn .kick{color:#FF9F45}
+
+/* the week of counts on a counted place's card */
+.pt-past .lv-sp{max-width:none;height:38px}

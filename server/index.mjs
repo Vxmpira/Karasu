@@ -5,7 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { Fleet } from "./fleet.mjs";
-import { traffic, MIN_SHIPS } from "./places.mjs";
+import { traffic, trafficLog, MIN_SHIPS } from "./places.mjs";
 import { startAis } from "./ais.mjs";
 import { startBackups } from "./backup.mjs";
 import { startAlerts } from "./alerts.mjs";
@@ -164,13 +164,22 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   });
   // Ship traffic at ports, terminals and sea passages, counted from the fleet. Counting every place takes a moment, so one count
   // serves everyone for a minute. While the feed is down the counts are of the last positions, and say so; with none, no places.
+  // The counts are remembered: every five minutes the feed is checked, and once it has been live for twenty a sample is taken for the hour.
+  const tlog = trafficLog(dataDir); let liveRun = 0;
+  const tTimer = setInterval(() => { liveRun = shipView() === "live" ? liveRun + 1 : 0; if (liveRun >= 4) tlog.take(fleet); }, 5 * 60_000); if (tTimer.unref) tTimer.unref();
+  const stopAis2 = ais.stop; ais.stop = () => { clearInterval(tTimer); if (stopAis2) stopAis2(); };
   let trafficAt = 0, trafficIs = null;
   app.get("/api/traffic", (req, res) => {
     const view = shipView();
     if (view === "off") return res.set("Cache-Control", "no-store").json({ live: false, places: [] });
     const now = Date.now();
-    if (!trafficIs || now - trafficAt > 60_000 || trafficIs.view !== view) { trafficIs = { view, at: fleet.lastAt, places: traffic(fleet, { now: view === "held" ? fleet.lastAt : now }) }; trafficAt = now; }
+    if (!trafficIs || now - trafficAt > 60_000 || trafficIs.view !== view) { trafficIs = { view, at: fleet.lastAt, places: traffic(fleet, { now: view === "held" ? fleet.lastAt : now }).map((p) => ({ ...p, ...tlog.past(p.id, now) })) }; trafficAt = now; }
     res.set("Cache-Control", "no-store").json({ live: view === "live", ...(view === "held" ? { held: true } : {}), at: trafficIs.at, min: MIN_SHIPS, places: trafficIs.places });
+  });
+  // Finding a ship by its name, IMO number or MMSI, for the search box. With the ship view off there is nothing to find.
+  app.get("/api/ships/find", (req, res) => {
+    if (shipView() === "off") return res.set("Cache-Control", "no-store").json({ ships: [] });
+    res.set("Cache-Control", "no-store").json({ ships: fleet.find(String(req.query.q || "").slice(0, 40), 6).map((s) => ({ id: s.id, name: s.name || "", type: s.type || "Other", ...(s.imo ? { imo: s.imo } : {}), ...(listed(s) ? { listed: true } : {}) })) });
   });
   app.get("/api/ships/:id", (req, res) => { const s = fleet.get(req.params.id), l = listed(s); return s ? res.json(l ? { ...s, listed: l } : s) : res.status(404).json({ error: "No ship with that MMSI is being tracked." }); });
 
@@ -255,7 +264,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
+  return { app, fleet, ais, store, feeds, tlog, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

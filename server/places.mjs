@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 // Ports, oil and gas terminals and sea passages whose ship traffic is counted from Karasu's own ship feed.
 // Pure logic, no network: index.mjs asks it for the counts, tests exercise it directly.
 //
@@ -64,6 +66,36 @@ export const PLACES = [
 export const MIN_SHIPS = 5;
 
 /** Every place with enough ships reporting near it, with the count by kind. `now` only matters for how long a ship has been stopped. */
+const HOUR = 3600_000;
+/** The counts get a memory: one sample an hour for every place, kept for 30 days in data/traffic.json.
+    A sample is only taken while the feed is live and has been for a while, so an outage or a restart leaves a gap, never a false low.
+    Every place is recorded, including those under the bar, so one that fills later already has a past. Hours are counted since 1970. */
+export function trafficLog(dataDir, { keepDays = 30 } = {}) {
+  const file = path.join(dataDir, "traffic.json"); let log = {};
+  try { const j = JSON.parse(fs.readFileSync(file, "utf8")); if (j && typeof j === "object" && !Array.isArray(j)) log = j; } catch { /* the first run has no file */ }
+  /** The sample nearest to an hour, if one was taken within 90 minutes of it. */
+  const nearest = (a, h) => { let best = null; for (let i = a.length - 1; i >= 0 && a[i][0] >= h - 1; i--) if (Math.abs(a[i][0] - h) <= 1 && (!best || Math.abs(a[i][0] - h) < Math.abs(best[0] - h))) best = a[i]; return best; };
+  return {
+    take(fleet, now = Date.now()) {
+      const h = Math.floor(now / HOUR), cut = h - keepDays * 24;
+      for (const p of PLACES) {
+        const r = fleet.near(p.ll[1], p.ll[0], p.km, now), n = r.tanker.n + r.cargo.n + r.other.n, a = (log[p.id] ||= []);
+        if (a.length && a[a.length - 1][0] === h) a[a.length - 1][1] = n; else a.push([h, n]);
+        while (a.length && a[0][0] < cut) a.shift();
+      }
+      try { const tmp = file + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(log)); fs.renameSync(tmp, file); } catch { /* the next hour tries again */ }
+    },
+    /** What a place's card needs: the count about a day and about a week before, and the last seven days hour by hour, empty where no sample was taken. */
+    past(id, now = Date.now()) {
+      const a = log[id]; if (!a || !a.length) return {};
+      const h = Math.floor(now / HOUR), d1 = nearest(a, h - 24), d7 = nearest(a, h - 168), from = h - 167, by = new Map(a.filter((x) => x[0] >= from).map((x) => [x[0], x[1]])), hist = [];
+      for (let t = from; t <= h; t++) hist.push(by.has(t) ? by.get(t) : null);
+      return { ...(d1 ? { d1: d1[1] } : {}), ...(d7 ? { d7: d7[1] } : {}), ...(hist.filter((v) => v !== null).length >= 24 ? { hist, from: from * HOUR } : {}) };
+    },
+    samples: (id) => (log[id] || []).length,
+  };
+}
+
 export function traffic(fleet, { min = MIN_SHIPS, now = Date.now() } = {}) {
   const out = [];
   for (const p of PLACES) {

@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { WebSocketServer } from "ws";
 import { boot, wait, account } from "./helpers.mjs";
 import { Fleet } from "../server/fleet.mjs";
-import { PLACES, MIN_SHIPS, traffic } from "../server/places.mjs";
+import { PLACES, MIN_SHIPS, traffic, trafficLog } from "../server/places.mjs";
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const pos = (id, lat, lon, sog = 10) => ({ MessageType: "PositionReport", MetaData: { MMSI: id }, Message: { PositionReport: { UserID: id, Latitude: lat, Longitude: lon, Sog: sog, Cog: 90, TrueHeading: 90, NavigationalStatus: sog ? 0 : 1 } } });
 const stat = (id, name, type) => ({ MessageType: "ShipStaticData", MetaData: { MMSI: id, ShipName: name }, Message: { ShipStaticData: { UserID: id, Name: name, Type: type } } });
@@ -93,4 +96,38 @@ test("the list of places is sound: one of each, none overlapping, none on top of
   for (let i = 0; i < PLACES.length; i++) for (let j = i + 1; j < PLACES.length; j++) assert.ok(km(PLACES[i].ll, PLACES[j].ll) >= PLACES[i].km + PLACES[j].km, PLACES[i].id + " and " + PLACES[j].id + " would count the same ships");
   const w = {}; new Function("window", readFileSync(new URL("../web/app/data.js", import.meta.url), "utf8"))(w);
   for (const p of PLACES) { const q = w.KARASU.points.find((x) => x.id === p.id); if (!q) continue; assert.equal(q.hot, false, p.id + " is written by hand and must keep its own point"); assert.ok(km(p.ll, q.ll) < 5, p.id + " sits where its planned point sits"); }
+});
+
+test("ship counts are remembered hour by hour, with gaps left as gaps", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "karasu-traffic-")), H = 3600e3, t0 = Date.UTC(2026, 10, 20, 12, 10), place = PLACES.find((p) => p.id === "fujairah"), f = new Fleet();
+  const hear = (n, at) => { for (let i = 0; i < n; i++) f.apply(pos(538100000 + i, place.ll[1] + i * 0.01, place.ll[0], 0), at); };
+  let log = trafficLog(dir);
+  assert.deepEqual(log.past("fujairah", t0), {}, "nothing is known before the first sample");
+  hear(5, t0); log.take(f, t0); log.take(f, t0 + 20 * 60e3); assert.equal(log.samples("fujairah"), 1, "one sample an hour: a second look in the same hour replaces the first");
+  hear(7, t0 + 144 * H); log.take(f, t0 + 144 * H);
+  log = trafficLog(dir); // read back from the file, as after a restart
+  assert.deepEqual(log.past("fujairah", t0 + 168 * H), { d1: 7, d7: 5 }, "the count a day before and a week before, and no line drawn from two samples");
+  assert.deepEqual(log.past("fujairah", t0 + 171 * H), {}, "a sample more than 90 minutes from the hour asked about is not used");
+  for (let h = 145; h <= 180; h++) { hear(7, t0 + h * H); log.take(f, t0 + h * H); }
+  const p = log.past("fujairah", t0 + 180 * H);
+  assert.equal(p.hist.length, 168); assert.equal(p.hist[167], 7); assert.equal(p.hist[0], null, "hours with no sample stay empty"); assert.equal(p.from, (Math.floor((t0 + 180 * H) / H) - 167) * H);
+  assert.equal(p.hist.filter((v) => v !== null).length, 37); assert.ok(log.samples("shanghai") > 0, "every place is recorded, including the empty ones, so it has a past when it fills");
+  hear(7, t0 + 31 * 24 * H); log.take(f, t0 + 31 * 24 * H); assert.equal(log.samples("fujairah"), 1 + 37 + 1 - 1, "samples older than 30 days are dropped");
+});
+
+test("ships can be found by name, IMO number or MMSI", async () => {
+  const f = new Fleet();
+  for (const [id, name, lat] of [[538006090, "FRONT ALTA", 25.2], [538006091, "ALTA", 25.3], [211000001, "ELBE HIGHWAY", 25.4], [244000002, "ALTAIR VOYAGER", 25.5]]) { f.apply(stat(id, name, 80), Date.now()); f.apply(pos(id, lat, 56.4, 5), Date.now()); }
+  f.apply(stat(999000001, "ALTA NO POSITION", 80), Date.now());
+  assert.deepEqual(f.find("alta").map((s) => s.name), ["ALTA", "ALTAIR VOYAGER", "FRONT ALTA"], "the exact name first, then names that start with it, then the rest; a ship never placed is left out");
+  assert.deepEqual(f.find("211000001").map((s) => s.name), ["ELBE HIGHWAY"]); assert.deepEqual(f.find("al"), [], "two letters are too few"); assert.deepEqual(f.find("zzz"), []);
+  const feed = new WebSocketServer({ port: 0, host: "127.0.0.1" }); await new Promise((r) => feed.on("listening", r));
+  feed.on("connection", (ws) => ws.on("message", () => { ws.send(JSON.stringify(stat(538006090, "FRONT ALTA", 80))); ws.send(JSON.stringify(pos(538006090, 25.2, 56.4, 0))); }));
+  const s = await boot({ AISSTREAM_API_KEY: "test-key", AISSTREAM_URL: `ws://127.0.0.1:${feed.address().port}` }, { feedOptions: { auto: false } });
+  try {
+    const c = s.client(); assert.equal((await c.get("/api/ships/find?q=front")).status, 401, "search is for signed-in accounts");
+    await c.post("/api/auth/signup", account()); for (let i = 0; i < 60 && s.fleet.ships.size < 1; i++) await wait(50);
+    assert.deepEqual((await c.get("/api/ships/find?q=front%20al")).json, { ships: [{ id: "538006090", name: "FRONT ALTA", type: "Tanker" }] });
+    assert.deepEqual((await c.get("/api/ships/find?q=fr")).json, { ships: [] }); assert.equal((await c.get("/api/ships/538006090")).json.name, "FRONT ALTA", "the search address does not shadow a ship's own");
+  } finally { s.close(); feed.close(); }
 });
