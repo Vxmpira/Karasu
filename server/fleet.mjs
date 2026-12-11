@@ -75,6 +75,17 @@ export class Fleet {
   }
 
   get(id) { return this.ships.get(String(id)) || null; }
+  /** Ships whose name holds the text, or whose IMO number or MMSI is the number given. An exact name comes first, then names that start with it. */
+  find(q, limit = 8) {
+    const t = String(q || "").trim().toUpperCase().replace(/\s+/g, " "); if (t.length < 3) return [];
+    const number = /^\d{7,9}$/.test(t), out = [];
+    for (const s of this.ships.values()) {
+      if (s.lat === undefined) continue;
+      const name = String(s.name || "").toUpperCase(), rank = number ? (String(s.id) === t || String(s.imo || "") === t ? 0 : -1) : !name ? -1 : name === t ? 0 : name.startsWith(t) ? 1 : name.includes(t) ? 2 : -1;
+      if (rank >= 0) out.push([rank, s]);
+    }
+    return out.sort((a, b) => a[0] - b[0] || String(a[1].name).localeCompare(String(b[1].name))).slice(0, limit).map((x) => x[1]);
+  }
 
   /** Ships with a known position inside the box [west, south, east, north].
       When more ships match than `limit`, the ones returned are spread over the whole box and over every kind of ship, so a wide

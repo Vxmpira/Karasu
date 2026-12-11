@@ -477,7 +477,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
       <a href="#profile" data-view="profile">Profile</a>
     </nav>
     <div class="search">
-      <input id="q" type="search" placeholder="Search a ticker, company or place" autocomplete="off" aria-label="Search tickers, companies and places">
+      <input id="q" type="search" placeholder="Search a ticker, company, place or ship" autocomplete="off" aria-label="Search tickers, companies, places and ships">
       <div id="qres" class="qres" hidden></div>
     </div>
     <span class="samplechip">Preview · sample data</span>
@@ -655,6 +655,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     var h = '<div class="card">' + top + '<span class="when">' + esc(p.when) + "</span></div><h2>" + esc(p.name) + '</h2><div class="sec"><h3 class="kick">What we see</h3><p>' + esc(p.what) + '</p><p class="src">' + esc(p.src) + "</p></div>" + xtra;
     if (p.live && !p.read) {
       /* a figure that arrived from a feed: shown as reported, with what it is tied to, and no read until one is written */
+      if (p.sparkKey && KX.spark) { var sp = KX.spark(p.sparkKey); if (sp) h += '<div class="sec pt-past"><h3 class="kick">' + esc(p.sparkSay || "History") + "</h3>" + sp + "</div>"; }
       h += '<div class="sec"><h3 class="kick">The read</h3><p class="note">' + esc(p.liveNote || "This figure came in from its source on its own. No read has been written for it yet, so it is shown as reported.") + "</p></div>";
       if (p.tied && p.tied.length) h += '<div class="sec"><h3 class="kick">Tied to</h3><div class="chips">' + p.tied.map(function (t) { return '<button type="button" class="chip" data-sym="' + esc(t[0]) + '">' + esc(t[0]) + "</button>"; }).join("") + "</div></div>";
       if (p.corr && p.corr.length) h += '<div class="sec"><h3 class="kick">Correlated on the map</h3>' + p.corr.map(function (c) { return pointRow(c[0], c[1]); }).join("") + "</div>";
@@ -1155,9 +1156,23 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     Object.keys(D).forEach(function (k) { if (D[k].title.toLowerCase().indexOf(q) === 0) qhits.push(["Desk", D[k].title, "desk", k, 2.1]); });
     if (KX.search) KX.search(q, qhits);
     qhits.forEach(function (h, i) { h[5] = i; }); qhits.sort(function (a, b) { return (a[4] === undefined ? 3 : a[4]) - (b[4] === undefined ? 3 : b[4]) || a[5] - b[5]; });
-    qhits = qhits.slice(0, 10);
-    qr.innerHTML = qhits.length ? qhits.map(function (h, i) { return '<button type="button" class="' + (i ? "" : "on") + '" data-' + h[2] + '="' + esc(h[3]) + '"><span class="k">' + h[0] + "</span><span>" + esc(h[1]) + "</span></button>"; }).join("") : '<div class="none">Nothing matches. Try a ticker like HII, a company like Ormat or a place like Suez.</div>';
+    qhits = qhits.slice(0, 10); paintHits(); findShips(q);
+  }
+  function paintHits() {
+    qr.innerHTML = qhits.length ? qhits.map(function (h, i) { return '<button type="button" class="' + (i ? "" : "on") + '" data-' + h[2] + '="' + esc(h[3]) + '"><span class="k">' + h[0] + "</span><span>" + esc(h[1]) + "</span></button>"; }).join("") : '<div class="none">Nothing matches. Try a ticker like HII, a company like Ormat, a place like Suez or a ship by its name.</div>';
     qr.hidden = false;
+  }
+  /* ships are found on the server, by name, IMO number or MMSI, a moment after the typing stops, and join the list under what is already there */
+  var shipT = 0, shipN = 0;
+  function findShips(q) {
+    clearTimeout(shipT); var n = ++shipN; if (q.length < 3 || !window.KARASU_PLAN) return;
+    shipT = setTimeout(function () {
+      fetch("/api/ships/find?q=" + encodeURIComponent(q)).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (n !== shipN || !j || !j.ships || !j.ships.length || qi.value.trim().toLowerCase() !== q) return;
+        qhits = qhits.filter(function (h) { return h[0] !== "Ship"; }).slice(0, 8).concat(j.ships.slice(0, 4).map(function (s) { return ["Ship", (s.name || "MMSI " + s.id) + " · " + s.type + (s.imo ? " · IMO " + s.imo : "") + (s.listed ? " · on the US sanctions list" : ""), "x", "ship:" + s.id]; }));
+        paintHits();
+      }).catch(function () {});
+    }, 220);
   }
   qi.addEventListener("input", runSearch); qi.addEventListener("focus", runSearch);
   qi.addEventListener("keydown", function (e) { if (e.key === "Enter" && qhits.length) { var b = $("button", qr); if (b) b.click(); qi.value = ""; qr.hidden = true; qi.blur(); } else if (e.key === "Escape") { qr.hidden = true; qi.blur(); } });

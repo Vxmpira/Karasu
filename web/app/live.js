@@ -88,6 +88,7 @@
      stopped. A place with too few ships heard is not sent, and its point leaves the map: a low count can be thin coverage. */
   var trafficAt = 0, trafficBusy = false, trafficMode = "";
   function list(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+  var PAST = {}; /* the last week of each counted place, kept apart from the feeds' histories so a reload of those does not drop it */
   function traffic(force) {
     if (sample || !window.KARASU_PLAN || trafficBusy || (!force && Date.now() - trafficAt < 3e5)) return; trafficBusy = true;
     fetch("/api/traffic").then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
@@ -99,9 +100,12 @@
         seen[r.id] = 1;
         var kinds = [[r.tanker, "tanker", "tankers"], [r.cargo, "cargo ship", "cargo ships"], [r.other, "other", "others"]].filter(function (x) { return x[0]; }).map(function (x) { return fmt(x[0]) + " " + (x[0] === 1 ? x[1] : x[2]); });
         var what = fmt(r.n) + " ships are reporting within " + r.km + " km: " + list(kinds) + ". " + (r.stopped ? fmt(r.stopped) + (r.stopped === 1 ? " is stopped." : " are stopped.") : "None are stopped.");
+        var had = function (v) { return v !== null && v !== undefined; };
+        if (had(r.d7)) what += " At this hour a week ago the count was " + fmt(r.d7) + (had(r.d1) ? ", and a day ago " + fmt(r.d1) : "") + "."; else if (had(r.d1)) what += " At this hour a day ago the count was " + fmt(r.d1) + ".";
+        if (r.hist) { PAST["traffic/" + r.id] = r.hist.map(function (n, i) { return [new Date(r.from + i * 36e5).toISOString().slice(0, 10), n]; }).filter(function (x) { return x[1] !== null; }); p.sparkKey = "traffic/" + r.id; p.sparkSay = "Ships counted each hour"; }
         var src = "Karasu ship feed, from aisstream.io positions · " + (j.held ? "the last positions before the feed dropped, " : "counted ") + clock;
         if (p.traffic && p.hot && p.what === what && p.src === src) return;
-        p.name = r.name; p.lab = r.lab; p.layer = r.layer; p.km = r.km; p.traffic = true; p.live = true; p.hot = true; p.when = day; p.detail = fmt(r.n) + " ships nearby"; p.what = what; p.src = src; p.tied = []; p.count = r.n; p.tone = "flat";
+        p.name = r.name; p.lab = r.lab; p.layer = r.layer; p.km = r.km; p.traffic = true; p.live = true; p.hot = true; p.when = day; p.detail = had(r.d7) ? fmt(r.n) + " ships, " + fmt(r.d7) + " a week ago" : fmt(r.n) + " ships nearby"; p.what = what; p.src = src; p.tied = []; p.count = r.n; p.tone = "flat";
         p.liveNote = "A count of the ships whose signals reach the feed's shore stations, shown as counted. A low count can mean thin coverage, not a quiet " + (r.kind === "port" ? "port" : r.kind === "terminal" ? "terminal" : "passage") + ". No read has been written for it.";
         changed = true;
       });
@@ -204,11 +208,12 @@
   X.regionHas = function (kind, name, ab) { if (sample) return []; if (kind === "state") return S.detail.stateJobs && S.detail.stateJobs.by[ab] ? ["Jobs and unemployment"] : []; return countryRows(name).length || countryNow(name).length ? ["GDP, inflation and rates"] : []; };
 
   /* ---------- a small history line under a figure ---------- */
+  function dshort(iso) { var d = new Date(iso + "T00:00:00Z"); return MON[d.getUTCMonth()] + " " + ord(d.getUTCDate()); }
   X.spark = function (key) {
-    var pts = S.series[key]; if (!pts || pts.length < 8) return "";
+    var pts = S.series[key] || PAST[key]; if (!pts || pts.length < 8) return "";
     var v = pts.map(function (p) { return p[1]; }), lo = Math.min.apply(0, v), hi = Math.max.apply(0, v), w = 120, h = 26, n = v.length, span = hi - lo || 1;
     var d = v.map(function (y, i) { return (i ? "L" : "M") + (i / (n - 1) * w).toFixed(1) + " " + (h - 2 - (y - lo) / span * (h - 4)).toFixed(1); }).join("");
-    return '<svg class="lv-sp" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="' + X.esc("History from " + dlong(pts[0][0]) + " to " + dlong(pts[n - 1][0])) + '"><path d="' + d + '"/></svg><span class="lv-sx">' + X.esc(mon(pts[0][0]) + " to " + mon(pts[n - 1][0])) + "</span>";
+    return '<svg class="lv-sp" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" role="img" aria-label="' + X.esc("History from " + dlong(pts[0][0]) + " to " + dlong(pts[n - 1][0])) + '"><path d="' + d + '"/></svg><span class="lv-sx">' + X.esc(S.series[key] ? mon(pts[0][0]) + " to " + mon(pts[n - 1][0]) : dshort(pts[0][0]) + " to " + dshort(pts[n - 1][0])) + "</span>";
   };
 
   /* ---------- the Brent figure in the strip above the map follows the live price ---------- */
