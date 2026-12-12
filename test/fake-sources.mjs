@@ -6,6 +6,26 @@ export function fake(calls = []) {
   let ofacCalls = 0; // the sanctions list gains one ship on its second reading, so an addition can be seen
   return async (url, opts = {}) => {
     calls.push(url);
+    /* ---- the three keyed sources: wildfires, UN trade and patents, each in the shape its service documents ---- */
+    if (url.includes("firms.modaps.eosdis.nasa.gov/api/area/csv/")) { if (!url.includes("/firms-secret-key/")) return json("Invalid MAP_KEY.");
+      const h = "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight";
+      const f = (lat, lon, conf, frp, date, time) => `${lat},${lon},330.1,0.4,0.37,${date},${time},N,VIIRS,${conf},2.0NRT,290.2,${frp},D`;
+      return json([h, f(38.9, -120.4, "h", 41.2, "2026-11-28", "2054"), f(39.1, -121.0, "n", 8.5, "2026-11-28", "2054"), f(-9.5, -55.2, "h", 212.7, "2026-11-29", "0412"), f(-9.6, -55.1, "n", 15.0, "2026-11-29", "0412"),
+        f(-25.0, 135.0, "l", 3.1, "2026-11-29", "0842"), f(10.0, -30.0, "n", 2.0, "2026-11-29", "0130"), "bad,row"].join("\n") + "\n"); }
+    if (url.includes("comtradeapi.un.org/data/v1/get/C/M/HS")) { if ((opts.headers || {})["Ocp-Apim-Subscription-Key"] !== "comtrade-secret-key") return json({ statusCode: 401, message: "Access denied due to invalid subscription key." }, 401);
+      const u = new URL(url), periods = u.searchParams.get("period").split(","), data = [], base = { 156: [3.0e11, 2.2e11, 4.5e10], 276: [1.4e11, 1.2e11, 1.3e10], 392: [6.0e10, 6.2e10, 1.1e10] };
+      for (const [rep, [x, m, us]] of Object.entries(base)) for (const per of periods) { if (per > (rep === "156" ? "202610" : "202609")) continue; const g = per.startsWith("2026") ? 1.1 : 1;
+        const row = (partnerCode, flowCode, v) => ({ typeCode: "C", freqCode: "M", refPeriodId: Number(per + "01"), period: per, reporterCode: Number(rep), partnerCode, partner2Code: 0, flowCode, cmdCode: "TOTAL", customsCode: "C00", motCode: 0, primaryValue: Math.round(v * g) });
+        data.push(row(0, "X", x), row(0, "M", m), row(842, "X", us), { ...row(0, "X", 1), customsCode: "C01" }); }
+      return json({ elements: [], count: data.length, data, error: "" }); }
+    if (url.includes("api.uspto.gov/api/v1/patent/applications/search")) { if ((opts.headers || {})["X-API-KEY"] !== "uspto-secret-key") return json({ code: 403, message: "Forbidden" }, 403);
+      const q = new URL(url).searchParams.get("q") || "";
+      if (!q) return json({ count: 27125, patentFileWrapperDataBag: [{ applicationNumberText: "17000000", applicationMetaData: { inventionTitle: "ANY", grantDate: "2026-11-24", patentNumber: "12499999" } }] });
+      if (q.includes("Apple")) return json({ count: 212, patentFileWrapperDataBag: [{ applicationNumberText: "18000001", applicationMetaData: { inventionTitle: "Electronic  device with a folding display", grantDate: "2026-11-24", patentNumber: "12500001", firstApplicantName: "Apple Inc." } }] });
+      if (q.includes("Intel")) return json({ count: 80, patentBag: [{ inventionTitle: "Chip package with stacked dies", grantDate: "2026-11-17", patentNumber: "12400002" }] });
+      if (q.includes("NVIDIA")) return json({ code: 404, message: "No matching records found" }, 404);
+      if (q.includes("Samsung")) return json({ code: 500, message: "Internal error" }, 500);
+      return json({ count: 40, patentFileWrapperDataBag: [] }); }
     /* ---- the sources added in the second round: each answers in the shape its own service documents ---- */
     if (url.includes("earthquake.usgs.gov")) { const q = (id, mag, place, when, lon, lat, depth, more = {}) => ({ type: "Feature", id, properties: { mag, place, time: Date.parse(when), type: "earthquake", tsunami: 0, alert: null, url: "https://earthquake.usgs.gov/earthquakes/eventpage/" + id, ...more }, geometry: { type: "Point", coordinates: [lon, lat, depth] } });
       return json({ type: "FeatureCollection", metadata: { generated: Date.parse("2026-11-29T08:55:00Z") }, features: [q("us1", 6.4, "88 km E of Hualien City, Taiwan", "2026-11-28T03:10:00Z", 122.5, 23.9, 18, { alert: "yellow" }), q("us2", 5.1, "south of Tonga", "2026-11-27T11:00:00Z", -175.2, -24.1, 35), q("ci3", 4.7, "12 km SW of Long Beach, CA", "2026-11-26T19:30:00Z", -118.3, 33.7, 9), q("blast", 4.6, "a quarry", "2026-11-26T10:00:00Z", -110, 40, 0, { type: "quarry blast" }), q("bad", null, "no magnitude", "2026-11-26T10:00:00Z", 10, 10, 5)] }); }

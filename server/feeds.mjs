@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { HOUR, MON, day, monthOf, num, fmt, moved, money, need, FIPS } from "./feedkit.mjs";
 import { MORE } from "./world.mjs";
+import { KEYED } from "./keyed.mjs";
 export { day };
 
 /** How a net position changed in a week, worded so a smaller short is never read as "up". */
@@ -501,7 +502,7 @@ const census = {
   },
 };
 
-export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred, worldbank, census, ...MORE];
+export const SOURCES = [cftc, usaspending, nyfed, treasury, bls, eia, nass, korvus, fred, worldbank, census, ...MORE, ...KEYED];
 
 /**
  * Starts the feeds. Returns:
