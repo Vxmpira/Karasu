@@ -17,7 +17,8 @@
     land: "#15121B", water: "#071220", shore: "rgba(232,199,127,.28)", river: "#2A6496", stream: "#1F4E78",
     wlabel: "#5E93C4", road: "rgba(228,226,236,.10)", road2: "rgba(228,226,236,.16)", rail: "rgba(228,226,236,.12)",
     ferry: "rgba(94,147,196,.45)", border: "rgba(228,226,236,.28)", border4: "rgba(228,226,236,.16)", place: "rgba(228,226,236,.62)",
-    halo: "#000000", wood: "rgba(60,90,60,.10)", ice: "rgba(220,230,240,.06)", wet: "rgba(42,100,150,.08)"
+    halo: "#000000", wood: "rgba(60,90,60,.10)", ice: "rgba(220,230,240,.06)", wet: "rgba(42,100,150,.08)",
+    lane: "rgba(255,111,182,.42)", laneGlow: "rgba(255,111,182,.10)"
   };
 
   /* rivers and canals from zoom 0, streams and ditches from zoom 10; ones that run dry part of the year are dashed */
@@ -29,9 +30,11 @@
       layout: { "line-cap": dry ? "butt" : "round", "line-join": "round" }, paint: paint };
   }
 
-  /* the dark look of the terminal: land, water and waterways first, everything else faint */
-  function style() {
-    return {
+  /* the dark look of the terminal: land, water and waterways first, everything else faint.
+     lanes, when given, are the terminal's shipping lanes as GeoJSON lines. They are drawn here, by the graphics card, because the
+     browser drew their dashes one by one across the whole world, and at street level that was millions of dashes on every frame. */
+  function style(lanes) {
+    var s = {
       version: 8,
       name: "karasu-dark",
       glyphs: GLYPHS,
@@ -62,6 +65,8 @@
           paint: { "line-color": C.border4, "line-width": .7, "line-dasharray": ["literal", [3, 2]] } },
         { id: "border-country", type: "line", source: "omt", "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]],
           paint: { "line-color": C.border, "line-width": ["interpolate", ["linear"], ["zoom"], 0, .6, 8, 1.2] } },
+        { id: "lane-glow", type: "line", source: "lanes", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": C.laneGlow, "line-width": 7 } },
+        { id: "lane", type: "line", source: "lanes", layout: { "line-join": "round" }, paint: { "line-color": C.lane, "line-width": 1, "line-dasharray": ["literal", [5, 4]] } },
         { id: "waterway-name", type: "symbol", source: "omt", "source-layer": "waterway", minzoom: 9, filter: ["in", ["get", "class"], ["literal", ["river", "canal", "stream"]]],
           layout: { "symbol-placement": "line", "text-field": NAME, "text-font": ITAL, "text-size": 11, "text-letter-spacing": .05, "symbol-spacing": 350 },
           paint: { "text-color": C.wlabel, "text-halo-color": C.halo, "text-halo-width": 1.2 } },
@@ -80,6 +85,9 @@
           paint: { "text-color": C.place, "text-halo-color": C.halo, "text-halo-width": 1.3 } }
       ]
     };
+    if (lanes) s.sources.lanes = { type: "geojson", data: lanes };
+    else s.layers = s.layers.filter(function (l) { return l.source !== "lanes"; });
+    return s;
   }
 
   /* the d3 view (a Mercator BW map units wide, moved by the zoom transform t) as a tile camera.
@@ -94,14 +102,15 @@
      constrain        (lng, lat, zoom) -> [lng, lat, zoom] or null: the terminal's limits on the view
      onMove           (center, zoom) when a person moved the map; onGrab() when they start to
      onClick, onHover (point) in pixels from the map's corner; onLeave()
-     onFail           (reason) when the tiles or WebGL fail, so the terminal can fall back */
+     onFail           (reason) when the tiles or WebGL fail, so the terminal can fall back
+     lanes            the shipping lanes as a GeoJSON FeatureCollection of lines, drawn on the tile map */
   function start(el, opts) {
     var ml = window.maplibregl; if (!ml || !el) return null;
     var map, dead = false, gotTile = false, errs = 0, timer = null, syncing = false;
     function fail(why) { if (dead) return; dead = true; clearTimeout(timer); try { map && map.remove(); } catch (e) {} el.textContent = ""; el.style.display = "none"; if (opts.onFail) opts.onFail(why); }
     try {
       map = new ml.Map({
-        container: el, style: style(), attributionControl: false, renderWorldCopies: false, trackResize: false,
+        container: el, style: style(opts.lanes), attributionControl: false, renderWorldCopies: false, trackResize: false,
         minZoom: -2, maxZoom: ZMAX, center: [0, 14], zoom: 1,
         dragRotate: false, pitchWithRotate: false, touchPitch: false, keyboard: false, boxZoom: false,
         pixelRatio: Math.min(2, window.devicePixelRatio || 1),
