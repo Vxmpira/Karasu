@@ -61,6 +61,17 @@ test("the dark style is complete and reads only OpenMapTiles layers", () => {
   for (const want of ["water", "river", "stream", "waterway-name"]) assert.ok(ids.includes(want), `has ${want}`);
 });
 
+test("shipping lanes are drawn by the tile map, under the place names, only when given", () => {
+  const lanes = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[-80, 24], [-70, 32]] } }] };
+  const st = B.style(lanes), ids = st.layers.map((l) => l.id);
+  assert.deepEqual(st.sources.lanes, { type: "geojson", data: lanes });
+  assert.ok(ids.indexOf("lane-glow") < ids.indexOf("lane") && ids.indexOf("lane") < ids.indexOf("place-city"), "lanes sit over the water and under the names");
+  assert.deepEqual(st.layers.find((l) => l.id === "lane").paint["line-dasharray"], ["literal", [5, 4]]);
+  const plain = B.style();
+  assert.equal(plain.sources.lanes, undefined);
+  assert.ok(!plain.layers.some((l) => l.source === "lanes"), "no lane layer without lanes");
+});
+
 test("without the map library it reports that it cannot start, and the outline map stays", () => {
   assert.equal(B.start({}, { BW, invert }), null);
 });
