@@ -1,7 +1,9 @@
 /* Karasu base map tiles.
    A WebGL street map (MapLibre GL) under the terminal's own layers, drawn from OpenFreeMap's free vector tiles. OpenFreeMap needs no key and
    no account. It shows rivers, streams, canals, lakes, roads and towns down to street level, where the old outline map ran out at 90x.
-   The terminal still owns the camera: d3 handles drag and zoom, and every frame this file moves the tile map to the same view.
+   The tile map takes the mouse, the wheel and the fingers itself, with its own smooth zoom and the glide after a drag, and tells the
+   terminal where it moved so the points, ships and labels are drawn in the same frame. Moves the terminal makes in code (fly to a point,
+   the zoom buttons, the keys) go the other way, through sync().
    If the tiles or WebGL are not there, start() reports a failure and the terminal goes back to its own outline map. */
 (function (window) {
   "use strict";
@@ -87,19 +89,35 @@
     return { center: [c[0], Math.max(-85.05, Math.min(85.05, c[1]))], zoom: Math.log(BW * t.k / 512) / Math.LN2 };
   }
 
-  /* starts the tile map in el. opts: BW, invert (the d3 projection's invert), onFail(reason). Returns null when it cannot start. */
+  /* starts the tile map in el. Returns null when it cannot start. opts:
+     BW, invert       the d3 map's width in map units and its projection's invert
+     constrain        (lng, lat, zoom) -> [lng, lat, zoom] or null: the terminal's limits on the view
+     onMove           (center, zoom) when a person moved the map; onGrab() when they start to
+     onClick, onHover (point) in pixels from the map's corner; onLeave()
+     onFail           (reason) when the tiles or WebGL fail, so the terminal can fall back */
   function start(el, opts) {
     var ml = window.maplibregl; if (!ml || !el) return null;
-    var map, dead = false, gotTile = false, errs = 0, timer = null, lastKey = "";
+    var map, dead = false, gotTile = false, errs = 0, timer = null, syncing = false;
     function fail(why) { if (dead) return; dead = true; clearTimeout(timer); try { map && map.remove(); } catch (e) {} el.textContent = ""; el.style.display = "none"; if (opts.onFail) opts.onFail(why); }
     try {
       map = new ml.Map({
-        container: el, style: style(), interactive: false, attributionControl: false, renderWorldCopies: false,
-        minZoom: -2, maxZoom: ZMAX + 1, center: [0, 14], zoom: 1, fadeDuration: 0, maxTileCacheSize: 400,
+        container: el, style: style(), attributionControl: false, renderWorldCopies: false, trackResize: false,
+        minZoom: -2, maxZoom: ZMAX, center: [0, 14], zoom: 1,
+        dragRotate: false, pitchWithRotate: false, touchPitch: false, keyboard: false, boxZoom: false,
         pixelRatio: Math.min(2, window.devicePixelRatio || 1),
-        transformConstrain: function (lngLat, zoom) { return { center: lngLat, zoom: zoom }; }
+        transformConstrain: function (lngLat, zoom) {
+          var r = opts.constrain ? opts.constrain(lngLat.lng, lngLat.lat, zoom) : null;
+          return r ? { center: new ml.LngLat(r[0], r[1]), zoom: r[2] } : { center: lngLat, zoom: zoom };
+        }
       });
+      map.touchZoomRotate.disableRotation();
     } catch (e) { fail("webgl"); return null; }
+    /* a person moved the map: the terminal follows, inside the same frame the tiles are painted in */
+    map.on("movestart", function (e) { if (!syncing && e.originalEvent && opts.onGrab) opts.onGrab(); });
+    map.on("move", function () { if (!syncing && !dead && opts.onMove) opts.onMove(map.getCenter(), map.getZoom()); });
+    map.on("click", function (e) { if (opts.onClick) opts.onClick([e.point.x, e.point.y]); });
+    map.on("mousemove", function (e) { if (opts.onHover) opts.onHover([e.point.x, e.point.y]); });
+    map.on("mouseout", function () { if (opts.onLeave) opts.onLeave(); });
     map.on("data", function (e) { if (e.dataType === "source" && e.tile && !gotTile) { gotTile = true; clearTimeout(timer); } });
     map.on("error", function (e) {
       var m = e && e.error && String(e.error.message || e.error);
@@ -110,14 +128,19 @@
     return {
       ZMAX: ZMAX, map: map,
       alive: function () { return !dead; },
-      /* moves the tiles to the d3 view and paints them now, in the same frame as the terminal's own layers */
+      /* a move the terminal made in code: the tiles go to the same view and are painted now, in the same frame as the terminal's layers.
+         A view the tiles already show (because a person just moved them there) is left alone. */
       sync: function (t, W, H) {
         if (dead || !t || !W) return;
-        var cam = camera(t, W, H, opts.BW, opts.invert), key = cam.center[0].toFixed(7) + "," + cam.center[1].toFixed(7) + "," + cam.zoom.toFixed(5);
-        if (key === lastKey) return; lastKey = key;
-        try { map.jumpTo(cam); map.redraw(); } catch (e) {}
+        var cam = camera(t, W, H, opts.BW, opts.invert), c = map.getCenter();
+        if (Math.abs(cam.zoom - map.getZoom()) < 1e-6 && Math.abs(cam.center[0] - c.lng) < 1e-7 && Math.abs(cam.center[1] - c.lat) < 1e-7) return;
+        syncing = true;
+        try { map.jumpTo(cam); } catch (e) {}
+        syncing = false;
+        try { map.redraw(); } catch (e) {}
       },
-      resize: function () { if (!dead) { lastKey = ""; try { map.resize(); } catch (e) {} } },
+      cursor: function (c) { if (!dead) map.getCanvasContainer().style.cursor = c || ""; },
+      resize: function () { if (!dead) { syncing = true; try { map.resize(); } catch (e) {} syncing = false; } },
       remove: function () { opts.onFail = null; fail("removed"); }
     };
   }
