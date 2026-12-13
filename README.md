@@ -16,7 +16,8 @@ Karasu is a research tool. Nothing in it is investment advice.
 | `web/app/apis.json` | The record of every outside service Karasu needs. Single source of truth. |
 | `web/app/companies.json` | Listed companies. A stand-in built from public lists. `npm run companies` builds the real list from SEC EDGAR into `data/companies.json`, which the server serves in its place. |
 | `server/feeds.mjs` | Live feeds: CFTC positioning, USAspending contract dollars, EIA petroleum and gas, FRED rates. Each runs on a timer and keeps its last good readings in `data/feeds.json`. |
-| `web/app/water.json`, `land10.json` | Rivers, lakes and the 1:10m coastline for zoomed-in views, from Natural Earth. `scripts/build-geo.mjs` rebuilds them. |
+| `web/app/basemap.js` | The street map under the terminal: OpenFreeMap vector tiles (free, no key) drawn with MapLibre GL, with rivers, streams and canals down to street level. d3 still owns the camera and the tile map follows it each frame. |
+| `web/app/water.json`, `land10.json` | Rivers, lakes and the 1:10m coastline from Natural Earth, for the outline map the terminal falls back to without WebGL or tiles, and for telling sea from land under a ship. `scripts/build-geo.mjs` rebuilds them. |
 | `site-src/` | Source for the public pages. Edit here, then `npm run site`. |
 | `server/` | Node server: accounts, the login gate, plan-aware data, the live ship feed, and the owner's admin routes (`server/admin.mjs`). |
 | `collectors/` | Scripts that pull from outside sources. |

@@ -6,7 +6,7 @@ Keys go in `.env` on the server under the setting names below. They never go in 
 
 Key requirements are as each provider documents them to the best of our knowledge. Lines with a date under Checked were confirmed against the provider documentation on that date. The rest get confirmed when their feed is built.
 
-Totals: 48 services. 28 need no key, 15 need a free key, 5 need a decision.
+Totals: 49 services. 29 need no key, 15 need a free key, 5 need a decision.
 
 ## Free key needed
 
@@ -64,6 +64,7 @@ Public data. These can be built without anything from the owner.
 | Admin token | Signs the owner in to the admin page | Accounts | `ADMIN_TOKEN` | Built |  | Not an outside service. A long random value you make up and keep private. |
 | Discord alerts | Tells the owner when a feed, the ship feed, mail, Stripe, the backup or disk space fails, and when it is back | Operations | `ALERT_WEBHOOK_URL` | Built | Dec 1st, 2026 | Built Dec 1st, 2026. The value is the webhook address of the Discord channel the alerts go to: in Discord open the channel's settings, Integrations, Webhooks, New Webhook, Copy Webhook URL. Treat it like a password, since anyone who has it can post to the channel. A message goes out when something has been down for its hold time, once a day while it stays down, and once when it is back. Nothing is posted while everything works. No account detail is ever put in a message. The admin page has a button that sends a test. |
 | Owner accounts | Keeps the owner's own account on the paid plan | Accounts | `OWNER_EMAILS` | Built | Nov 29th, 2026 | Not an outside service. One or more emails, separated by commas. It grants the paid plan only, never the admin page. |
+| OpenFreeMap | Street map tiles from OpenStreetMap: rivers, streams, canals, lakes, roads and towns down to street level | Map |  | Built | Dec 13th, 2026 | The base map since this change. Loaded by the visitor's browser straight from tiles.openfreemap.org, so nothing runs on the server. Free with no key, no account and no usage limit, and allowed for commercial use. The map must credit OpenFreeMap, OpenMapTiles and OpenStreetMap, which it does in its corner. The drawing library is MapLibre GL JS 5.24.1 from the jsDelivr CDN. When WebGL or the tiles are not available the terminal goes back to its own outline map. |
 
 ## Decision needed
 
