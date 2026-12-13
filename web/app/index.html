@@ -900,6 +900,25 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     baseEl.style.transform = "translate(" + tx.toFixed(2) + "px," + ty.toFixed(2) + "px) scale(" + s.toFixed(5) + ")";
     clearTimeout(baseTimer); baseTimer = setTimeout(paintBase, 140);
   }
+  /* A correlation line to a point far off screen is cut to the part in the frame. Zoomed in on a city, the whole curve ran for
+     millions of pixels and the browser drew every dash of it on each frame. The dashes keep their place as the cut moves. */
+  function qAt(p0, p1, p2, u) { var v = 1 - u; return [v * v * p0[0] + 2 * v * u * p1[0] + u * u * p2[0], v * v * p0[1] + 2 * v * u * p1[1] + u * u * p2[1]]; }
+  function qCut(p0, p1, p2) {
+    var x0 = -60, y0 = -60, x1 = W + 60, y1 = H + 60, lo = 2, hi = -1;
+    function inBox(p) { return p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1; }
+    (function walk(a, b, c, u0, u1, n) { /* a quadratic stays inside the triangle of its three points */
+      var mnx = Math.min(a[0], b[0], c[0]), mxx = Math.max(a[0], b[0], c[0]), mny = Math.min(a[1], b[1], c[1]), mxy = Math.max(a[1], b[1], c[1]);
+      if (mxx < x0 || mnx > x1 || mxy < y0 || mny > y1) return;
+      if ((inBox(a) && inBox(b) && inBox(c)) || n > 40) { lo = Math.min(lo, u0); hi = Math.max(hi, u1); return; }
+      var ab = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], bc = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2], m = [(ab[0] + bc[0]) / 2, (ab[1] + bc[1]) / 2], um = (u0 + u1) / 2;
+      walk(a, ab, m, u0, um, n + 1); walk(m, bc, c, um, u1, n + 1);
+    })(p0, p1, p2, 0, 1, 0);
+    if (hi < lo) return null;
+    /* the piece from lo to hi is itself a quadratic: its middle point is the tangents' meeting point */
+    var s = qAt(p0, p1, p2, lo), e = qAt(p0, p1, p2, hi), v0 = 1 - lo, c = [v0 * (1 - hi) * p0[0] + (v0 * hi + lo * (1 - hi)) * p1[0] + lo * hi * p2[0], v0 * (1 - hi) * p0[1] + (v0 * hi + lo * (1 - hi)) * p1[1] + lo * hi * p2[1]];
+    var off = 0; if (lo > 0) { var pr = p0, N = 256; for (var i = 1; i <= N; i++) { var pt = qAt(p0, p1, p2, lo * i / N); off += Math.hypot(pt[0] - pr[0], pt[1] - pr[1]); pr = pt; } off %= 9; }
+    return { d: "M" + s[0].toFixed(1) + " " + s[1].toFixed(1) + "Q" + c[0].toFixed(1) + " " + c[1].toFixed(1) + " " + e[0].toFixed(1) + " " + e[1].toFixed(1), off: off };
+  }
   var last = { clusters: [], where: {} };
   function draw() {
     var t = state.t; if (!t || !W) return;
@@ -983,7 +1002,8 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
         if (b) { if (b === a) return; bx = b.x; by = b.y; } else { var s = t.apply(q.xy); bx = s[0]; by = s[1]; }
         var dx = bx - a.x, dy = by - a.y, d = Math.hypot(dx, dy); if (d < 30) return;
         var mx = (a.x + bx) / 2 - dy * .14, my = (a.y + by) / 2 + dx * .14;
-        co += '<path style="--c:' + col + '" d="M' + a.x.toFixed(1) + " " + a.y.toFixed(1) + "Q" + mx.toFixed(1) + " " + my.toFixed(1) + " " + bx.toFixed(1) + " " + by.toFixed(1) + '"></path><circle style="--c:' + col + '" cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="' + (b && b.m.length > 1 ? 23 : 13) + '"></circle>';
+        var q = qCut([a.x, a.y], [mx, my], [bx, by]); if (!q) return;
+        co += '<path style="--c:' + col + (q.off ? ";stroke-dashoffset:" + q.off.toFixed(2) : "") + '" d="' + q.d + '"></path>' + (bx > -40 && bx < W + 40 && by > -40 && by < H + 40 ? '<circle style="--c:' + col + '" cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="' + (b && b.m.length > 1 ? 23 : 13) + '"></circle>' : "");
       });
     }
     $("#g-corr").innerHTML = co;
