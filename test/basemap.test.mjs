@@ -65,27 +65,71 @@ test("without the map library it reports that it cannot start, and the outline m
   assert.equal(B.start({}, { BW, invert }), null);
 });
 
-test("it follows the terminal's view, and gives up on a WebGL error so the outline map can take over", () => {
+/* a stand-in for the map library: enough of its surface to drive basemap.js without a browser */
+function fake() {
   const calls = [], handlers = {};
+  class LngLat { constructor(lng, lat) { this.lng = lng; this.lat = lat; } }
   class FakeMap {
-    constructor(o) { this.o = o; }
+    constructor(o) { this.o = o; this.c = new LngLat(0, 14); this.z = 1; this.touchZoomRotate = { disableRotation: () => calls.push(["norotate"]) }; }
     on(ev, f) { (handlers[ev] ||= []).push(f); }
-    jumpTo(c) { calls.push(["jump", c]); }
+    emit(ev, e = {}) { (handlers[ev] || []).forEach((f) => f(e)); }
+    getCenter() { return this.c; }
+    getZoom() { return this.z; }
+    jumpTo(c) { calls.push(["jump", c]); const r = this.o.transformConstrain(new LngLat(c.center[0], c.center[1]), c.zoom); this.c = r.center; this.z = r.zoom; this.emit("move"); }
     redraw() { calls.push(["redraw"]); }
-    resize() { calls.push(["resize"]); }
+    resize() { calls.push(["resize"]); this.emit("move"); }
     remove() { calls.push(["remove"]); }
+    getCanvasContainer() { return this.cc ||= { style: {} }; }
   }
-  const w = { maplibregl: { Map: FakeMap }, devicePixelRatio: 3 };
+  const w = { maplibregl: { Map: FakeMap, LngLat }, devicePixelRatio: 3 };
   new Function("window", readFileSync(new URL("../web/app/basemap.js", import.meta.url), "utf8"))(w);
+  return { w, calls, handlers };
+}
+
+test("the street map takes the pointer itself and turns off rotation and tilt", () => {
+  const { w, calls } = fake();
+  const tb = w.KarasuBase.start({ textContent: "", style: {} }, { BW, invert });
+  const o = tb.map.o;
+  assert.equal(o.interactive, undefined, "the map handles drag, wheel and touch");
+  assert.equal(o.dragRotate, false); assert.equal(o.touchPitch, false); assert.equal(o.keyboard, false); assert.equal(o.trackResize, false);
+  assert.equal(o.maxZoom, w.KarasuBase.ZMAX);
+  assert.ok(calls.some((c) => c[0] === "norotate"));
+});
+
+test("the terminal hears only the moves a person makes, and its own limits hold", () => {
+  const { w, calls } = fake();
+  const moves = [];
+  let grabbed = 0;
+  const tb = w.KarasuBase.start({ textContent: "", style: {} }, {
+    BW, invert,
+    constrain: (lng, lat, z) => [lng, Math.max(-60, lat), Math.min(z, 10)],
+    onMove: (c, z) => moves.push([c.lng, c.lat, z]),
+    onGrab: () => grabbed++
+  });
+  const W = 1280, H = 720, k0 = W / BW, t = { k: k0 * 4, x: -600, y: -900 };
+  tb.sync(t, W, H);
+  assert.equal(moves.length, 0, "a move made in code does not come back as a person's move");
+  assert.deepEqual(calls.filter((c) => c[0] !== "norotate").map((c) => c[0]), ["jump", "redraw"]);
+  calls.length = 0;
+  const cam = w.KarasuBase.camera(t, W, H, BW, invert);
+  tb.map.c = new w.maplibregl.LngLat(cam.center[0], cam.center[1]); tb.map.z = cam.zoom;
+  tb.sync(t, W, H);
+  assert.equal(calls.length, 0, "a view the tiles already show is not painted again");
+  tb.map.emit("movestart", { originalEvent: {} }); tb.map.emit("move");
+  assert.equal(grabbed, 1); assert.equal(moves.length, 1);
+  tb.resize();
+  assert.equal(moves.length, 1, "a resize is not a person's move");
+  const big = { k: 512 * 2 ** 13 / BW, x: 0, y: 0 };
+  tb.sync(big, W, H);
+  assert.ok(tb.map.z <= 10, "the terminal's limit is applied to every move");
+});
+
+test("it gives up on a WebGL error so the outline map can take over", () => {
+  const { w, handlers } = fake();
   const el = { textContent: "x", style: {} };
   let failed = null;
   const tb = w.KarasuBase.start(el, { BW, invert, onFail: (why) => { failed = why; } });
-  assert.ok(tb);
   handlers.data[0]({ dataType: "source", tile: {} }); /* a tile arrived, so the wait for tiles is over */
-  const W = 1280, H = 720, k0 = W / BW, t = { k: k0 * 4, x: -600, y: -900 };
-  tb.sync(t, W, H); tb.sync(t, W, H);
-  assert.deepEqual(calls.map((c) => c[0]), ["jump", "redraw"], "the same view is not painted twice");
-  assert.ok(Math.abs(calls[0][1].zoom - Math.log2(BW * t.k / 512)) < 1e-9);
   handlers.error[0]({ error: new Error("WebGL context lost") });
   assert.equal(failed, "webgl");
   assert.equal(el.style.display, "none");

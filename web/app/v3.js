@@ -17,9 +17,12 @@
   center.insertBefore(bar, mapwrap);
   $("#mb-view").addEventListener("change", function () { var b = bar.querySelector('[data-preset="' + this.value + '"]'); if (b) b.click(); });
   $("#mb-ships").addEventListener("change", function () { X.act("sf:" + this.value); });
+  var barKey = "";
   function syncBar() {
     var d = X.dims(), rel = state.t && d.k0 ? state.t.k / d.k0 : 1;
-    $("#mb-zoom").textContent = (rel < 10 ? rel.toFixed(1) : Math.round(rel)) + "x";
+    /* this runs on every frame of a drag or zoom, so the page is only touched when something here changed */
+    var zt = (rel < 10 ? rel.toFixed(1) : Math.round(rel)) + "x", ze = $("#mb-zoom"); if (ze.textContent !== zt) ze.textContent = zt;
+    var key = state.shipFilter + "|" + state.ships; if (key === barKey) return; barKey = key;
     bar.querySelectorAll('[data-x^="sf:"]').forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.x === "sf:" + state.shipFilter); });
     $("#mb-ships").value = state.shipFilter; $("#mb-shipgrp").style.visibility = state.ships ? "" : "hidden";
   }

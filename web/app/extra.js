@@ -309,15 +309,27 @@
   };
   var mapEl = $("#map"), tip = $("#shiptip");
   function local(e) { var r = mapEl.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  /* a click or hover at a point on the map, in pixels from its corner. The outline map sends them from its own layer; the street map
+     takes the pointer itself and sends them through X.mapClick and X.mapHover. */
+  function clickAt(m) {
+    var s = state.ships ? shipAt(m[0], m[1]) : null; if (s) return setShip(s);
+    var r = regionAt(proj.invert(state.t.invert(m)), state.t.k / X.dims().k0); if (r) setRegion(r, false);
+  }
+  function hoverAt(m) {
+    var s = state.ships ? shipAt(m[0], m[1]) : null; tip.hidden = !s;
+    if (s) { tip.textContent = (s.name || "Unnamed ship") + " · " + (s.sub || s.type) + (s.sog >= .5 ? " · " + s.sog.toFixed(1) + " kn" : " · stopped"); tip.style.left = Math.min(m[0] + 14, X.dims().W - 230) + "px"; tip.style.top = (m[1] + 14) + "px"; }
+    return s;
+  }
+  X.mapClick = function (m) { if (state.t) clickAt(m); };
+  X.mapHover = hoverAt;
+  X.mapLeave = function () { tip.hidden = true; };
   mapEl.addEventListener("click", function (e) {
     if (e.target.closest("g.mk") || !state.t) return;
-    var m = local(e), s = state.ships ? shipAt(m[0], m[1]) : null; if (s) return setShip(s);
-    var r = regionAt(proj.invert(state.t.invert(m)), state.t.k / X.dims().k0); if (r) setRegion(r, false);
+    clickAt(local(e));
   });
   mapEl.addEventListener("mousemove", function (e) {
     if (e.target.closest("g.mk")) { tip.hidden = true; return; }
-    var m = local(e), s = state.ships ? shipAt(m[0], m[1]) : null; tip.hidden = !s; mapEl.style.cursor = s ? "pointer" : "";
-    if (s) { tip.textContent = (s.name || "Unnamed ship") + " · " + (s.sub || s.type) + (s.sog >= .5 ? " · " + s.sog.toFixed(1) + " kn" : " · stopped"); tip.style.left = Math.min(m[0] + 14, X.dims().W - 230) + "px"; tip.style.top = (m[1] + 14) + "px"; }
+    mapEl.style.cursor = hoverAt(local(e)) ? "pointer" : "";
   });
   mapEl.addEventListener("mouseleave", function () { tip.hidden = true; });
   setInterval(function () { if (mode === "sim" && state.ships && state.view === "map" && !document.hidden && !X.reduce) drawShips(); }, 120);
