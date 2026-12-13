@@ -122,6 +122,12 @@ main{min-height:0;position:relative}
 #shipc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #base{position:absolute;left:-160px;top:-160px;width:calc(100% + 320px);height:calc(100% + 320px);pointer-events:none;transform-origin:0 0;will-change:transform}
 #map{position:relative;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#tiles{position:absolute;inset:0;pointer-events:none;background:#15121B}
+#top{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.mapwrap.tiles #base{display:none}
+.tilecred{position:absolute;right:12px;bottom:32px;z-index:3;font:500 9.5px var(--mono);color:rgba(228,226,236,.45);white-space:nowrap}
+.tilecred a{color:inherit;text-decoration:none}.tilecred a:hover{color:var(--bone);text-decoration:underline}
+@media (max-width:920px){.tilecred{bottom:8px;right:8px}}
 .region{fill:rgba(255,63,164,.07);stroke:var(--pink);stroke-width:1.6;vector-effect:non-scaling-stroke}
 .shiptip{position:absolute;z-index:5;pointer-events:none;padding:4px 8px;border-radius:6px;background:var(--panel3);border:1px solid var(--line2);font:500 11px var(--mono);white-space:nowrap}
 .shipstat{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);padding:5px 10px;border-radius:99px;border:1px solid var(--line2);background:rgba(14,12,19,.86);font:500 11px var(--mono);color:var(--mute);backdrop-filter:blur(6px);pointer-events:none}
@@ -450,6 +456,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 </style>
 <link rel="stylesheet" href="v3.css">
 <link rel="stylesheet" href="v4.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 </head>
 <body data-stone="chart" data-stone-hold>
 <div id="curtain" class="curtain on boot" role="status" aria-live="polite">
@@ -507,6 +514,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
         </aside>
         <div class="center">
         <div class="mapwrap" id="mapwrap">
+          <div id="tiles" aria-hidden="true"></div>
           <svg id="base" aria-hidden="true">
             <g id="g-map">
               <path class="grat" id="grat"></path>
@@ -521,6 +529,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
               <path class="region" id="region"></path>
             </g>
           </svg>
+          <svg id="top" aria-hidden="true"><g id="g-top"></g></svg>
           <canvas id="shipc" aria-hidden="true"></canvas>
           <svg id="map" tabindex="0" role="application" aria-label="World map of data points, ships, states and countries. Drag to pan. Scroll or use the plus and minus keys to zoom. Select a ship, a state or a country for details.">
             <g class="geo" id="g-geo"></g>
@@ -535,6 +544,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
             <button class="zb" type="button" data-act="zin" aria-label="Zoom in">+</button>
             <button class="zb" type="button" data-act="zout" aria-label="Zoom out">-</button>
           </div>
+          <div class="tilecred" id="tilecred" hidden><a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
         </div>
         <div class="blotter">
           <div class="bl-h"><h3 class="kick">Live feed</h3><span class="kick" style="color:var(--dim)">Newest first · written entries, and figures as their sources publish them</span></div>
@@ -581,6 +591,8 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
+<script src="basemap.js"></script>
 <script src="data.js"></script>
 <script>
 (function () {
@@ -685,25 +697,55 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   var BW = 1000, BH = 557.3, proj = d3.geoMercator().scale(BW / (2 * Math.PI)).translate([BW / 2, 358.5]).precision(.3), path = d3.geoPath(proj);
   ALL.forEach(function (p) { p.xy = proj(p.ll); });
   var svg = d3.select("#map"), gMap = d3.select("#g-map"), W = 0, H = 0, k0 = 1, KMAX = 90, hiReady = false, lodHi = null, xReady = false, xAsked = false, landGeo = null, countries = [], states = [], mapReady = false;
-  var zoom = d3.zoom().on("zoom", function (ev) { state.t = ev.transform; draw(); });
+  /* A drag or a wheel can fire many zoom events between two screen frames. Only the last one is drawn, once per frame, so the
+     map keeps up with the hand. Moves made in code (fly to, buttons, transitions) are drawn at once, as before. */
+  var raf = 0;
+  var zoom = d3.zoom().on("zoom", function (ev) {
+    state.t = ev.transform;
+    if (ev.sourceEvent && window.requestAnimationFrame) { if (!raf) raf = requestAnimationFrame(function () { raf = 0; draw(); }); }
+    else draw();
+  });
+  /* the street map goes much deeper than the outline map, so a wheel step zooms a little further when it is on */
+  zoom.wheelDelta(function (e) { return -e.deltaY * (e.deltaMode === 1 ? .05 : e.deltaMode ? 1 : .002) * (e.ctrlKey ? 10 : TB ? 1.8 : 1); });
   svg.call(zoom);
+
+  /* The base map. With WebGL and the free OpenFreeMap tiles (basemap.js) it is a street map with rivers, streams and canals that
+     zooms to street level and is painted by the graphics card. Without them it is the terminal's own outline map below. Shipping
+     lanes, the selected region and the state fills sit in their own layer over either one. */
+  var TB = null, topG = $("#g-top");
+  function kmax() { return TB && W ? Math.max(KMAX, 512 * Math.pow(2, TB.ZMAX) / W) : KMAX; }
+  function moveTop(on) {
+    var g = gMap.node();
+    ["st-fill", "lane-g", "lane", "region"].forEach(function (id) { var el = $("#" + id); if (on) topG.appendChild(el); else if (id === "st-fill") g.insertBefore(el, $("#st-bord")); else g.appendChild(el); });
+    if (!on) topG.removeAttribute("transform");
+  }
+  function noTiles() {
+    if (!TB) return; TB = null;
+    $("#mapwrap").classList.remove("tiles"); $("#tilecred").hidden = true; moveTop(false);
+    lodHi = null; baseT = null; fit(); draw();
+  }
+  if (window.KarasuBase) {
+    TB = window.KarasuBase.start($("#tiles"), { BW: BW, invert: proj.invert, onFail: noTiles });
+    if (TB) { $("#mapwrap").classList.add("tiles"); $("#tilecred").hidden = false; moveTop(true); }
+  }
 
   /* The world always fills the frame from side to side. On a frame wider than the world it is cropped at the poles and centered near 14 N, where the map's content sits. */
   function home() { var h = BH * k0, y = h <= H ? (H - h) / 2 : Math.max(H - h, Math.min(0, H / 2 - k0 * 318)); return d3.zoomIdentity.translate(0, y).scale(k0); }
   function go(tr, ms) { if (!W) return; var s = svg; if (ms && !reduce) s = svg.transition().duration(ms).ease(d3.easeCubicInOut); s.call(zoom.transform, tr); }
   function boundsT(b) {
     var a = proj([b[0][0], b[1][1]]), c = proj([b[1][0], b[0][1]]), k = Math.min(W / (c[0] - a[0]), H / (c[1] - a[1])) * .9;
-    k = Math.max(k0, Math.min(k0 * KMAX, k));
+    k = Math.max(k0, Math.min(k0 * kmax(), k));
     return d3.zoomIdentity.translate(W / 2 - k * (a[0] + c[0]) / 2, H / 2 - k * (a[1] + c[1]) / 2).scale(k);
   }
-  function flyTo(p, minRel) { var k = Math.max(state.t ? state.t.k : k0, k0 * (minRel || 1)); k = Math.min(k, k0 * KMAX); go(d3.zoomIdentity.translate(W / 2 - k * p.xy[0], H / 2 - k * p.xy[1]).scale(k), 800); }
+  function flyTo(p, minRel) { var k = Math.max(state.t ? state.t.k : k0, k0 * (minRel || 1)); k = Math.min(k, k0 * kmax()); go(d3.zoomIdentity.translate(W / 2 - k * p.xy[0], H / 2 - k * p.xy[1]).scale(k), 800); }
   function fit() {
     var w = $("#mapwrap"); var nw = w.clientWidth, nh = w.clientHeight; if (!nw || !nh) return;
     var wasHome = !state.t || Math.abs(state.t.k - k0) < 1e-6, rel = state.t ? state.t.k / k0 : 1, cx = state.t ? state.t.invert([W / 2, H / 2]) : null;
-    W = nw; H = nh; k0 = W / BW;
+    W = nw; H = nh; k0 = W / BW; if (TB) TB.resize();
+    rel = Math.min(rel, kmax());
     svg.attr("width", W).attr("height", H);
     KX.onFit.forEach(function (f) { f(W, H); });
-    zoom.extent([[0, 0], [W, H]]).scaleExtent([k0, k0 * KMAX]).translateExtent([[0, -70], [BW, BH + 70]]);
+    zoom.extent([[0, 0], [W, H]]).scaleExtent([k0, k0 * kmax()]).translateExtent([[0, -70], [BW, BH + 70]]);
     if (wasHome || !cx) svg.call(zoom.transform, home());
     else { var k = k0 * rel; svg.call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * cx[0], H / 2 - k * cx[1]).scale(k)); }
   }
@@ -794,8 +836,10 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   var last = { clusters: [], where: {} };
   function draw() {
     var t = state.t; if (!t || !W) return;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
     var rel = t.k / k0;
-    moveBase(t);
+    if (TB) { TB.sync(t, W, H); topG.setAttribute("transform", "translate(" + t.x + "," + t.y + ") scale(" + t.k + ")"); }
+    else moveBase(t);
     if (!xAsked && hiReady && rel >= 4.5) { xAsked = true; get("land10.json").then(setLandX).catch(function () {}); }
     $("#st-fill").style.display = state.layers.livestock ? "" : "none";
     $("#st-zoom").textContent = "Zoom " + (rel < 10 ? rel.toFixed(1) : Math.round(rel)) + "x";
@@ -903,7 +947,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     if (KX.clear) KX.clear();
     state.cluster = c.m.slice(); state.sel = null; renderCard();
     var xs = c.m.map(function (p) { return p.xy[0]; }), ys = c.m.map(function (p) { return p.xy[1]; }), x0 = Math.min.apply(0, xs), x1 = Math.max.apply(0, xs), y0 = Math.min.apply(0, ys), y1 = Math.max.apply(0, ys);
-    var k = Math.min(W / Math.max(x1 - x0, .01), H / Math.max(y1 - y0, .01)) * .42; k = Math.max(state.t.k * 1.6, Math.min(k0 * KMAX, k));
+    var k = Math.min(W / Math.max(x1 - x0, .01), H / Math.max(y1 - y0, .01)) * .42; k = Math.max(state.t.k * 1.6, Math.min(k0 * kmax(), k));
     go(d3.zoomIdentity.translate(W / 2 - k * (x0 + x1) / 2, H / 2 - k * (y0 + y1) / 2).scale(k), 750);
   }
   function markAct(el) { var c = d3.select(el).datum(); if (!c) return; if (c.m.length === 1) select(c.m[0], false); else if (c.sel) openCluster(c); else openCluster(c); }
@@ -911,8 +955,8 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   $("#g-mark").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { var el = e.target.closest("g.mk"); if (el) { e.preventDefault(); markAct(el); } } });
   svg.on("keydown", function (e) {
     if (e.target !== this) return;
-    if (e.key === "+" || e.key === "=") { svg.call(zoom.scaleBy, 1.6); e.preventDefault(); }
-    else if (e.key === "-" || e.key === "_") { svg.call(zoom.scaleBy, 1 / 1.6); e.preventDefault(); }
+    if (e.key === "+" || e.key === "=") { svg.call(zoom.scaleBy, TB ? 2 : 1.6); e.preventDefault(); }
+    else if (e.key === "-" || e.key === "_") { svg.call(zoom.scaleBy, 1 / (TB ? 2 : 1.6)); e.preventDefault(); }
     else if (e.key === "0") go(home(), 600);
     else if (e.key.indexOf("Arrow") === 0) { var d = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key]; svg.call(zoom.translateBy, d[0] / state.t.k, d[1] / state.t.k); e.preventDefault(); }
     else if (e.key === "Escape") { if (KX.clear) KX.clear(); state.sel = null; state.cluster = null; renderCard(); draw(); }
@@ -1130,8 +1174,8 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     else if (d.act === "plan-paid") setPlan("paid");
     else if (d.act === "plan-free") setPlan("free");
     else if (d.act === "soon") { state.soon = !state.soon; renderLayers(); draw(); }
-    else if (d.act === "zin") svg.transition().duration(reduce ? 0 : 220).call(zoom.scaleBy, 1.7);
-    else if (d.act === "zout") svg.transition().duration(reduce ? 0 : 220).call(zoom.scaleBy, 1 / 1.7);
+    else if (d.act === "zin") svg.transition().duration(reduce ? 0 : 220).call(zoom.scaleBy, TB ? 2 : 1.7);
+    else if (d.act === "zout") svg.transition().duration(reduce ? 0 : 220).call(zoom.scaleBy, 1 / (TB ? 2 : 1.7));
     else if (d.act === "sources") show("sources", true);
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.matches && e.target.matches("tr[data-sym],tr[data-point]")) e.target.click(); });
@@ -1202,7 +1246,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     .then(function (w) { setWorld(w, true); draw(); return get("water.json"); })
     .then(setWater)
     .catch(function () { if (!mapReady) { var d = document.createElement("div"); d.className = "maperr"; d.textContent = "The map outline did not load. Reload the page to try again. Data points still work."; $("#mapwrap").appendChild(d); } });
-  var core = { K: K, P: P, sift: sift, T: T, D: D, tix: tix, byId: byId, LAY: LAY, POSTAL: POSTAL, state: state, proj: proj, path: path, svg: svg, zoom: zoom, esc: esc, fmt: fmt, glyph: glyph, wbar: wbar, readBox: readBox, checksHTML: checksHTML, tiesHTML: tiesHTML, pointRow: pointRow, lockHTML: lockHTML, paid: paid, kpisHTML: kpisHTML, renderCard: renderCard, renderLayers: renderLayers, renderTicker: renderTicker, renderSources: renderSources, renderFeed: renderFeed, draw: draw, go: go, flyTo: flyTo, boundsT: boundsT, goPoint: goPoint, goTicker: goTicker, show: show, home: home, reduce: reduce, dims: function () { return { W: W, H: H, k0: k0, kmax: KMAX }; } };
+  var core = { K: K, P: P, sift: sift, T: T, D: D, tix: tix, byId: byId, LAY: LAY, POSTAL: POSTAL, state: state, proj: proj, path: path, svg: svg, zoom: zoom, esc: esc, fmt: fmt, glyph: glyph, wbar: wbar, readBox: readBox, checksHTML: checksHTML, tiesHTML: tiesHTML, pointRow: pointRow, lockHTML: lockHTML, paid: paid, kpisHTML: kpisHTML, renderCard: renderCard, renderLayers: renderLayers, renderTicker: renderTicker, renderSources: renderSources, renderFeed: renderFeed, draw: draw, go: go, flyTo: flyTo, boundsT: boundsT, goPoint: goPoint, goTicker: goTicker, show: show, home: home, reduce: reduce, dims: function () { return { W: W, H: H, k0: k0, kmax: kmax() }; } };
   Object.keys(core).forEach(function (k) { KX[k] = core[k]; });
   window.__karasu = KX;
 })();
