@@ -9,7 +9,7 @@ import { candidates, dayLabel } from "./growth.mjs";
 
 const MAX_PENDING = 60, MAX_KEPT = 400;
 /** The entry's words, from the figure alone: "S&P 500 futures at 6,890.25, up 5.2% on the day". No read and no forecast. */
-export const draftText = (c) => `${c.label} at ${c.text}, ${c.change}`.replace(/\s+/g, " ").replace(/[–—]/g, ",").trim().slice(0, 200);
+export const draftText = (c) => `${c.label} at ${c.text}, ${c.change}`.replace(/\s+/g, " ").replace(/\s*[\u2013\u2014]\s*/g, ", ").trim().slice(0, 200);
 
 export function startDrafts({ dataDir, feeds, env = process.env, log = console.log, auto = true, now = () => Date.now() }) {
   const file = path.join(dataDir, "drafts.json"), minPct = Math.max(1, Number(env.DRAFT_MIN_PCT) || 5);
@@ -31,7 +31,7 @@ export function startDrafts({ dataDir, feeds, env = process.env, log = console.l
   }
   function approve(key, text) {
     const i = d.pending.findIndex((x) => x.key === key); if (i < 0) return null;
-    const c = d.pending.splice(i, 1)[0], words = String(text || c.draft).replace(/[\u0000-\u001f]/g, " ").replace(/[–—]/g, ",").trim().slice(0, 200);
+    const c = d.pending.splice(i, 1)[0], words = String(text || c.draft).replace(/[\u0000-\u001f]/g, " ").replace(/\s*[\u2013\u2014]\s*/g, ", ").trim().slice(0, 200);
     const e = { key, when: dayLabel(now()), desk: c.desk, text: words, source: c.sourceName, at: now() };
     d.approved.unshift(e); if (d.approved.length > MAX_KEPT) d.approved.length = MAX_KEPT; save(); return e;
   }

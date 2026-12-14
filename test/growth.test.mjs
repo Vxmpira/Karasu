@@ -43,7 +43,7 @@ test("the weekly email lists the week's entries, keeps the unsubscribe link, and
   const m = digestText({ name: "Robin Lee", entries: [["Nov 20th", "livestock", "Feedyards take in the fewest cattle", "bull", "", "ne"]], paid: false, home: "https://k.test", unsubscribe: "https://k.test/u", ships: 45315, feeds: 21, week: "2026-W51" });
   assert.match(m.subject, /^What the crow saw: Feedyards/); assert.match(m.text, /^Hi Robin,/); assert.match(m.text, /https:\/\/k\.test\/map\/ne/); assert.match(m.text, /45,315 ships tracked and 21 feeds live/);
   assert.match(m.text, /3 full reads a week/); assert.match(m.text, /To stop these weekly emails: https:\/\/k\.test\/u/); assert.match(m.text, /not investment advice/);
-  assert.ok(!/[–—]/.test(m.text + m.subject), "no long dashes");
+  assert.ok(!/[\u2013\u2014]/.test(m.text + m.subject), "no long dashes");
   assert.match(digestText({ entries: [], paid: true, home: "h", unsubscribe: "u", week: "2026-W51" }).text, /No new data points/);
 });
 

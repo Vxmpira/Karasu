@@ -19,7 +19,7 @@ test("the weekly email goes once a week to verified accounts that want it, with 
   const link = new URL(mail.sent[0].headers["List-Unsubscribe"].slice(1, -1));
   assert.equal(d.unsubscribe("a", "0".repeat(32)), null, "a made-up token does nothing");
   assert.ok(d.unsubscribe("a", link.searchParams.get("t"))); assert.equal(users[0].digest, false);
-  assert.ok(!/—|–/.test(mail.sent[0].text));
+  assert.ok(!/\u2014|\u2013/.test(mail.sent[0].text));
 });
 
 test("watchlist alerts: paid only, the first run learns, then new entries and ship moves are mailed, at most hourly", async () => {

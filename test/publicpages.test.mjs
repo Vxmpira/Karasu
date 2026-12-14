@@ -28,7 +28,7 @@ test("company pages: facts and tied points, the read stays locked, thin pages li
   assert.match(html, /Walmart/); assert.match(html, /Open it free/); assert.match(html, /application\/ld\+json/);
   for (const p of K.points.filter((x) => x.hot && (x.tied || []).some((t) => t[0] === "WMT"))) { assert.ok(html.includes(p.name.replace(/&/g, "&amp;"))); if (p.read) assert.ok(!html.includes(p.read.slice(0, 40)), "the read stays out"); }
   for (const t of K.points.flatMap((p) => (p.tied || []).filter((x) => x[0] === "WMT"))) if (t[2]) assert.ok(!html.includes(t[2]), "the tie note stays out");
-  assert.ok(!/—|–/.test(html), "no long dashes");
+  assert.ok(!/\u2014|\u2013/.test(html), "no long dashes");
   assert.equal(capLabel(4978144), "$4.98T"); assert.equal(capLabel(2500), "$2.5B"); assert.equal(capLabel(800), "$800M"); assert.equal(capLabel(0), "");
 });
 

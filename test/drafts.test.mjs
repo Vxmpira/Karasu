@@ -18,5 +18,5 @@ test("big moves become drafts, only approved ones reach the feed, and a restart 
   assert.deepEqual(d.rows(), [["Dec 14th", "energy", "US crude stocks fall 5.4% in a week to 401.2M barrels", "flat", "", null]]);
   const again = startDrafts({ dataDir, feeds, env: {}, log() {}, auto: false, now }); assert.equal(again.rows().length, 1); assert.equal(again.scan(), 0, "an approved move is not drafted again");
   assert.ok(again.remove(p.key)); assert.deepEqual(again.rows(), []);
-  assert.equal(draftText({ label: "A", text: "1", change: "up 6% — on the day" }), "A at 1, up 6% , on the day");
+  assert.equal(draftText({ label: "A", text: "1", change: "up 6% \u2014 on the day" }), "A at 1, up 6%, on the day");
 });
