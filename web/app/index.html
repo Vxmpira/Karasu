@@ -664,11 +664,11 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
   function takeRead(r) { var p = byId[r.id]; if (!p) return; ["read", "readLabel", "tone", "weight", "horizon", "checks", "tied", "corr"].forEach(function (k) { if (r[k] !== undefined) p[k] = r[k]; }); reads.open[r.id] = true; }
   function unlockRead(id, btn) {
     if (btn) { btn.disabled = true; btn.textContent = "Opening the read"; }
-    fetch("/api/reads/unlock", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    fetch("/api/free-reads/unlock", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) { if (x.ok) { reads.left = x.j.left; takeRead(x.j.point); } else { reads.left = 0; } renderCard(); })
       .catch(function () { if (btn) { btn.disabled = false; btn.textContent = "Could not open it. Try again"; } });
   }
-  if (window.KARASU_PLAN === "free") fetch("/api/reads", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+  if (window.KARASU_PLAN === "free") fetch("/api/free-reads", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || j.paid) return; reads.left = j.left; reads.limit = j.limit; Object.keys(j.points || {}).forEach(function (id) { takeRead(j.points[id]); }); if (state.sel) renderCard();
   }).catch(function () {});
   var paid = function () { return state.plan === "paid"; };

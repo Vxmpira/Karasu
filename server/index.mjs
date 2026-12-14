@@ -222,11 +222,11 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // that week costs nothing. The read is sent from here, so the free data the terminal loads still carries none.
   const FREE_READS = Math.max(0, Number(env.FREE_READS_PER_WEEK ?? 3) || 0);
   const fullRead = (id) => { const p = data.K.points.find((x) => x.id === id && x.hot); return p ? { id: p.id, read: p.read, readLabel: p.readLabel, tone: p.tone, weight: p.weight, horizon: p.horizon, checks: p.checks, tied: p.tied, corr: p.corr } : null; };
-  app.get("/api/reads", (req, res) => {
+  app.get("/api/free-reads", (req, res) => {
     if (paid(req)) return res.set("Cache-Control", "private, no-store").json({ paid: true });
     const u = unlocks(req.user); res.set("Cache-Control", "private, no-store").json({ paid: false, limit: FREE_READS, left: Math.max(0, FREE_READS - u.ids.length), points: Object.fromEntries(u.ids.map((id) => [id, fullRead(id)]).filter((x) => x[1])) });
   });
-  app.post("/api/reads/unlock", (req, res) => {
+  app.post("/api/free-reads/unlock", (req, res) => {
     const id = String((req.body && req.body.id) || "").slice(0, 60), point = fullRead(id);
     if (!point) return res.status(404).json({ error: "No data point with that id has a read." });
     const r = unlock(req.user, id, { limit: FREE_READS, paid: paid(req) });
