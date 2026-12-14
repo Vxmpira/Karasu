@@ -14,7 +14,7 @@ test("dates read as calendar days", () => { assert.equal(day("2026-11-21"), "Nov
 test("keyless feeds run, keyed feeds wait for their key, and readings are plain facts", async () => {
   const dir = tmp(), calls = [];
   const f = startFeeds({ env: {}, dataDir: dir, fetchFn: fake(calls), auto: false, pause: async () => {} });
-  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false], ["worldbank", true], ["census", false], ["usgs", true], ["nws", true], ["grid", false], ["bis", true], ["fda", true], ["ofac", true]]);
+  assert.deepEqual(f.status().map((s) => [s.id, s.on]), [["cftc", true], ["usaspending", true], ["nyfed", true], ["treasury", true], ["bls", true], ["eia", false], ["nass", false], ["korvus", false], ["fred", false], ["worldbank", true], ["census", false], ["usgs", true], ["nws", true], ["grid", false], ["bis", true], ["fda", true], ["ofac", true], ["firms", false], ["comtrade", false], ["patents", false]]);
   assert.equal((await f.run("eia")).tried, null); assert.equal(calls.length, 0);
   const c = await f.run("cftc"); assert.equal(c.ok, true); assert.equal(c.readings, 4); assert.match(c.note, /Natural gas/);
   const funds = f.public()[0].readings; assert.deepEqual(funds.map((r) => [r.key, r.desk, r.sym]), [["cot/CL", "energy", "/CL"], ["cot/LE", "livestock", "/LE"], ["cot/GC", "metals", undefined], ["cot/ZC", "crops", undefined]], "metals and crops carry a desk and no futures page");
@@ -61,7 +61,7 @@ test("the terminal gets readings only when signed in, and the owner can run a fe
   await adm.post("/api/admin/login", { token: "owner-secret-for-tests" });
   const ran = await adm.post("/api/admin/feeds/cftc/run", {}); assert.equal(ran.json.feed.ok, true);
   assert.equal((await adm.post("/api/admin/feeds/nope/run", {})).status, 404);
-  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred", "worldbank", "census", "usgs", "nws", "grid", "bis", "fda", "ofac"]);
+  const keys = (await adm.get("/api/admin/keys")).json; assert.deepEqual(keys.feeds.map((f) => f.id), ["cftc", "usaspending", "nyfed", "treasury", "bls", "eia", "nass", "korvus", "fred", "worldbank", "census", "usgs", "nws", "grid", "bis", "fda", "ofac", "firms", "comtrade", "patents"]);
   assert.ok(keys.keys.find((k) => k.id === "eia").signup.startsWith("https://www.eia.gov/"));
   assert.equal((await c.get("/api/feeds")).json.sources[0].id, "cftc");
   s.close();
@@ -124,7 +124,7 @@ test("without its key the Korvus feed reads the delayed board for everyone and r
   assert.match(k.note, /^Delayed board only: KORVUS_KEY adds live prices for paid accounts\. No price for: .*Gold futures/);
   assert.deepEqual([k.key2, k.key2Set, Math.round(k.everyHours * 3600)], ["KORVUS_KEY", false, 60]);
   const pub = f.public()[0], r = pub.readings; assert.deepEqual([pub.id, pub.tier, f.public({ paid: true })[0].tier], ["korvus", "delayed", "delayed"]);
-  assert.deepEqual([r[0].label, r[0].text, r[0].change, r[0].desk, r[0].sym], ["S&P 500 futures", "6,890.25", "up 0.42% on the day", "macro", undefined]);
+  assert.deepEqual([r[0].label, r[0].text, r[0].change, r[0].desk, r[0].sym], ["S&P 500 futures", "6,890.25", "up 0.42% on the day", "macro", "/ES"]);
   assert.deepEqual([r[1].label, r[1].text, r[1].change, r[1].desk, r[1].sym], ["WTI crude futures", "61.18", "down 1.20% on the day", "energy", "/CL"]);
   assert.deepEqual([r[2].text, r[2].change], ["1.0846", "unchanged on the day"]);
   assert.match(r[0].period, /^15 min delayed, Nov 2\dth, 2026, \d{1,2}:\d\d [AP]M ET$/); assert.match(r[0].note, /^Delayed 15 minutes\. Day range 6,850\.00 to 6,901\.50\.$/);
@@ -147,7 +147,7 @@ test("with its key, paid accounts get the live board and free accounts the delay
   const when = Object.fromEntries(paid.readings.map((r) => [r.key, r.period]));
   assert.deepEqual([when.kvCL, when.kvNG, when.kvBZ, when.kvLE], ["Live, 9:14:35 AM ET", "Live, 9:15:03 AM ET", "Last trade Nov 28th, 2026, 9:08 AM ET", "Market closed. Last trade Nov 27th, 2026, 2:10 PM ET"]);
   assert.equal(when.kv6E, "Live, 9:15:04 AM ET", "a contract sent with no time of its own falls back to the feed's");
-  assert.deepEqual(paid.readings.filter((r) => r.sym).map((r) => [r.sym, r.desk]), [["/CL", "energy"], ["/BZ", "energy"], ["/NG", "energy"], ["/LE", "livestock"]]);
+  assert.deepEqual(paid.readings.filter((r) => r.sym).map((r) => [r.sym, r.desk]), [["/ES", "macro"], ["/NQ", "macro"], ["/CL", "energy"], ["/BZ", "energy"], ["/NG", "energy"], ["/LE", "livestock"]]);
   assert.deepEqual(free.readings.map((r) => [r.key, r.text]), [["kvMES", "6,885.00"], ["kvCL", "61.18"], ["kvNG", "4.490"]]);
   assert.match(free.readings[0].period, /^15 min delayed, /); assert.match(free.readings[0].note, /^Delayed 15 minutes\./);
   for (const livePrice of ["6,891.00", "25,110.50", "61.31", "4.523", "65.02", "228.450"]) assert.equal(JSON.stringify(free).includes(livePrice), false, "a free account is never sent a live price");
