@@ -18,7 +18,7 @@
   };
 
   function money(n) { return n == null ? "" : "$" + n.toLocaleString("en-US", { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: n < 1 ? 4 : 2 }); }
-  function sign(n, dp) { return (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(dp); }
+  function sign(n, dp) { return (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n).toFixed(dp); }
   function dir(q) { return q.change > 0 ? " up" : q.change < 0 ? " down" : ""; }
   function move(q) { return q.change == null ? "" : sign(q.change, 2) + (q.pct == null ? "" : " (" + sign(q.pct, 2) + "%)"); }
   function when(ms) {

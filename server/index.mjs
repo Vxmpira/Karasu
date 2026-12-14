@@ -19,6 +19,11 @@ import { startStocks } from "./stocks.mjs";
 import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
+import { startDigest } from "./digest.mjs";
+import { startDaily } from "./daily.mjs";
+import { startDrafts } from "./drafts.mjs";
+import { newest, publicStats, unlock, unlocks } from "./growth.mjs";
+import { publicPoints, publicShips, companyIndex, companyBody, companyTitle, companyDesc, peersOf, pointsFor, directoryBody, letterOf } from "./public.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -36,8 +41,9 @@ export function loadTerminalData(file = path.join(appDir, "data.js")) {
   for (const d of Object.values(free.desks)) { d.read = { label: "", tone: "flat", weight: "", horizon: "", text: "" }; d.checks = []; }
   free.feed = free.feed.map((f) => [f[0], f[1], f[2], "flat", "", f[5]]);
   const js = (plan, k) => `window.KARASU_PLAN=${JSON.stringify(plan)};window.KARASU=${JSON.stringify(k)};`;
-  const info = { points: paid.points.filter((p) => p.hot).length, live: paid.points.filter((p) => p.hot).length, tickers: Object.keys(paid.tickers).length, sources: paid.sources.length, latest: paid.feed[0] ? { when: paid.feed[0][0], text: paid.feed[0][2] } : null };
-  return { paid: js("paid", paid), free: js("free", free), info };
+  const info = { points: paid.points.filter((p) => p.hot).length, live: paid.points.filter((p) => p.hot).length, tickers: Object.keys(paid.tickers).length, sources: paid.sources.length, latest: null };
+  const top = newest(paid.feed); if (top) info.latest = { when: top[0], text: top[2] };
+  return { paid: js("paid", paid), free: js("free", free), info, K: paid };
 }
 
 export function createApp({ env = process.env, log = console.log, storeFile = path.join(root, "data", "store.json"), dataDir = path.join(root, "data"), feedOptions = {} } = {}) {
@@ -90,19 +96,41 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const mail = startMail({ env, log, transport: feedOptions.mailTransport || null });
   const apis = JSON.parse(fs.readFileSync(path.join(appDir, "apis.json"), "utf8"));
   const data = loadTerminalData();
+  // New map entries drafted from big moves in the feeds. Nothing shows until the owner approves it on the admin page.
+  const drafts = startDrafts({ dataDir, feeds, env, log, auto: feedOptions.auto !== false });
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback"); // nginx sits in front on the same machine
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
   // Which layers are fed right now, for the public coverage table. Names only: no figures and nothing about accounts.
-  app.get("/api/coverage", (req, res) => {
-    const live = feeds.status().filter((f) => f.on && f.ok && (Array.isArray(f.readings) ? f.readings.length : f.readings)).map((f) => f.id);
-    if (shipView() === "live") live.push("ships");
-    if (filings.status().tickers) live.push("sec");
-    res.set("Cache-Control", "public, max-age=60").json({ live });
+  app.get("/api/coverage", (req, res) => res.set("Cache-Control", "public, max-age=60").json({ live: liveFeedIds() }));
+  // Up or not, for the server's own checks. The number of accounts is the owner's business and lives on the admin page only.
+  app.get("/api/health", (req, res) => res.set("Cache-Control", "no-store").json({ ok: true, ships: { live: ais.live, view: shipView() } }));
+  // The live numbers on the front page: ships tracked, feeds live, companies, data points and the newest entry. Nothing about accounts.
+  const companyCount = (() => { try { return JSON.parse(fs.readFileSync(path.join(appDir, "companies.json"), "utf8")).rows.length; } catch { return 0; } })();
+  const liveFeedIds = () => { const live = feeds.status().filter((f) => f.on && f.ok && (Array.isArray(f.readings) ? f.readings.length : f.readings)).map((f) => f.id); if (shipView() === "live") live.push("ships"); if (filings.status().tickers) live.push("sec"); return live; };
+  app.get("/api/stats", (req, res) => res.set("Cache-Control", "public, max-age=60").json(publicStats({ info: { ...data.info, feedRows: data.K.feed }, ships: { view: shipView(), tracked: fleet.ships.size }, liveFeeds: liveFeedIds(), companies: companyCount, drafts: drafts ? drafts.rows() : [] })));
+  // The weekly email and the watchlist alerts. Both off until DIGEST_ON=1 or WATCH_ALERTS_ON=1 is in .env.
+  const digest = startDigest({ env, store, mail, rows: () => [...(drafts ? drafts.rows() : []), ...data.K.feed], points: () => data.K.points, fleet, stats: () => ({ ships: shipView() === "off" ? 0 : fleet.ships.size, feeds: liveFeedIds().length }), home: env.PUBLIC_URL || "", log, auto: feedOptions.auto !== false });
+  const daily = startDaily({ env, store, points: () => data.K.points, home: env.PUBLIC_URL || "", log, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}) });
+  const unsub = (req, res) => {
+    const q = { ...req.query, ...(req.body && typeof req.body === "object" ? req.body : {}) }, u = digest.unsubscribe(String(q.u || ""), String(q.t || ""));
+    const say = u ? "You will not get the weekly Karasu email any more. You can turn it back on from your account page." : "This link did not work. Sign in and turn the weekly email off from your account page.";
+    res.status(u ? 200 : 400).set("Cache-Control", "no-store").type("html").send(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weekly email · Karasu</title><body style="background:#000;color:#ECEAF4;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;padding:20px"><main style="max-width:460px"><h1 style="font-size:22px">${u ? "Unsubscribed" : "Link not recognised"}</h1><p>${say}</p><p><a style="color:#FF3FA4" href="/account">Account page</a></p></main></body>`);
+  };
+  app.get("/api/digest/unsubscribe", unsub);
+  app.post("/api/digest/unsubscribe", express.urlencoded({ extended: false, limit: "2kb" }), unsub); // the one-click unsubscribe some mail apps send
+  // The open map at /see: data points with their facts (no reads) and a thinned, rounded picture of the ships. No account needed.
+  const openPoints = publicPoints(data.K);
+  app.get("/api/public/points", (req, res) => res.set("Cache-Control", "public, max-age=300").json(openPoints));
+  let openShips = null, openShipsAt = 0;
+  app.get("/api/public/ships", (req, res) => {
+    const view = shipView(), now = Date.now();
+    if (view === "off") return res.set("Cache-Control", "public, max-age=60").json({ live: false, ships: [], total: 0 });
+    if (!openShips || now - openShipsAt > 60_000) { openShips = { live: view === "live", ...publicShips(fleet.ships.values(), { now: fleet.lastAt || now }) }; openShipsAt = now; }
+    res.set("Cache-Control", "public, max-age=60").json(openShips);
   });
-  app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, view: shipView(), reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
   // Stripe signs the exact bytes it sends, so this route takes the body raw and sits ahead of everything that parses JSON.
   app.post("/api/stripe/webhook", express.raw({ type: () => true, limit: "1mb" }), billing.webhook);
   // ---- copies of what cannot be rebuilt, and a word to the owner when something breaks ----
@@ -111,7 +139,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // A file that is there while the server runs and gone after a clean stop. Finding it at start means the last run died.
   const runMark = path.join(dataDir, ".running"); let died = false;
   if (!quiet) { try { died = fs.existsSync(runMark); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(runMark, new Date().toISOString()); } catch { /* a read-only folder is the disk check's business */ } }
-  const cleanStop = () => { try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
+  const cleanStop = () => { digest.stop(); drafts.stop(); daily.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
   const MINUTE = 60_000, cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   const watch = () => {
     const items = [];
@@ -129,8 +157,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const alerts = startAlerts({ env, log, site: env.PUBLIC_URL || "", auto: !quiet, watch, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.alerts || {}) });
   if (died && alerts.on) alerts.post(`**Karasu restarted after stopping without warning** (${(env.PUBLIC_URL || "Karasu").replace(/^https?:\/\//, "")})\nThe last run did not shut down cleanly: a crash, a kill or the machine going down. It is running again now. \`sudo journalctl -u karasu -n 80\` shows what happened.`).catch(() => {});
 
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, listings, stocks, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
-  app.use("/api", authRoutes({ store, env, dataDir, billing, mail }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, listings, stocks, drafts, digest, daily, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  app.use("/api", authRoutes({ store, env, dataDir, billing, mail, desks: data.K.desks }));
 
   // Everything below this line in /api needs an account.
   const signedIn = (req) => store.userFor(readCookie(req));
@@ -192,6 +220,23 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // The latest reading from every connected source. Facts only, so both plans get them. Futures prices come as two boards:
   // paid accounts are sent the live one, free accounts the delayed one.
   const paid = (req) => req.user.plan === "paid";
+  // ---- 3 free reads a week ----
+  // A free account may open the full read on 3 different data points a week (New York weeks, Monday to Sunday). Opening one again
+  // that week costs nothing. The read is sent from here, so the free data the terminal loads still carries none.
+  const FREE_READS = Math.max(0, Number(env.FREE_READS_PER_WEEK ?? 3) || 0);
+  const fullRead = (id) => { const p = data.K.points.find((x) => x.id === id && x.hot); return p ? { id: p.id, read: p.read, readLabel: p.readLabel, tone: p.tone, weight: p.weight, horizon: p.horizon, checks: p.checks, tied: p.tied, corr: p.corr } : null; };
+  app.get("/api/reads", (req, res) => {
+    if (paid(req)) return res.set("Cache-Control", "private, no-store").json({ paid: true });
+    const u = unlocks(req.user); res.set("Cache-Control", "private, no-store").json({ paid: false, limit: FREE_READS, left: Math.max(0, FREE_READS - u.ids.length), points: Object.fromEntries(u.ids.map((id) => [id, fullRead(id)]).filter((x) => x[1])) });
+  });
+  app.post("/api/reads/unlock", (req, res) => {
+    const id = String((req.body && req.body.id) || "").slice(0, 60), point = fullRead(id);
+    if (!point) return res.status(404).json({ error: "No data point with that id has a read." });
+    const r = unlock(req.user, id, { limit: FREE_READS, paid: paid(req) });
+    if (!r.ok) return res.status(403).json({ error: `You have opened your ${FREE_READS} free reads this week. More open on Monday, or every read is on the paid plan.`, left: 0 });
+    if (r.changed) store.save();
+    res.set("Cache-Control", "private, no-store").json({ ok: true, left: r.left, limit: FREE_READS, point });
+  });
   app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ paid: paid(req) }), extras: filings.status().tickers ? ["sec"] : [] }));
   // Company filings from the SEC for one ticker: material events, reports and insider trades. Public record, so both plans get them.
   const filingsOk = limiter(40, 60_000);
@@ -225,9 +270,13 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   // The terminal and the account page are for signed-in people. Everyone else goes to the login page.
   const gate = (req, res, next) => { req.user = signedIn(req); return req.user ? next() : res.redirect(302, "/login?next=" + encodeURIComponent(req.originalUrl)); };
+  // The base map style holds no data, so the open map at /see can use it without an account.
+  app.get("/app/basemap.js", (req, res) => res.set("Cache-Control", "public, max-age=300").type("text/javascript").sendFile(path.join(appDir, "basemap.js")));
   app.use("/app", gate);
   // The free plan gets the facts. Reads, checks and ties are left out on the server, not hidden in the page.
-  app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send(req.user.plan === "paid" ? data.paid : data.free));
+  // Approved draft entries go on top of the map's feed. They are facts with no read, so free and paid accounts get the same rows.
+  const draftJs = () => { const r = drafts.rows().filter((f) => data.K.layers[f[1]]); return r.length ? `\nwindow.KARASU.feed=${JSON.stringify(r).replace(/</g, "\\u003c")}.concat(window.KARASU.feed);` : ""; };
+  app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send((req.user.plan === "paid" ? data.paid : data.free) + draftJs()));
   // The company list the SEC collector wrote wins over the stand-in that ships with the code.
   app.get("/app/companies.json", (req, res, next) => { const f = path.join(dataDir, "companies.json"); return fs.existsSync(f) ? res.set("Cache-Control", "private, max-age=300").sendFile(f) : next(); });
   // Companies on exchanges outside the US, by country, for the country panel. 404 until the first weekly run has finished a market.
@@ -251,7 +300,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // (canonical link, preview image) are added here from PUBLIC_URL. A legal page that still has a blank in it is kept
   // out of search results and out of the sitemap until the blank is filled.
   const origin = /^https?:\/\//.test(env.PUBLIC_URL || "") ? env.PUBLIC_URL.replace(/\/+$/, "") : "";
-  const PUBLIC_PAGES = { "/": "index.html", "/signup": "signup.html", "/login": "login.html", "/contact": "contact.html", "/terms": "terms.html", "/privacy": "privacy.html", "/disclosure": "disclosure.html" };
+  const PUBLIC_PAGES = { "/": "index.html", "/see": "see.html", "/about": "about.html", "/changelog": "changelog.html", "/signup": "signup.html", "/login": "login.html", "/contact": "contact.html", "/terms": "terms.html", "/privacy": "privacy.html", "/disclosure": "disclosure.html" };
   const attr = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const shared = {};
   for (const [route, file] of Object.entries(PUBLIC_PAGES)) {
@@ -268,18 +317,48 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
     const page = shared[req.path === "/index.html" ? "/" : req.path.replace(/\.html$/, "")];
     res.set("Cache-Control", "public, max-age=300").type("html").send(page.html);
   });
+  // ---- a public page for every listed company ----
+  // Built on request from the company list and the map's facts, in the site's own frame. Only companies with something on the map,
+  // or results in the terminal, are offered to search engines; the rest are open to people but marked noindex, so thin pages stay out.
+  let firms = null, firmsAt = 0;
+  const firmList = () => {
+    if (firms && Date.now() - firmsAt < 3600_000) return firms;
+    for (const f of [path.join(dataDir, "companies.json"), path.join(appDir, "companies.json")]) { try { firms = companyIndex(JSON.parse(fs.readFileSync(f, "utf8"))); firmsAt = Date.now(); return firms; } catch {} }
+    return (firms = new Map());
+  };
+  const indexable = (c) => pointsFor(data.K, c.sym).length > 0 || Boolean(data.K.tickers[c.sym]);
+  let shell = null;
+  const frame = (title, desc, body, { route, noindex = false } = {}) => {
+    shell = shell || (() => { try { return fs.readFileSync(path.join(web, "_shell.html"), "utf8"); } catch { return "<!doctype html><title>Karasu</title><!--KARASU_BODY-->"; } })();
+    const tags = [noindex ? '<meta name="robots" content="noindex">' : "", origin ? `<link rel="canonical" href="${origin}${route}">` : "", '<meta property="og:type" content="website">', '<meta property="og:site_name" content="Karasu">', `<meta property="og:title" content="${attr(title)}">`, `<meta property="og:description" content="${attr(desc)}">`, origin ? `<meta property="og:url" content="${origin}${route}">` : "", origin ? `<meta property="og:image" content="${origin}/img/og.jpg">` : "", '<meta name="twitter:card" content="summary_large_image">'].filter(Boolean).join("\n");
+    return shell.replace(/<title>[^<]*<\/title>/, () => `<title>${attr(title)}</title>\n${tags}`).replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${attr(desc)}">`).replace("<!--KARASU_BODY-->", () => body);
+  };
+  app.get(["/_shell", "/_shell.html"], (req, res) => res.status(404).sendFile(path.join(web, "404.html")));
+  app.get("/company/:sym", (req, res, next) => {
+    const sym = String(req.params.sym || "").toUpperCase(), all = firmList(), c = all.get(sym);
+    if (!c) return next();
+    if (req.params.sym !== sym) return res.redirect(301, "/company/" + encodeURIComponent(sym));
+    res.set("Cache-Control", "public, max-age=600").type("html").send(frame(companyTitle(c), companyDesc(c, data.K), companyBody(c, data.K, { peers: peersOf(c, all) }), { route: "/company/" + encodeURIComponent(sym), noindex: !indexable(c) }));
+  });
+  app.get(["/companies", "/companies/:letter"], (req, res, next) => {
+    const letter = req.params.letter ? letterOf(req.params.letter) : ""; if (letter === null) return next();
+    const route = req.params.letter ? "/companies/" + req.params.letter : "/companies";
+    res.set("Cache-Control", "public, max-age=3600").type("html").send(frame(letter ? `Companies starting with ${letter} · Karasu` : "Every US-listed company on Karasu", "Every US-listed company on Karasu, each with its own page: the facts and the real-world data points tied to it.", directoryBody(firmList(), letter), { route }));
+  });
   app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(
-    ["User-agent: *", "Allow: /", "Disallow: /app/", "Disallow: /map", "Disallow: /tickers", "Disallow: /futures", "Disallow: /desks", "Disallow: /sources", "Disallow: /profile", "Disallow: /api/", "Disallow: /admin", "Disallow: /account", "Disallow: /forgot", "Disallow: /reset", ...(origin ? ["", `Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n"));
+    ["User-agent: *", "Allow: /", "Disallow: /app/", "Disallow: /map", "Disallow: /tickers", "Disallow: /futures", "Disallow: /desks", "Disallow: /sources", "Disallow: /profile", "Disallow: /api/", "Disallow: /admin", "Disallow: /account", "Disallow: /forgot", "Disallow: /reset", "Disallow: /_shell", ...(origin ? ["", `Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n"));
   app.get("/sitemap.xml", (req, res) => {
     if (!origin) return res.status(404).type("text/plain").send("Set PUBLIC_URL to publish a sitemap.");
-    const urls = Object.keys(shared).filter((r) => !shared[r].draft && r !== "/login").map((r) => `  <url><loc>${origin}${r === "/" ? "/" : r}</loc></url>`).join("\n");
+    const pages = Object.keys(shared).filter((r) => !shared[r].draft && r !== "/login").map((r) => (r === "/" ? "/" : r));
+    const cos = [...firmList().values()].filter(indexable).map((c) => "/company/" + encodeURIComponent(c.sym));
+    const urls = [...pages, "/companies", ...cos].map((r) => `  <url><loc>${origin}${r}</loc></url>`).join("\n");
     res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
   });
   app.get(["/forgot", "/reset", "/forgot.html", "/reset.html"], (req, res, next) => { res.set("X-Robots-Tag", "noindex"); next(); });
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds, tlog, filings, listings, stocks, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
+  return { app, digest, daily, fleet, ais, store, feeds, tlog, filings, listings, stocks, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

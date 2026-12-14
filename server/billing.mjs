@@ -6,10 +6,14 @@
 //   STRIPE_WEBHOOK_SECRET   the signing secret of the webhook endpoint that points at /api/stripe/webhook
 //   STRIPE_PRICE_MONTHLY    the id of the monthly price (price_...)
 //   STRIPE_PRICE_YEARLY     the id of the yearly price. One of the two prices is enough to open the paid plan
+//   STRIPE_PRICE_FOUNDING   optional: the id of a lower monthly price for the first members. Off unless set
+//   PRICE_FOUNDING          optional: how the founding price reads on the site, like "$14.99 a month"
+//   FOUNDING_LIMIT          optional: how many accounts can take the founding price (100 if not set)
 //   PUBLIC_URL              optional: where the site lives, for the pages Stripe sends people back to
 import express from "express";
 import crypto from "node:crypto";
 import { limiter, guardWrites } from "./auth.mjs";
+import { foundingLeft } from "./growth.mjs";
 
 const API = "https://api.stripe.com/v1";
 const LIVE = new Set(["active", "trialing", "past_due"]); // past_due keeps access while Stripe retries the card
@@ -27,8 +31,11 @@ export function startBilling({ env = process.env, store, log = console.log, fetc
   const key = String(env.STRIPE_SECRET_KEY || "").trim(), whsec = String(env.STRIPE_WEBHOOK_SECRET || "").trim();
   const prices = { monthly: String(env.STRIPE_PRICE_MONTHLY || "").trim(), yearly: String(env.STRIPE_PRICE_YEARLY || "").trim() };
   const missing = [["STRIPE_SECRET_KEY", key], ["STRIPE_WEBHOOK_SECRET", whsec], ["STRIPE_PRICE_MONTHLY or STRIPE_PRICE_YEARLY", prices.monthly || prices.yearly]].filter((x) => !x[1]).map((x) => x[0]);
-  const on = !missing.length;
-  const plans = () => (on ? { monthly: Boolean(prices.monthly), yearly: Boolean(prices.yearly) } : null);
+  const on = !missing.length, foundingPrice = String(env.STRIPE_PRICE_FOUNDING || "").trim(), limit = Math.max(0, Number(env.FOUNDING_LIMIT ?? 100) || 0);
+  const left = () => foundingLeft(Object.values(store.data.users || {}), limit), foundingOpen = () => on && Boolean(foundingPrice) && left() > 0;
+  const plans = () => (on ? { monthly: Boolean(prices.monthly), yearly: Boolean(prices.yearly), founding: foundingOpen() } : null);
+  /** The founding offer as the site shows it, or null when it is off or every place is taken. */
+  const founding = () => (foundingOpen() ? { price: String(env.PRICE_FOUNDING || "").trim() || null, left: left(), limit } : null);
   const owner = (u) => Boolean(store.owners && store.owners.has(u.email));
   const home = (req) => String(env.PUBLIC_URL || "").trim().replace(/\/+$/, "") || `https://${req.get("host")}`;
 
@@ -51,6 +58,7 @@ export function startBilling({ env = process.env, store, log = console.log, fetc
       if (o.mode !== "subscription") return "ignored";
       const u = store.data.users[o.client_reference_id] || store.data.users[(o.metadata || {}).karasu_user]; if (!u) return "no account";
       u.billing = { ...(u.billing || {}), customer: o.customer, subscription: o.subscription, status: (u.billing && u.billing.subscription === o.subscription && u.billing.status) || "active", since: (u.billing && u.billing.since) || now() };
+      if ((o.metadata || {}).karasu_plan === "founding") u.billing.founding = true; // kept for good, so the place stays counted
       u.plan = "paid"; return "paid";
     }
     if (ev.type === "customer.subscription.created" || ev.type === "customer.subscription.updated" || ev.type === "customer.subscription.deleted") {
@@ -92,13 +100,15 @@ export function startBilling({ env = process.env, store, log = console.log, fetc
   r.post("/checkout", async (req, res) => {
     const u = req.user, plan = req.body.plan;
     if (!on) return res.status(503).json({ error: "The paid plan is not open yet." });
-    if (!prices[plan]) return res.status(400).json({ error: "Pick monthly or yearly." });
+    const price = plan === "founding" ? (foundingOpen() ? foundingPrice : "") : prices[plan];
+    if (plan === "founding" && !price) return res.status(400).json({ error: "The founding price is no longer open. Pick monthly or yearly." });
+    if (!price) return res.status(400).json({ error: "Pick monthly or yearly." });
     if (u.billing && u.billing.subscription && LIVE.has(u.billing.status)) return res.status(400).json({ error: "This account already has a subscription. Use Manage billing to change it." });
     if (!tryOk(u.id)) return res.status(429).json({ error: "That is a lot of tries. Give it ten minutes." });
     try {
-      const s = await stripe("/checkout/sessions", { mode: "subscription", line_items: { 0: { price: prices[plan], quantity: 1 } }, client_reference_id: u.id,
+      const s = await stripe("/checkout/sessions", { mode: "subscription", line_items: { 0: { price, quantity: 1 } }, client_reference_id: u.id,
         ...(u.billing && u.billing.customer ? { customer: u.billing.customer } : { customer_email: u.email }), allow_promotion_codes: true,
-        metadata: { karasu_user: u.id }, subscription_data: { metadata: { karasu_user: u.id } }, success_url: `${home(req)}/account?paid=1`, cancel_url: `${home(req)}/account` });
+        metadata: { karasu_user: u.id, karasu_plan: plan }, subscription_data: { metadata: { karasu_user: u.id, karasu_plan: plan } }, success_url: `${home(req)}/account?paid=1`, cancel_url: `${home(req)}/account` });
       res.json({ url: s.url });
     } catch (e) { res.status(502).json({ error: e.message }); }
   });
@@ -110,6 +120,6 @@ export function startBilling({ env = process.env, store, log = console.log, fetc
     catch (e) { res.status(502).json({ error: e.message }); }
   });
 
-  if (on) log(`[billing] on. Plans: ${Object.keys(prices).filter((k) => prices[k]).join(", ")}.`);
-  return { on, missing, plans, webhook, routes: r, status: () => ({ on, missing, plans: plans(), trouble: { ...trouble } }) };
+  if (on) log(`[billing] on. Plans: ${Object.keys(prices).filter((k) => prices[k]).concat(foundingPrice ? ["founding"] : []).join(", ")}.`);
+  return { on, missing, plans, founding, webhook, routes: r, status: () => ({ on, missing, plans: plans(), trouble: { ...trouble } }) };
 }

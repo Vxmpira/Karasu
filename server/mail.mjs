@@ -11,11 +11,11 @@ export function startMail({ env = process.env, log = console.log, transport = nu
   const missing = transport ? [] : [["SMTP_HOST", host], ["SMTP_USER", user], ["SMTP_PASS", pass], ["MAIL_FROM", /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)]].filter((x) => !x[1]).map((x) => x[0]);
   const on = !missing.length;
   let tx = transport, last = null;
-  async function send({ to, subject, text }) {
+  async function send({ to, subject, text, headers }) {
     if (!on) return { ok: false, reason: "off" };
     try {
       if (!tx) { const { default: nodemailer } = await import("nodemailer"); tx = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } }); }
-      await tx.sendMail({ from: `Karasu <${from || "no-reply@karasu.test"}>`, to, subject, text });
+      await tx.sendMail({ from: `Karasu <${from || "no-reply@karasu.test"}>`, to, subject, text, ...(headers ? { headers } : {}) });
       last = { at: Date.now(), ok: true }; return { ok: true };
     } catch (e) {
       const why = e && e.code === "ERR_MODULE_NOT_FOUND" ? "the mail library is not installed. Run npm ci in the karasu folder" : String((e && e.message) || e).replace(pass || "\u0000", "[password]").slice(0, 180);

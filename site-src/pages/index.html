@@ -2,11 +2,12 @@
 <section class="band hero" data-ink="right"><div class="wrap">
   <div>
     <p class="kick">Market intelligence terminal</p>
-    <h1 style="margin-top:16px">The <span style="white-space:nowrap">real-world</span> events behind a ticker, on one map.</h1>
-    <p class="lede">Karasu ties ships, ports, feedyards and contract awards to the stocks and futures they touch. Every data point shows what was seen, what it likely means, and how to check it yourself.</p>
-    <div class="cta"><a class="btn pri when-out" href="/signup">Create a free account <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn pri when-in" href="/map">Open the terminal <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/#read">See how a data point reads</a></div>
-    <p class="fine">Free plan, no card. A research tool, not investment advice.</p>
-    <a class="latest" href="/#read"><b>Latest on the map</b><time>{{latest_when}}</time><span>{{latest_text}}</span></a>
+    <h1 style="margin-top:16px">Tyson's beef unit lost $171M. The cattle count showed the squeeze first.</h1>
+    <p class="lede">Karasu puts the <span style="white-space:nowrap">real-world</span> events behind a ticker on one map: ships, ports, feedyards and contract awards, tied to the stocks and futures they touch. Every data point shows what was seen, what it likely means, and how to check it yourself.</p>
+    <div class="cta"><a class="btn pri when-out" href="/signup">Create a free account <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn pri when-in" href="/map">Open the terminal <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/see">See the map</a></div>
+    <p class="fine">Free plan, no card. The map is open to look at without an account. A research tool, not investment advice.</p>
+    <ul class="live-strip" data-stats aria-label="Live right now"><li data-stat="ships" hidden><span class="dot" aria-hidden="true"></span><span><b></b> ships tracked now</span></li><li data-stat="feeds" hidden><span><b></b> live feeds</span></li><li data-stat="companies"><span><b>{{companies}}</b> companies</span></li></ul>
+    <a class="latest" href="/#read" data-latest><b>Latest on the map</b><time>{{latest_when}}</time><span>{{latest_text}}</span></a>
   </div>
   <figure class="shot">
     <div class="shotimg">
@@ -23,7 +24,7 @@
 <section class="band" aria-label="At a glance" data-ink="calm"><div class="facts">
   <div><b>{{points}}</b><span>data points on the map</span></div>
   <div><b>{{companies}}</b><span>listed companies, each with a page</span></div>
-  <div><b>4</b><span>desks: energy, goods, livestock, contracts</span></div>
+  <div><b>5</b><span>desks: energy, goods, livestock, contracts, index futures</span></div>
   <div><b>{{sources}}</b><span>public sources in the catalog</span></div>
 </div></section>
 
@@ -55,6 +56,15 @@
     </ol>
     <p class="foot"><span><b>Free plan</b> part 01 on every data point</span><span><b>Paid plan</b> parts 02 to 04</span></p>
   </div>
+</div></section>
+
+<section class="band checkband" id="check" data-ink="calm"><div class="wrap">
+  <div class="head" data-rise><div><p class="kick ri">How to check it</p><h2>Every read says what would prove it wrong.</h2></div><p class="lede">Most market tools tell you what to think. Karasu tells you what to watch next, so you can test the read yourself instead of taking it on trust.</p></div>
+  <ol data-rise>
+    <li><b>Tyson results</b><p>A smaller loss than the company guides would mean the squeeze is easing. More cattle entering feedyards is the first sign of relief.</p><small>Checked against the USDA Cattle on Feed report</small></li>
+    <li><b>Port of Los Angeles</b><p>November volume: a drop would end a five-month run. A dockworker strike threat was deferred, not removed.</p><small>Checked against the port's monthly count</small></li>
+    <li><b>Carrier overhaul award</b><p>Fourth-quarter backlog, where the award first appears. Cost overruns come out of the yard's profit.</p><small>Checked against HII's next results</small></li>
+  </ol>
 </div></section>
 
 <section class="band" id="notes" data-ink="calm"><div class="wrap">
@@ -108,7 +118,17 @@
   <div class="head" data-rise><div><p class="kick">Pricing</p><h2>Start free. Pay when the reads are worth it to you.</h2></div><p class="lede">The free plan shows you what happened. The paid plan adds what it means and how to check it.</p></div>
   <div class="two" data-rise>
     <div><h3>Free</h3><p class="price">$0</p><p class="sub">No card needed.</p><ul class="ticks"><li>The full map, with ships, states and countries</li><li>Every listed company's page</li><li>What we see on every data point, with source and date</li><li>Futures prices, 15 minutes delayed</li><li>Watchlist</li></ul><p style="margin-top:22px"><a class="btn when-out" href="/signup">Create a free account</a><a class="btn when-in" href="/map">Open the terminal</a></p></div>
-    <div><h3>Paid</h3><p class="price"><span data-price>Price to be announced</span></p><p class="sub" data-price-note>The paid plan opens soon. Free accounts will be able to upgrade from the account page.</p><ul class="ticks"><li>Everything in Free</li><li>Futures prices live</li><li>The read on every data point: direction, weight, horizon</li><li>How to check it, step by step</li><li>Tied tickers, and whether each is helped or hurt</li><li>Desk reads and the connections between data points</li></ul><p style="margin-top:22px"><a class="btn pri" href="/signup" data-buy>Start free, upgrade when it opens</a></p></div>
+    <div><h3>Paid</h3><p class="price"><span data-price>Price to be announced</span></p><p class="sub" data-price-note>The paid plan opens soon. Free accounts will be able to upgrade from the account page.</p><div class="founding" data-founding hidden></div><p class="sub" data-bundle hidden></p><ul class="ticks"><li>Everything in Free</li><li>Futures prices live</li><li>The read on every data point: direction, weight, horizon</li><li>How to check it, step by step</li><li>Tied tickers, and whether each is helped or hurt</li><li>Desk reads and the connections between data points</li></ul><p style="margin-top:22px"><a class="btn pri" href="/signup" data-buy>Start free, upgrade when it opens</a></p></div>
+  </div>
+</div></section>
+
+<section class="band" id="maker"><div class="wrap">
+  <div class="note-card" data-rise>
+    <span class="mark" aria-hidden="true"><svg width="28" height="25" viewBox="0 0 36 32" fill="none" stroke="#FF3FA4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M35 10 L28 7 L24 4 L18.5 8.5 L2 24 L22 21.5 L26 14.5 L28 12.5 Z"></path><path d="M7 28.5 L28 28.5"></path></svg></span>
+    <div><p class="kick">A note from the maker</p><h2 style="margin-top:12px">Why we built Karasu.</h2>
+      <p class="lede" style="margin-top:14px">{{founder_note}}</p>
+      <p class="sig">{{founder_sig}}</p>
+      <p style="margin-top:14px"><a href="/about">More about BlackCrown</a> · <a href="/changelog">What changed this week</a></p></div>
   </div>
 </div></section>
 
