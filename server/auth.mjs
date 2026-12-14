@@ -62,6 +62,8 @@ export function authRoutes({ store, env, dataDir, billing, mail, desks = {} }) {
     // the desk picked at sign-up: kept on the account, and its main tickers start the watchlist so the terminal opens on something
     const desk = typeof req.body.desk === "string" && DESK_CHOICES[req.body.desk] ? req.body.desk : null;
     if (desk) { user.desk = desk; user.watch.tickers = seedWatch(desk, desks); store.save(); }
+    // the two email boxes at sign-up, ticked by default: the choice is kept, so it no longer follows DIGEST_DEFAULT
+    let chose = false; for (const k of ["digest", "alerts"]) if (typeof req.body[k] === "boolean") { user[k] = req.body[k]; chose = true; } if (chose) store.save();
     setCookie(req, res, store.openSession(user.id), store.sessionMs);
     sendVerify(user, req).catch(() => {}); // the account works at once; the link only confirms the address
     res.status(201).json({ user: publicUser(user) });

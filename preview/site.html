@@ -448,10 +448,11 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 <div class="legal"><div class="wrap">
   <p class="kick">About</p>
   <h1 style="margin-top:14px">Who makes Karasu.</h1>
-  <p>BlackCrownVxJ.LLC builds research tools for traders who want to see the reasons behind a move. Korvus, our first product, is a news and analysis terminal for index futures traders. Karasu is the second: the physical world behind a ticker, on one map.</p>
-<p>Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date.</p>
+  <p>I go by Vxmpira.N. No face, no big name, no fund behind me. Just a ghost trying to make it to the top like everyone else, building the tools I wanted and could not find.</p>
+<p>BlackCrownVxJ.LLC is my company. Korvus came first: a news and analysis terminal for index futures traders. Karasu is the second: the physical world behind a ticker, on one map.</p>
+<p>Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date, so you never have to take my word for it.</p>
 <p>Karasu never tells anyone to buy or sell. A read says what the figures show and what would prove it wrong. What you do with that is yours to decide.</p>
-  <p style="margin-top:22px">BlackCrownVxJ.LLC, the makers of Korvus</p>
+  <p style="margin-top:22px">Vxmpira.N, founder of BlackCrownVxJ.LLC</p>
   <div class="cta" style="margin-top:28px"><a class="btn pri" href="/see">See the map <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/changelog">What is new</a><a class="btn" href="/contact">Contact</a></div>
 </div></div>
 
@@ -725,8 +726,8 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
   <div class="note-card" data-rise>
     <span class="mark" aria-hidden="true"><svg width="28" height="25" viewBox="0 0 36 32" fill="none" stroke="#FF3FA4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M35 10 L28 7 L24 4 L18.5 8.5 L2 24 L22 21.5 L26 14.5 L28 12.5 Z"></path><path d="M7 28.5 L28 28.5"></path></svg></span>
     <div><p class="kick">A note from the maker</p><h2 style="margin-top:12px">Why we built Karasu.</h2>
-      <p class="lede" style="margin-top:14px">Markets move on things you can see: a ship that stops, a feedyard that empties, a contract that lands. That information is public, but it is spread across agencies, ports and filings, and few people read it in time. Karasu gathers it on one map, says what it likely means, and always shows how to check it. It is built for people who would rather check a claim than take it on trust.</p>
-      <p class="sig">BlackCrownVxJ.LLC, the makers of Korvus</p>
+      <p class="lede" style="margin-top:14px">I trade futures myself, and I kept learning why a market moved after it had already moved. The reasons were public the whole time: a ship that stopped, a feedyard that emptied, a contract that landed. They were just spread across agencies, ports and filings that nobody reads in time. So I built Karasu to put them on one map, say what they likely mean, and always show how to check them.</p>
+      <p class="sig">Vxmpira.N, founder of BlackCrownVxJ.LLC</p>
       <p style="margin-top:14px"><a href="/about">More about BlackCrown</a> · <a href="/changelog">What changed this week</a></p></div>
   </div>
 </div></section>
@@ -852,6 +853,8 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
       <label>Email<input type="email" name="email" id="signup-email" autocomplete="email" required></label>
       <label>Password<input type="password" name="password" id="signup-password" autocomplete="new-password" minlength="10" required aria-describedby="pw-hint"><span id="pw-hint" class="hintline">At least 10 characters. A short sentence works well.</span></label>
       <label>Where do you want to start?<select name="desk" id="signup-desk"><option value="">Show me the whole map</option><option value="energy">Energy: oil, gas, tankers</option><option value="goods">Goods and shipping: ports, canals, retailers</option><option value="livestock">Livestock: cattle, hogs, meatpackers</option><option value="contracts">Defense and contracts: awards and agencies</option><option value="macro">Index futures and macro: /ES, /NQ, rates</option></select><span class="hintline">We open the terminal on that desk and add its main tickers to your watchlist. You can change both any time.</span></label>
+      <label class="check"><input type="checkbox" name="digest" id="signup-digest" checked><span>Send me the free weekly email: what changed on the map, every Monday.</span></label>
+      <label class="check"><input type="checkbox" name="alerts" id="signup-alerts" checked><span>Email me when something on my watchlist moves (paid plan, at most once an hour).</span></label>
       <label class="check"><input type="checkbox" name="agree" id="signup-agree"><span>I have read and accept the <a href="/terms">Terms of Service</a>, the <a href="/privacy">Privacy Policy</a> and the <a href="/disclosure">Disclosure</a>. I understand Karasu is a research tool and not investment advice.</span></label>
       <p class="msg" role="alert"></p>
       <button class="btn pri" type="submit">Create account</button>
@@ -1056,7 +1059,7 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
 
   var FORMS = {
     login: function (f, v) { return api("POST", "/api/auth/login", { email: v.email, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field || "password"); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = nextPath(); }); },
-    signup: function (f, v) { return api("POST", "/api/auth/signup", { name: v.name, email: v.email, password: v.password, agree: v.agree, desk: v.desk || undefined }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = /[?&]next=/.test(location.search) ? nextPath() : (v.desk ? "/desks/" + encodeURIComponent(v.desk) + "?tour=1" : TERMINAL + "?tour=1"); }); },
+    signup: function (f, v) { return api("POST", "/api/auth/signup", { name: v.name, email: v.email, password: v.password, agree: v.agree, desk: v.desk || undefined, digest: v.digest, alerts: v.alerts }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = /[?&]next=/.test(location.search) ? nextPath() : (v.desk ? "/desks/" + encodeURIComponent(v.desk) + "?tour=1" : TERMINAL + "?tour=1"); }); },
     contact: function (f, v) { return api("POST", "/api/contact", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Thank you. Your message is with us and a person will reply by email.", "ok"); }); },
     forgot: function (f, v) { if (PREVIEW) { say(f, "On the live site a link is sent to that address.", "ok"); return Promise.resolve(); } return api("POST", "/api/auth/forgot", { email: v.email }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "If that email has an account, a link is on its way. It works for one hour. Check the spam folder too.", "ok"); }); },
     reset: function (f, v) { var t = (/[?&]token=([0-9a-f]{64})/.exec(location.search) || [])[1]; if (!t) { say(f, "This page needs the link from the email. Ask for a new one below.", "err"); return Promise.resolve(); } return api("POST", "/api/auth/reset", { token: t, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } location.href = "/account"; }); },
