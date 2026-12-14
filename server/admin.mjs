@@ -11,7 +11,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const readCookie = (req) => { const m = /(?:^|;\s*)karasu_admin=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; };
 
-export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus = () => ({ live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null }), feeds, drafts = null, digest = null, reader, mail, backups = null, alerts = null, info, started = Date.now(), runWait = 8000 }) {
+export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus = () => ({ live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null }), feeds, drafts = null, digest = null, daily = null, reader, mail, backups = null, alerts = null, info, started = Date.now(), runWait = 8000 }) {
   const r = express.Router(), sessions = new Map(), tryOk = limiter(8, 15 * 60_000);
   const token = String(env.ADMIN_TOKEN || ""), enabled = token.length >= MIN_TOKEN;
   const setCookie = (req, res, value, seconds) => res.append("Set-Cookie", `${COOKIE}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.secure ? "; Secure" : ""}`);
@@ -62,6 +62,8 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus 
   // ---- the weekly email: where it stands, and a way to send this week's now (once a week, like the schedule) ----
   r.get("/digest", need, (req, res) => res.json(digest ? digest.status() : { off: true }));
   r.post("/digest/send", need, async (req, res) => { if (!digest) return res.status(503).json({ error: "The weekly email is not set up." }); res.json(await digest.sendDigest({ force: req.body.force === true })); });
+  r.get("/daily", need, (req, res) => res.json(daily ? { ...daily.status(), preview: daily.preview() } : { off: true }));
+  r.post("/daily/post", need, async (req, res) => { if (!daily || !daily.on) return res.status(503).json({ error: "The daily post is off. It needs DAILY_POST_ON=1 and DAILY_WEBHOOK_URL in .env." }); res.json(await daily.post({ force: req.body.force === true })); });
 
   r.get("/overview", need, (req, res) => {
     const all = users(), now = Date.now(), week = 7 * 86_400_000, msgs = messages(), keys = keyRows();
@@ -71,7 +73,7 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus 
       watching: { tickers: top("tickers"), points: top("points"), ships: top("ships") },
       ships: shipStatus(),
       keys: { set: keys.filter((k) => k.set).length, total: keys.length },
-      pricing: { PRICE_MONTHLY: Boolean(env.PRICE_MONTHLY), PRICE_YEARLY: Boolean(env.PRICE_YEARLY), CHECKOUT_LINK_MONTHLY: Boolean(env.CHECKOUT_LINK_MONTHLY), CHECKOUT_LINK_YEARLY: Boolean(env.CHECKOUT_LINK_YEARLY) },
+      pricing: { PRICE_MONTHLY: Boolean(env.PRICE_MONTHLY), PRICE_YEARLY: Boolean(env.PRICE_YEARLY), CHECKOUT_LINK_MONTHLY: Boolean(env.CHECKOUT_LINK_MONTHLY), CHECKOUT_LINK_YEARLY: Boolean(env.CHECKOUT_LINK_YEARLY), STRIPE_PRICE_FOUNDING: Boolean(env.STRIPE_PRICE_FOUNDING), PRICE_FOUNDING: Boolean(env.PRICE_FOUNDING), BUNDLE_PRICE: Boolean(env.BUNDLE_PRICE), BUNDLE_URL: Boolean(env.BUNDLE_URL) }, daily: { DAILY_POST_ON: env.DAILY_POST_ON === "1", DAILY_WEBHOOK_URL: Boolean(env.DAILY_WEBHOOK_URL) },
       data: info,
       server: { started, uptime: Math.round((now - started) / 1000), node: process.version, memoryMb: Math.round(process.memoryUsage().rss / 1_048_576) }
     });

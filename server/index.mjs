@@ -18,6 +18,7 @@ import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
 import { startDigest } from "./digest.mjs";
+import { startDaily } from "./daily.mjs";
 import { startDrafts } from "./drafts.mjs";
 import { newest, publicStats, unlock, unlocks } from "./growth.mjs";
 import { publicPoints, publicShips, companyIndex, companyBody, companyTitle, companyDesc, peersOf, pointsFor, directoryBody, letterOf } from "./public.mjs";
@@ -106,6 +107,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.get("/api/stats", (req, res) => res.set("Cache-Control", "public, max-age=60").json(publicStats({ info: { ...data.info, feedRows: data.K.feed }, ships: { view: shipView(), tracked: fleet.ships.size }, liveFeeds: liveFeedIds(), companies: companyCount, drafts: drafts ? drafts.rows() : [] })));
   // The weekly email and the watchlist alerts. Both off until DIGEST_ON=1 or WATCH_ALERTS_ON=1 is in .env.
   const digest = startDigest({ env, store, mail, rows: () => [...(drafts ? drafts.rows() : []), ...data.K.feed], points: () => data.K.points, fleet, stats: () => ({ ships: shipView() === "off" ? 0 : fleet.ships.size, feeds: liveFeedIds().length }), home: env.PUBLIC_URL || "", log, auto: feedOptions.auto !== false });
+  const daily = startDaily({ env, store, points: () => data.K.points, home: env.PUBLIC_URL || "", log, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}) });
   const unsub = (req, res) => {
     const q = { ...req.query, ...(req.body && typeof req.body === "object" ? req.body : {}) }, u = digest.unsubscribe(String(q.u || ""), String(q.t || ""));
     const say = u ? "You will not get the weekly Karasu email any more. You can turn it back on from your account page." : "This link did not work. Sign in and turn the weekly email off from your account page.";
@@ -131,7 +133,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // A file that is there while the server runs and gone after a clean stop. Finding it at start means the last run died.
   const runMark = path.join(dataDir, ".running"); let died = false;
   if (!quiet) { try { died = fs.existsSync(runMark); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(runMark, new Date().toISOString()); } catch { /* a read-only folder is the disk check's business */ } }
-  const cleanStop = () => { digest.stop(); drafts.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
+  const cleanStop = () => { digest.stop(); drafts.stop(); daily.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
   const MINUTE = 60_000, cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   const watch = () => {
     const items = [];
@@ -149,7 +151,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const alerts = startAlerts({ env, log, site: env.PUBLIC_URL || "", auto: !quiet, watch, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.alerts || {}) });
   if (died && alerts.on) alerts.post(`**Karasu restarted after stopping without warning** (${(env.PUBLIC_URL || "Karasu").replace(/^https?:\/\//, "")})\nThe last run did not shut down cleanly: a crash, a kill or the machine going down. It is running again now. \`sudo journalctl -u karasu -n 80\` shows what happened.`).catch(() => {});
 
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, drafts, digest, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, drafts, digest, daily, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
   app.use("/api", authRoutes({ store, env, dataDir, billing, mail, desks: data.K.desks }));
 
   // Everything below this line in /api needs an account.
@@ -341,7 +343,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, digest, fleet, ais, store, feeds, tlog, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
+  return { app, digest, daily, fleet, ais, store, feeds, tlog, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -108,6 +108,7 @@
       up0.textContent = "";
       if (/[?&]paid=1/.test(location.search)) { var ty = document.createElement("p"); ty.style.color = "var(--mute)"; ty.textContent = "Thank you. Your plan switches to paid as soon as Stripe confirms the payment, usually within a few seconds."; up0.appendChild(ty); }
       else {
+        if (cfg.checkout.founding && cfg.founding) { var fb = document.createElement("button"); fb.type = "button"; fb.className = "btn pri sm"; fb.style.marginRight = "10px"; fb.dataset.do = "checkout"; fb.dataset.plan = "founding"; fb.textContent = "Founding price, " + (cfg.founding.price || "for the first members") + " (" + cfg.founding.left + " left)"; up0.appendChild(fb); }
         [["monthly", "priceMonthly"], ["yearly", "priceYearly"]].forEach(function (k) { if (!cfg.checkout[k[0]]) return; var b = document.createElement("button"); b.type = "button"; b.className = "btn pri sm"; b.style.marginRight = "10px"; b.dataset.do = "checkout"; b.dataset.plan = k[0]; var lbl = cfg[k[1]] || k[0]; if (k[0] === "yearly" && cfg[k[1]] && !/year/i.test(lbl)) lbl += " a year"; if (k[0] === "yearly" && twoFree(cfg)) lbl += ", 2 months free"; b.textContent = "Upgrade, " + lbl; up0.appendChild(b); });
         var fine = document.createElement("p"); fine.className = "fine"; fine.textContent = "Payment is taken by Stripe. Cancel any time. A full refund if you ask within 14 days of your first payment."; up0.appendChild(fine);
       }
@@ -120,6 +121,8 @@
   function twoFree(c) { var mo = money(c.priceMonthly), yr = money(c.priceYearly); if (!mo || !yr) return false; var months = 12 - yr / mo; return months >= 1.5 && months < 2.5; }
   function pricing() {
     if (!cfg) return; var p = $("[data-price]"); if (!p) return;
+    var fd = $("[data-founding]"); if (fd && cfg.founding && cfg.founding.price) { fd.textContent = ""; var fbb = document.createElement("b"); fbb.textContent = "Founding price: " + cfg.founding.price; fd.appendChild(fbb); fd.appendChild(document.createTextNode(" for the first " + cfg.founding.limit + " members, kept for as long as you stay. " + cfg.founding.left + " places left.")); fd.hidden = false; }
+    var bd = $("[data-bundle]"); if (bd && cfg.bundle) { bd.textContent = "Want Korvus too? Both for " + cfg.bundle.price + ". "; var ba = document.createElement("a"); ba.href = cfg.bundle.url; ba.textContent = "See the bundle"; bd.appendChild(ba); bd.hidden = false; }
     if (cfg.priceMonthly) { p.textContent = cfg.priceMonthly; var n = $("[data-price-note]"); if (n) n.textContent = (cfg.priceYearly ? "Or " + cfg.priceYearly + " billed yearly" + (twoFree(cfg) ? ", about two months free" : "") + ". " : "") + "Cancel any time. A full refund if you ask within 14 days of your first payment."; var b = $("[data-buy]"); if (b) b.textContent = "Start free, upgrade any time"; }
   }
 

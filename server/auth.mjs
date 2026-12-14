@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { checkPassword, hashPassword } from "./store.mjs";
+/** The Korvus and Karasu bundle line for the pricing card, from BUNDLE_PRICE and BUNDLE_URL. Off unless both are set and the address is https. */
+export const bundleOf = (env) => { const price = String(env.BUNDLE_PRICE || "").trim(), url = String(env.BUNDLE_URL || "").trim(); return price && /^https:\/\/[^\s"<>]+$/.test(url) ? { price, url } : null; };
 
 const COOKIE = "karasu_sid";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -154,7 +156,7 @@ export function authRoutes({ store, env, dataDir, billing, mail, desks = {} }) {
   });
 
   // What the public pages need to know about pricing. Empty until the owner sets it.
-  r.get("/config", (req, res) => res.json({ priceMonthly: env.PRICE_MONTHLY || null, priceYearly: env.PRICE_YEARLY || null, linkMonthly: env.CHECKOUT_LINK_MONTHLY || null, linkYearly: env.CHECKOUT_LINK_YEARLY || null, checkout: billing ? billing.plans() : null, mail: Boolean(mail && mail.on) }));
+  r.get("/config", (req, res) => res.json({ priceMonthly: env.PRICE_MONTHLY || null, priceYearly: env.PRICE_YEARLY || null, linkMonthly: env.CHECKOUT_LINK_MONTHLY || null, linkYearly: env.CHECKOUT_LINK_YEARLY || null, checkout: billing ? billing.plans() : null, founding: billing && billing.founding ? billing.founding() : null, bundle: bundleOf(env), mail: Boolean(mail && mail.on) }));
 
   return r;
 }
