@@ -382,6 +382,44 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
   .top .right .btn.sm{padding:8px 10px;font-size:12.5px;white-space:nowrap}
   .top .right .txt{font-size:14px}
 }
+/* the open map */
+.see-head{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:end;padding-top:48px;padding-bottom:22px}
+.see-head h1{font-size:clamp(28px,3.2vw,42px);margin-top:12px}
+.see-box{position:relative;height:min(72vh,720px);min-height:420px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.see-map{position:absolute;inset:0;background:#15121B}
+.see-bar{position:absolute;left:12px;top:12px;right:64px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+.see-bar>*{pointer-events:auto}
+.see-status{font:500 12px var(--mono);color:var(--gold);background:rgba(6,5,8,.82);border:1px solid var(--rule);padding:6px 10px;border-radius:6px}
+.see-chip{display:inline-flex;align-items:center;gap:7px;font:500 12px var(--mono);color:var(--bone);background:rgba(6,5,8,.82);border:1px solid var(--rule);padding:6px 10px;border-radius:999px;margin-right:6px;cursor:pointer}
+.see-chip[aria-pressed=false]{opacity:.45}
+.see .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.see-card{position:absolute;left:12px;bottom:12px;width:min(380px,calc(100% - 24px));max-height:calc(100% - 70px);overflow:auto;background:rgba(6,5,8,.94);border:1px solid var(--rule2);border-radius:10px;padding:18px 18px 16px}
+.see-card h2{font-size:20px;margin:6px 0 8px}
+.see-card p{color:#C9C6D3;font-size:15px;margin-bottom:10px}
+.see-card .meta{font:500 12px var(--mono);color:var(--mute)}
+.see-detail{font:500 13px var(--mono);color:var(--gold)!important}
+.see-lock{margin-top:12px;padding-top:12px;border-top:1px solid var(--rule)}
+.see-lock .btn{min-height:40px;padding:8px 18px}
+.see-x{position:absolute;right:10px;top:8px;background:none;border:0;color:var(--mute);font-size:22px;cursor:pointer}
+.see-none{padding:40px;color:var(--mute)}
+.see-foot{padding-top:26px;padding-bottom:64px}
+.see-foot p{color:var(--mute);max-width:70ch;margin-bottom:18px}
+@media (max-width:920px){.see-head{grid-template-columns:1fr}.see-box{height:68vh}}
+/* company pages */
+.cp-sym{font:500 .5em var(--mono);color:var(--gold);vertical-align:middle;border:1px solid var(--rule2);border-radius:6px;padding:2px 8px;margin-left:6px}
+.cp .kick a{color:inherit}
+.cp-points{list-style:none;padding:0}
+.cp-points li{padding:18px 0;border-bottom:1px solid var(--rule)}
+.cp-points h3{font-size:18px;margin:4px 0 6px}
+.cp-points .meta{margin:0;font:500 12px var(--mono);color:var(--mute)}
+.lockline{font-size:14.5px;color:var(--mute)!important}
+.cp-peers a,.cp-letters a{display:inline-block;margin:0 8px 8px 0;padding:5px 10px;border:1px solid var(--rule);border-radius:6px;font:500 13px var(--mono);color:var(--bone)}
+.cp-peers a span{color:var(--mute);font-family:inherit}
+.cp-letters a[aria-current]{border-color:var(--pink);color:var(--pink)}
+.cp-dir{list-style:none;padding:0;columns:2;column-gap:32px;margin-top:20px}
+.cp-dir li{break-inside:avoid;padding:7px 0;border-bottom:1px solid var(--rule);display:flex;flex-direction:column}
+.cp-dir li span{font-size:13px;color:var(--dim)}
+@media (max-width:720px){.cp-dir{columns:1}}
 
 </style>
 </head>
@@ -404,6 +442,18 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 <main>
 <div style="background:rgba(9,8,12,.9);border-bottom:1px solid rgba(232,199,127,.16);padding:7px 20px;font:500 12px JetBrains Mono,monospace;color:#E8C77F;text-align:center">Preview of the public pages. Forms run against a stand-in, so nothing is saved. The real pages are served from the Karasu server.</div><div class="pg" data-path="/404" data-title="Page not found | Karasu" hidden>
 <section class="band"><div class="wrap"><p class="kick">404</p><h1 style="margin-top:14px">That page is not on the map.</h1><p class="lede" style="margin:18px 0 26px">The link may be old, or the address may have a typo. Even a crow loses a landmark now and then.</p><div class="cta"><a class="btn pri" href="/">Go to the front page</a><a class="btn" href="/contact">Tell us what you were looking for</a></div></div></section>
+
+</div>
+<div class="pg" data-path="/about" data-title="About Karasu" hidden>
+<div class="legal"><div class="wrap">
+  <p class="kick">About</p>
+  <h1 style="margin-top:14px">Who makes Karasu.</h1>
+  <p>BlackCrownVxJ.LLC builds research tools for traders who want to see the reasons behind a move. Korvus, our first product, is a news and analysis terminal for index futures traders. Karasu is the second: the physical world behind a ticker, on one map.</p>
+<p>Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date.</p>
+<p>Karasu never tells anyone to buy or sell. A read says what the figures show and what would prove it wrong. What you do with that is yours to decide.</p>
+  <p style="margin-top:22px">BlackCrownVxJ.LLC, the makers of Korvus</p>
+  <div class="cta" style="margin-top:28px"><a class="btn pri" href="/see">See the map <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/changelog">What is new</a><a class="btn" href="/contact">Contact</a></div>
+</div></div>
 
 </div>
 <div class="pg" data-path="/account" data-title="Your Karasu account" hidden>
@@ -464,6 +514,16 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
     <div data-adm-view="keys" hidden></div>
   </div></section>
 </div>
+
+</div>
+<div class="pg" data-path="/changelog" data-title="What is new on Karasu" hidden>
+<div class="legal"><div class="wrap">
+  <p class="kick">What is new</p>
+  <h1 style="margin-top:14px">New on the map, newest first.</h1>
+  <p class="lede" style="margin-top:12px">Every entry is a fact with its source and date. The read on each one is in the account.</p>
+  <h2>In the product</h2><ul><li><b>Dec 14th</b>: The map is open without an account at /see, with live ships and every data point's facts.</li><li><b>Dec 14th</b>: Every listed company has its own page, with the data points tied to it.</li><li><b>Dec 14th</b>: Free accounts can open 3 full reads a week.</li><li><b>Dec 14th</b>: A weekly email with the week's new data points, and alerts on your watchlist for paid accounts.</li></ul><h2>On the map</h2><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 20th</h3><ul><li>Feedyards take in the fewest cattle for any October since 1996 <span style="color:var(--dim)">Livestock</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 19th</h3><ul><li>Walmart lifts its outlook as US online sales grow 23% <span style="color:var(--dim)">Goods</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 17th</h3><ul><li>Port of Savannah handles 565,366 container units in October, up 25% <span style="color:var(--dim)">Goods</span></li><li>Port of Long Beach posts its second-busiest October: 937,715 container units <span style="color:var(--dim)">Goods</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 16th</h3><ul><li>Tyson's beef unit loses $171M in the quarter as cattle stay scarce <span style="color:var(--dim)">Livestock</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 2026</h3><ul><li>Singapore fuel sales hit a 2026 high with ship fuel at twice last year's price <span style="color:var(--dim)">Goods</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 12th</h3><ul><li>Port of Los Angeles posts its busiest October on record: 1,026,872 container units <span style="color:var(--dim)">Goods</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 9th</h3><ul><li>Brazil's beef exports fall 35.5% as China's quota bites, while sales to the US nearly triple <span style="color:var(--dim)">Livestock</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 5th</h3><ul><li>Suez Canal logs 1,490 ships in October, its busiest month since the Red Sea crisis began <span style="color:var(--dim)">Goods</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Nov 1st</h3><ul><li>OPEC+ core members hold output steady through December <span style="color:var(--dim)">Energy</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Oct 30th</h3><ul><li>ExxonMobil runs its Gulf Coast refineries flat out as fuel margins widen <span style="color:var(--dim)">Energy</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Oct 29th</h3><ul><li>Cheniere exports a record 188 cargoes of liquefied gas in a quarter <span style="color:var(--dim)">Energy</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Oct 28th</h3><ul><li>FedEx revenue rises 12% and the company lifts its outlook <span style="color:var(--dim)">Goods</span></li><li>Pilgrim's Pride profit halves as too much chicken reaches the market <span style="color:var(--dim)">Livestock</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Oct 27th</h3><ul><li>Smithfield's fresh pork unit swings to an $89M loss on falling hog prices <span style="color:var(--dim)">Livestock</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Oct 26th</h3><ul><li>A third border crossing reopens to Mexican cattle <span style="color:var(--dim)">Livestock</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Oct 22nd</h3><ul><li>Union Pacific intermodal volume rises 11% in the third quarter <span style="color:var(--dim)">Goods</span></li><li>Panama Canal ends its year with 13,951 transits, up 4.1% <span style="color:var(--dim)">Goods</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Oct 2026</h3><ul><li>Rotterdam cargo edges up 0.9% while container relays drop 20% <span style="color:var(--dim)">Goods</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Sep 29th</h3><ul><li>Boeing wins $2.38B for 22 more F-15EX fighters <span style="color:var(--dim)">Contracts</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Sep 28th</h3><ul><li>Raytheon wins a $20.7B Air Force missile contract <span style="color:var(--dim)">Contracts</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Sep 18th</h3><ul><li>Sikorsky receives $234.5M for Black Hawk helicopters <span style="color:var(--dim)">Contracts</span></li></ul><h3 style="margin-top:22px;font:500 13px var(--mono);color:var(--gold)">Sep 2026</h3><ul><li>Huntington Ingalls is awarded a $5.10B Navy carrier overhaul <span style="color:var(--dim)">Contracts</span></li></ul>
+  <div class="cta" style="margin-top:28px"><a class="btn pri" href="/signup">Create free account <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/see">See the map</a></div>
+</div></div>
 
 </div>
 <div class="pg" data-path="/contact" data-title="Contact Karasu" hidden>
@@ -752,6 +812,28 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
     <p class="alt">Link expired? <a href="/forgot">Ask for a new one</a>.</p>
   </div>
 </div>
+
+</div>
+<div class="pg" data-path="/see" data-title="See the Karasu map: ships and data points, live · Karasu" hidden>
+<section class="see">
+  <div class="see-head wrap">
+    <div><p class="kick">The map, open</p><h1>What moved in the real world, on one map.</h1></div>
+    <p class="lede">Ships at sea right now and 43 data points, each with its source and date. Click a point to see what was seen. The read on it, and the companies it touches, are in the free account.</p>
+  </div>
+  <div class="see-box">
+    <div id="see-map" class="see-map" role="application" aria-label="Map of ships and data points"></div>
+    <div class="see-bar" role="group" aria-label="Show on the map">
+      <span class="see-status" id="see-status">Loading the map</span>
+      <span id="see-chips"></span>
+    </div>
+    <aside class="see-card" id="see-card" hidden aria-live="polite"></aside>
+    <noscript><p class="see-none">The map needs JavaScript. The full list of data points is in the free account.</p></noscript>
+  </div>
+  <div class="wrap see-foot">
+    <p>Ship positions here are rounded and thinned. In the terminal you can open any ship, follow it, see its flag and destination, and count traffic at ports and canals.</p>
+    <div class="cta"><a class="btn pri" href="/signup?next=/map">Open the full map free <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/companies">Browse companies</a></div>
+  </div>
+</section>
 
 </div>
 <div class="pg" data-path="/signup" data-title="Create a Karasu account" hidden>

@@ -18,6 +18,7 @@ import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
 import { newest, publicStats } from "./growth.mjs";
+import { publicPoints, publicShips, companyIndex, companyBody, companyTitle, companyDesc, peersOf, pointsFor, directoryBody, letterOf } from "./public.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -100,6 +101,16 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const companyCount = (() => { try { return JSON.parse(fs.readFileSync(path.join(appDir, "companies.json"), "utf8")).rows.length; } catch { return 0; } })();
   const liveFeedIds = () => { const live = feeds.status().filter((f) => f.on && f.ok && (Array.isArray(f.readings) ? f.readings.length : f.readings)).map((f) => f.id); if (shipView() === "live") live.push("ships"); if (filings.status().tickers) live.push("sec"); return live; };
   app.get("/api/stats", (req, res) => res.set("Cache-Control", "public, max-age=60").json(publicStats({ info: { ...data.info, feedRows: data.K.feed }, ships: { view: shipView(), tracked: fleet.ships.size }, liveFeeds: liveFeedIds(), companies: companyCount, drafts: drafts ? drafts.rows() : [] })));
+  // The open map at /see: data points with their facts (no reads) and a thinned, rounded picture of the ships. No account needed.
+  const openPoints = publicPoints(data.K);
+  app.get("/api/public/points", (req, res) => res.set("Cache-Control", "public, max-age=300").json(openPoints));
+  let openShips = null, openShipsAt = 0;
+  app.get("/api/public/ships", (req, res) => {
+    const view = shipView(), now = Date.now();
+    if (view === "off") return res.set("Cache-Control", "public, max-age=60").json({ live: false, ships: [], total: 0 });
+    if (!openShips || now - openShipsAt > 60_000) { openShips = { live: view === "live", ...publicShips(fleet.ships.values(), { now: fleet.lastAt || now }) }; openShipsAt = now; }
+    res.set("Cache-Control", "public, max-age=60").json(openShips);
+  });
   // Stripe signs the exact bytes it sends, so this route takes the body raw and sits ahead of everything that parses JSON.
   app.post("/api/stripe/webhook", express.raw({ type: () => true, limit: "1mb" }), billing.webhook);
   // ---- copies of what cannot be rebuilt, and a word to the owner when something breaks ----
@@ -215,6 +226,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   // The terminal and the account page are for signed-in people. Everyone else goes to the login page.
   const gate = (req, res, next) => { req.user = signedIn(req); return req.user ? next() : res.redirect(302, "/login?next=" + encodeURIComponent(req.originalUrl)); };
+  // The base map style holds no data, so the open map at /see can use it without an account.
+  app.get("/app/basemap.js", (req, res) => res.set("Cache-Control", "public, max-age=300").type("text/javascript").sendFile(path.join(appDir, "basemap.js")));
   app.use("/app", gate);
   // The free plan gets the facts. Reads, checks and ties are left out on the server, not hidden in the page.
   app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send(req.user.plan === "paid" ? data.paid : data.free));
@@ -239,7 +252,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // (canonical link, preview image) are added here from PUBLIC_URL. A legal page that still has a blank in it is kept
   // out of search results and out of the sitemap until the blank is filled.
   const origin = /^https?:\/\//.test(env.PUBLIC_URL || "") ? env.PUBLIC_URL.replace(/\/+$/, "") : "";
-  const PUBLIC_PAGES = { "/": "index.html", "/signup": "signup.html", "/login": "login.html", "/contact": "contact.html", "/terms": "terms.html", "/privacy": "privacy.html", "/disclosure": "disclosure.html" };
+  const PUBLIC_PAGES = { "/": "index.html", "/see": "see.html", "/about": "about.html", "/changelog": "changelog.html", "/signup": "signup.html", "/login": "login.html", "/contact": "contact.html", "/terms": "terms.html", "/privacy": "privacy.html", "/disclosure": "disclosure.html" };
   const attr = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const shared = {};
   for (const [route, file] of Object.entries(PUBLIC_PAGES)) {
@@ -256,11 +269,41 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
     const page = shared[req.path === "/index.html" ? "/" : req.path.replace(/\.html$/, "")];
     res.set("Cache-Control", "public, max-age=300").type("html").send(page.html);
   });
+  // ---- a public page for every listed company ----
+  // Built on request from the company list and the map's facts, in the site's own frame. Only companies with something on the map,
+  // or results in the terminal, are offered to search engines; the rest are open to people but marked noindex, so thin pages stay out.
+  let firms = null, firmsAt = 0;
+  const firmList = () => {
+    if (firms && Date.now() - firmsAt < 3600_000) return firms;
+    for (const f of [path.join(dataDir, "companies.json"), path.join(appDir, "companies.json")]) { try { firms = companyIndex(JSON.parse(fs.readFileSync(f, "utf8"))); firmsAt = Date.now(); return firms; } catch {} }
+    return (firms = new Map());
+  };
+  const indexable = (c) => pointsFor(data.K, c.sym).length > 0 || Boolean(data.K.tickers[c.sym]);
+  let shell = null;
+  const frame = (title, desc, body, { route, noindex = false } = {}) => {
+    shell = shell || (() => { try { return fs.readFileSync(path.join(web, "_shell.html"), "utf8"); } catch { return "<!doctype html><title>Karasu</title><!--KARASU_BODY-->"; } })();
+    const tags = [noindex ? '<meta name="robots" content="noindex">' : "", origin ? `<link rel="canonical" href="${origin}${route}">` : "", '<meta property="og:type" content="website">', '<meta property="og:site_name" content="Karasu">', `<meta property="og:title" content="${attr(title)}">`, `<meta property="og:description" content="${attr(desc)}">`, origin ? `<meta property="og:url" content="${origin}${route}">` : "", origin ? `<meta property="og:image" content="${origin}/img/og.jpg">` : "", '<meta name="twitter:card" content="summary_large_image">'].filter(Boolean).join("\n");
+    return shell.replace(/<title>[^<]*<\/title>/, () => `<title>${attr(title)}</title>\n${tags}`).replace(/<meta name="description" content="[^"]*">/, () => `<meta name="description" content="${attr(desc)}">`).replace("<!--KARASU_BODY-->", () => body);
+  };
+  app.get(["/_shell", "/_shell.html"], (req, res) => res.status(404).sendFile(path.join(web, "404.html")));
+  app.get("/company/:sym", (req, res, next) => {
+    const sym = String(req.params.sym || "").toUpperCase(), all = firmList(), c = all.get(sym);
+    if (!c) return next();
+    if (req.params.sym !== sym) return res.redirect(301, "/company/" + encodeURIComponent(sym));
+    res.set("Cache-Control", "public, max-age=600").type("html").send(frame(companyTitle(c), companyDesc(c, data.K), companyBody(c, data.K, { peers: peersOf(c, all) }), { route: "/company/" + encodeURIComponent(sym), noindex: !indexable(c) }));
+  });
+  app.get(["/companies", "/companies/:letter"], (req, res, next) => {
+    const letter = req.params.letter ? letterOf(req.params.letter) : ""; if (letter === null) return next();
+    const route = req.params.letter ? "/companies/" + req.params.letter : "/companies";
+    res.set("Cache-Control", "public, max-age=3600").type("html").send(frame(letter ? `Companies starting with ${letter} · Karasu` : "Every US-listed company on Karasu", "Every US-listed company on Karasu, each with its own page: the facts and the real-world data points tied to it.", directoryBody(firmList(), letter), { route }));
+  });
   app.get("/robots.txt", (req, res) => res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(
-    ["User-agent: *", "Allow: /", "Disallow: /app/", "Disallow: /map", "Disallow: /tickers", "Disallow: /futures", "Disallow: /desks", "Disallow: /sources", "Disallow: /profile", "Disallow: /api/", "Disallow: /admin", "Disallow: /account", "Disallow: /forgot", "Disallow: /reset", ...(origin ? ["", `Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n"));
+    ["User-agent: *", "Allow: /", "Disallow: /app/", "Disallow: /map", "Disallow: /tickers", "Disallow: /futures", "Disallow: /desks", "Disallow: /sources", "Disallow: /profile", "Disallow: /api/", "Disallow: /admin", "Disallow: /account", "Disallow: /forgot", "Disallow: /reset", "Disallow: /_shell", ...(origin ? ["", `Sitemap: ${origin}/sitemap.xml`] : [])].join("\n") + "\n"));
   app.get("/sitemap.xml", (req, res) => {
     if (!origin) return res.status(404).type("text/plain").send("Set PUBLIC_URL to publish a sitemap.");
-    const urls = Object.keys(shared).filter((r) => !shared[r].draft && r !== "/login").map((r) => `  <url><loc>${origin}${r === "/" ? "/" : r}</loc></url>`).join("\n");
+    const pages = Object.keys(shared).filter((r) => !shared[r].draft && r !== "/login").map((r) => (r === "/" ? "/" : r));
+    const cos = [...firmList().values()].filter(indexable).map((c) => "/company/" + encodeURIComponent(c.sym));
+    const urls = [...pages, "/companies", ...cos].map((r) => `  <url><loc>${origin}${r}</loc></url>`).join("\n");
     res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
   });
   app.get(["/forgot", "/reset", "/forgot.html", "/reset.html"], (req, res, next) => { res.set("X-Robots-Tag", "noindex"); next(); });

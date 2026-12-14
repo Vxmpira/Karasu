@@ -1,0 +1,20 @@
+<!--{"file":"see.html","path":"/see","title":"See the Karasu map: ships and data points, live · Karasu","desc":"The Karasu map, open without an account. Live ship traffic and real-world data points, each with its source and date.","js":"see.js","head":"<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css\" integrity=\"sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK\" crossorigin=\"anonymous\">\n<script src=\"https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js\" integrity=\"sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL\" crossorigin=\"anonymous\"></script>\n<script src=\"/app/basemap.js\"></script>"}-->
+<section class="see">
+  <div class="see-head wrap">
+    <div><p class="kick">The map, open</p><h1>What moved in the real world, on one map.</h1></div>
+    <p class="lede">Ships at sea right now and {{points}} data points, each with its source and date. Click a point to see what was seen. The read on it, and the companies it touches, are in the free account.</p>
+  </div>
+  <div class="see-box">
+    <div id="see-map" class="see-map" role="application" aria-label="Map of ships and data points"></div>
+    <div class="see-bar" role="group" aria-label="Show on the map">
+      <span class="see-status" id="see-status">Loading the map</span>
+      <span id="see-chips"></span>
+    </div>
+    <aside class="see-card" id="see-card" hidden aria-live="polite"></aside>
+    <noscript><p class="see-none">The map needs JavaScript. The full list of data points is in the free account.</p></noscript>
+  </div>
+  <div class="wrap see-foot">
+    <p>Ship positions here are rounded and thinned. In the terminal you can open any ship, follow it, see its flag and destination, and count traffic at ports and canals.</p>
+    <div class="cta"><a class="btn pri" href="/signup?next=/map">Open the full map free <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/companies">Browse companies</a></div>
+  </div>
+</section>
