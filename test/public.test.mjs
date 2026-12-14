@@ -19,7 +19,9 @@ test("link previews and the sitemap use the site's real address, and the finishe
     const pv = (await c.get("/privacy")).text; assert.match(pv, /keep these logs for 14 days/); assert.match(pv, /removed within 30 days\. Contact messages are kept for 12 months and then deleted/);
     const robots = await c.get("/robots.txt"); for (const off of ["/app/", "/map", "/tickers", "/futures", "/desks", "/sources", "/profile", "/api/", "/admin"]) assert.ok(robots.text.includes("Disallow: " + off + "\n"), off); assert.match(robots.text, /Sitemap: https:\/\/karasu\.example\.com\/sitemap\.xml/);
     const map = (await c.get("/sitemap.xml")).text, locs = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace("https://karasu.example.com", ""));
-    assert.deepEqual(locs, ["/", "/signup", "/contact", "/terms", "/privacy", "/disclosure"]);
+    assert.deepEqual(locs.slice(0, 10), ["/", "/see", "/about", "/changelog", "/signup", "/contact", "/terms", "/privacy", "/disclosure", "/companies"]);
+    assert.ok(locs.includes("/company/WMT") && locs.includes("/company/PLTR"), "companies with something on the map are in the sitemap");
+    assert.ok(locs.length < 200, "companies with nothing on the map stay out of the sitemap: " + locs.length);
     assert.equal((await c.get("/forgot")).headers.get("x-robots-tag"), "noindex"); assert.equal((await c.get("/admin")).headers.get("x-robots-tag"), "noindex");
     for (const f of ["/img/og.jpg", "/img/favicon.svg"]) assert.equal((await c.get(f)).status, 200, f);
     assert.match(home.text, /<link rel="icon" href="\/img\/favicon\.svg"/);
@@ -86,4 +88,22 @@ test("everything shown names a source of its own, and the Energy desk holds no t
   const e = K.desks.energy; assert.deepEqual([e.kpis, e.brent, e.range, e.positioning, e.drivers], [[], [], null, null, []]);
   assert.ok(!/\d/.test(e.read.text + e.checks.join(" ")), "the typed read and checks carry no figure");
   assert.equal(K.tickers["/BZ"].kpis, undefined);
+});
+
+test("the open map and the company pages show facts to anyone, and keep the read for accounts", async () => {
+  const s = await boot({ PUBLIC_URL: "https://karasu.example.com/" }); const c = s.client();
+  try {
+    const see = await c.get("/see"); assert.equal(see.status, 200); assert.match(see.text, /id="see-map"/); assert.match(see.text, /<link rel="canonical" href="https:\/\/karasu\.example\.com\/see">/);
+    assert.equal((await c.get("/app/basemap.js")).status, 200, "the map style is open"); assert.equal((await c.get("/app/data.js")).status, 302, "the terminal's data is not");
+    const pts = (await c.get("/api/public/points")).json; assert.ok(pts.points.length > 40);
+    for (const p of pts.points) for (const k of ["read", "readLabel", "tone", "horizon", "checks", "tied", "corr"]) assert.ok(!(k in p), p.id + " leaks " + k);
+    assert.deepEqual((await c.get("/api/public/ships")).json.ships, [], "no ships before the feed runs");
+    const wmt = await c.get("/company/WMT"); assert.equal(wmt.status, 200); assert.match(wmt.text, /Walmart/); assert.ok(!/name="robots"/.test(wmt.text), "a company on the map is indexed");
+    assert.ok(!/Good for shippers|Faster and cheaper ocean freight/.test(wmt.text), "no read and no tie note on the public page");
+    assert.equal((await c.get("/company/wmt")).status, 301);
+    assert.equal((await c.get("/company/NOPE123")).status, 404);
+    assert.equal((await c.get("/companies")).status, 200); assert.match((await c.get("/companies/w")).text, /Companies starting with W/);
+    assert.equal((await c.get("/_shell")).status, 404);
+    for (const p of ["/about", "/changelog"]) assert.equal((await c.get(p)).status, 200, p);
+  } finally { s.close(); }
 });

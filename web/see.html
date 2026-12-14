@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>See the Karasu map: ships and data points, live · Karasu</title>
+<meta name="description" content="The Karasu map, open without an account. Live ship traffic and real-world data points, each with its source and date.">
+<meta name="theme-color" content="#08070B">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
+<script src="/app/basemap.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body data-stone="hush">
+<div class="stone" aria-hidden="true"><canvas></canvas></div>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/" aria-label="Karasu by BlackCrown, home">
+    <svg aria-hidden="true" width="40" height="36" viewBox="0 0 36 32" fill="none" stroke="#FF3FA4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M35 10 L28 7 L24 4 L18.5 8.5 L2 24 L22 21.5 L26 14.5 L28 12.5 Z"></path><path d="M7 28.5 L28 28.5"></path></svg>
+    <span><b>Karasu</b><i>BY BLACKCROWN</i></span>
+  </a>
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav"><span></span><span></span><span></span></button>
+  <nav class="nav" id="site-nav" aria-label="Site"><a href="/see">See the map</a><a href="/#read">How it reads</a><a href="/#product">What is inside</a><a href="/#pricing">Pricing</a><a href="/changelog">What is new</a><a href="/contact">Contact</a></nav>
+  <div class="right">
+    <a class="txt when-out" href="/login">Log in</a>
+    <a class="btn pri sm when-out" href="/signup">Create account</a>
+    <a class="txt when-in" href="/account">Account</a>
+    <a class="btn pri sm when-in" href="/map">Open the terminal</a>
+  </div>
+</div></header>
+<main>
+<section class="see">
+  <div class="see-head wrap">
+    <div><p class="kick">The map, open</p><h1>What moved in the real world, on one map.</h1></div>
+    <p class="lede">Ships at sea right now and 43 data points, each with its source and date. Click a point to see what was seen. The read on it, and the companies it touches, are in the free account.</p>
+  </div>
+  <div class="see-box">
+    <div id="see-map" class="see-map" role="application" aria-label="Map of ships and data points"></div>
+    <div class="see-bar" role="group" aria-label="Show on the map">
+      <span class="see-status" id="see-status">Loading the map</span>
+      <span id="see-chips"></span>
+    </div>
+    <aside class="see-card" id="see-card" hidden aria-live="polite"></aside>
+    <noscript><p class="see-none">The map needs JavaScript. The full list of data points is in the free account.</p></noscript>
+  </div>
+  <div class="wrap see-foot">
+    <p>Ship positions here are rounded and thinned. In the terminal you can open any ship, follow it, see its flag and destination, and count traffic at ports and canals.</p>
+    <div class="cta"><a class="btn pri" href="/signup?next=/map">Open the full map free <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/companies">Browse companies</a></div>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><div class="wrap">
+  <div><p>Karasu is a research tool made by BlackCrownVxJ.LLC. Nothing on this site or in the terminal is investment advice.</p><p style="margin-top:12px">&copy; 2026 BlackCrownVxJ.LLC</p><p class="sig">Karasu is Japanese for crow. Crows notice things.</p></div>
+  <div><h3>Product</h3><a href="/see">See the map</a><a href="/#read">How it reads</a><a href="/#pricing">Pricing</a><a href="/companies">Companies</a><a href="/changelog">What is new</a><a href="/signup">Create account</a></div>
+  <div><h3>Company</h3><a href="/about">About</a><a href="/contact">Contact</a><a href="https://blackcrownvxj.com">BlackCrown</a><a href="https://korvus.industries">Korvus</a></div>
+  <div><h3>Legal</h3><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a><a href="/disclosure">Disclosure</a></div>
+</div></footer>
+<script src="/site.js"></script>
+<script src="/see.js"></script>
+<script src="/stone.js"></script>
+</body>
+</html>

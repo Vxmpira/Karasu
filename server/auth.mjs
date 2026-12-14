@@ -1,9 +1,12 @@
 // Sign up, log in, the account itself, the watchlist and the contact form.
+import { DESK_CHOICES, seedWatch } from "./growth.mjs";
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { checkPassword, hashPassword } from "./store.mjs";
+/** The Korvus and Karasu bundle line for the pricing card, from BUNDLE_PRICE and BUNDLE_URL. Off unless both are set and the address is https. */
+export const bundleOf = (env) => { const price = String(env.BUNDLE_PRICE || "").trim(), url = String(env.BUNDLE_URL || "").trim(); return price && /^https:\/\/[^\s"<>]+$/.test(url) ? { price, url } : null; };
 
 const COOKIE = "karasu_sid";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -29,7 +32,7 @@ export function guardWrites(req, res, next) {
   next();
 }
 
-export function authRoutes({ store, env, dataDir, billing, mail }) {
+export function authRoutes({ store, env, dataDir, billing, mail, desks = {} }) {
   const r = express.Router();
   const loginOk = limiter(10, 10 * 60_000), signupOk = limiter(6, 60 * 60_000), contactOk = limiter(5, 60 * 60_000);
   const forgotIp = limiter(8, 60 * 60_000), forgotWho = limiter(3, 60 * 60_000), resendOk = limiter(3, 60 * 60_000), resetOk = limiter(10, 60 * 60_000);
@@ -44,7 +47,7 @@ export function authRoutes({ store, env, dataDir, billing, mail }) {
   r.use(guardWrites);
   r.use((req, res, next) => { req.token = readCookie(req); req.user = store.userFor(req.token); next(); });
   const isOwner = (u) => Boolean(store.owners && store.owners.has(u.email));
-  const publicUser = (u) => { if (isOwner(u) && u.plan !== "paid") { u.plan = "paid"; store.save(); } return { ...baseUser(u), verified: Boolean(u.verified), ...(isOwner(u) ? { owner: true } : {}) }; };
+  const publicUser = (u) => { if (isOwner(u) && u.plan !== "paid") { u.plan = "paid"; store.save(); } return { ...baseUser(u), ...(u.desk ? { desk: u.desk } : {}), verified: Boolean(u.verified), digest: u.digest === undefined ? env.DIGEST_DEFAULT !== "0" : Boolean(u.digest), alerts: u.alerts !== false, ...(isOwner(u) ? { owner: true } : {}) }; };
   const need = (req, res, next) => (req.user ? next() : res.status(401).json({ error: "Log in first." }));
 
   r.post("/auth/signup", async (req, res) => {
@@ -56,6 +59,9 @@ export function authRoutes({ store, env, dataDir, billing, mail }) {
     if (req.body.agree !== true) return res.status(400).json({ error: "You need to accept the terms to create an account.", field: "agree" });
     if (store.byEmail(email)) return res.status(409).json({ error: "An account with that email already exists. Log in instead.", field: "email" });
     const user = await store.createUser({ email, name, password });
+    // the desk picked at sign-up: kept on the account, and its main tickers start the watchlist so the terminal opens on something
+    const desk = typeof req.body.desk === "string" && DESK_CHOICES[req.body.desk] ? req.body.desk : null;
+    if (desk) { user.desk = desk; user.watch.tickers = seedWatch(desk, desks); store.save(); }
     setCookie(req, res, store.openSession(user.id), store.sessionMs);
     sendVerify(user, req).catch(() => {}); // the account works at once; the link only confirms the address
     res.status(201).json({ user: publicUser(user) });
@@ -110,8 +116,17 @@ export function authRoutes({ store, env, dataDir, billing, mail }) {
 
   r.post("/auth/logout", (req, res) => { store.closeSession(req.token); setCookie(req, res, "0".repeat(64), 0); res.json({ ok: true }); });
 
+  // The same as /me for a signed-in account, and a plain "nobody" for everyone else. The public pages ask this one, so a visitor
+  // who is not signed in gets a 200 and the browser logs no failed request on every page.
+  r.get("/session", (req, res) => { const u = req.user; res.set("Cache-Control", "no-store").json(u ? { user: { ...publicUser(u), devices: store.sessionCount(u.id) }, watch: u.watch } : { user: null }); });
   r.get("/me", need, (req, res) => res.set("Cache-Control", "no-store").json({ user: { ...publicUser(req.user), devices: store.sessionCount(req.user.id) }, watch: req.user.watch }));
-  r.patch("/me", need, (req, res) => { req.user.name = clean(req.body.name, 80); store.save(); res.json({ user: publicUser(req.user) }); });
+  // name, and the two email settings: the weekly email (digest) and watchlist alerts. Only what is sent is changed.
+  r.patch("/me", need, (req, res) => {
+    const b = req.body || {};
+    if ("name" in b) req.user.name = clean(b.name, 80);
+    for (const k of ["digest", "alerts"]) if (typeof b[k] === "boolean") req.user[k] = b[k];
+    store.save(); res.json({ user: publicUser(req.user) });
+  });
   r.post("/me/signout-others", need, (req, res) => { store.closeOthers(req.user.id, req.token); store.save(); res.json({ ok: true, devices: store.sessionCount(req.user.id) }); });
   r.post("/me/password", need, async (req, res) => {
     const next = String(req.body.next ?? "");
@@ -141,7 +156,7 @@ export function authRoutes({ store, env, dataDir, billing, mail }) {
   });
 
   // What the public pages need to know about pricing. Empty until the owner sets it.
-  r.get("/config", (req, res) => res.json({ priceMonthly: env.PRICE_MONTHLY || null, priceYearly: env.PRICE_YEARLY || null, linkMonthly: env.CHECKOUT_LINK_MONTHLY || null, linkYearly: env.CHECKOUT_LINK_YEARLY || null, checkout: billing ? billing.plans() : null, mail: Boolean(mail && mail.on) }));
+  r.get("/config", (req, res) => res.json({ priceMonthly: env.PRICE_MONTHLY || null, priceYearly: env.PRICE_YEARLY || null, linkMonthly: env.CHECKOUT_LINK_MONTHLY || null, linkYearly: env.CHECKOUT_LINK_YEARLY || null, checkout: billing ? billing.plans() : null, founding: billing && billing.founding ? billing.founding() : null, bundle: bundleOf(env), mail: Boolean(mail && mail.on) }));
 
   return r;
 }

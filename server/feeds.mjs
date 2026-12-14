@@ -330,7 +330,7 @@ const nass = {
 /* ---------- Korvus, BlackCrown's futures terminal: the CME futures tape it already carries. Off until KORVUS_URL is set.
  * With KORVUS_KEY the keyed route hands over both boards in one call. Paid accounts are sent the live board and free
  * accounts the delayed one, the same split Korvus makes for its own members. Without the key only the delayed board is read. */
-const TAPE = [["MES", "S&P 500 futures", 2, "macro"], ["MNQ", "Nasdaq 100 futures", 2, "macro"], ["MYM", "Dow futures", 0, "macro"], ["M2K", "Russell 2000 futures", 1, "macro"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "metals"], ["ZN", "10-year Treasury note futures", 3, "macro"], ["6E", "Euro futures", 4, "macro"],
+const TAPE = [["MES", "S&P 500 futures", 2, "macro", "/ES"], ["MNQ", "Nasdaq 100 futures", 2, "macro", "/NQ"], ["MYM", "Dow futures", 0, "macro", "/YM"], ["M2K", "Russell 2000 futures", 1, "macro", "/RTY"], ["CL", "WTI crude futures", 2, "energy", "/CL"], ["GC", "Gold futures", 1, "metals"], ["ZN", "10-year Treasury note futures", 3, "macro", "/ZN"], ["6E", "Euro futures", 4, "macro"],
   // Carried by Korvus for Karasu's own desks. Until Korvus has them on its feed they are simply listed as having no price.
   ["BZ", "Brent crude futures", 2, "energy", "/BZ"], ["NG", "Natural gas futures", 3, "energy", "/NG"], ["LE", "Live cattle futures", 3, "livestock", "/LE"], ["GF", "Feeder cattle futures", 3, "livestock", "/GF"], ["HE", "Lean hog futures", 3, "livestock", "/HE"],
   // Shown once Korvus streams them: add SI,HG,ZC,ZS,ZW to DATABENTO_EXTRA_ROOTS on the Korvus box.

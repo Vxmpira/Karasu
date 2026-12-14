@@ -1,0 +1,9 @@
+{
+  "note": "Markets move on things you can see: a ship that stops, a feedyard that empties, a contract that lands. That information is public, but it is spread across agencies, ports and filings, and few people read it in time. Karasu gathers it on one map, says what it likely means, and always shows how to check it. It is built for people who would rather check a claim than take it on trust.",
+  "sig": "BlackCrownVxJ.LLC, the makers of Korvus",
+  "about": [
+    "BlackCrownVxJ.LLC builds research tools for traders who want to see the reasons behind a move. Korvus, our first product, is a news and analysis terminal for index futures traders. Karasu is the second: the physical world behind a ticker, on one map.",
+    "Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date.",
+    "Karasu never tells anyone to buy or sell. A read says what the figures show and what would prove it wrong. What you do with that is yours to decide."
+  ]
+}

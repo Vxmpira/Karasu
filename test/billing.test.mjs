@@ -27,7 +27,8 @@ test("an account upgrades through Stripe, and only Stripe's signed word makes it
   const s = await boot(ENV, { feedOptions: { auto: false, fetchFn: fake([]) } });
   try {
     const c = s.client(); await c.post("/api/auth/signup", account(1)); const me = s.store.byEmail("trader1@example.com");
-    assert.deepEqual((await c.get("/api/config")).json.checkout, { monthly: true, yearly: true });
+    assert.deepEqual((await c.get("/api/config")).json.checkout, { monthly: true, yearly: true, founding: false });
+    assert.equal((await c.get("/api/config")).json.founding, null, "no founding price unless it is set up");
     assert.equal((await s.client().post("/api/billing/checkout", { plan: "monthly" })).status, 401, "signed-out visitors cannot start a checkout");
     const view = (await c.get("/api/billing")).json;
     assert.deepEqual([view.on, view.plan, view.billing], [true, "free", null]);
@@ -85,4 +86,21 @@ test("an owner account stays paid whatever Stripe says, and billing is off witho
     const body = event("checkout.session.completed", { mode: "subscription" });
     assert.equal((await hook(off, body)).status, 503);
   } finally { off.close(); }
+});
+
+test("the founding price: open only while places are left, and each founding payment takes a place", async () => {
+  const s = await boot({ ...ENV, STRIPE_PRICE_FOUNDING: "price_found_1", PRICE_FOUNDING: "$14.99 a month", FOUNDING_LIMIT: "1", BUNDLE_PRICE: "$39.99 a month", BUNDLE_URL: "https://korvus.test/bundle" }, { feedOptions: { auto: false, fetchFn: fake([]) } });
+  try {
+    const c = s.client(); await c.post("/api/auth/signup", account(3)); const me = s.store.byEmail("trader3@example.com");
+    const cfg = (await c.get("/api/config")).json;
+    assert.deepEqual([cfg.checkout.founding, cfg.founding], [true, { price: "$14.99 a month", left: 1, limit: 1 }]);
+    assert.deepEqual(cfg.bundle, { price: "$39.99 a month", url: "https://korvus.test/bundle" });
+    assert.match((await c.post("/api/billing/checkout", { plan: "founding" })).json.url, /price=price_found_1/);
+    await hook(s, JSON.stringify({ id: "evt_found_1", type: "checkout.session.completed", created: Math.floor(Date.now() / 1000), data: { object: { mode: "subscription", client_reference_id: me.id, customer: "cus_f", subscription: "sub_f", metadata: { karasu_user: me.id, karasu_plan: "founding" } } } }));
+    assert.equal(me.billing.founding, true);
+    const after = (await s.client().get("/api/config")).json;
+    assert.deepEqual([after.checkout.founding, after.founding], [false, null], "the last place is taken, so the offer closes");
+    const c2 = s.client(); await c2.post("/api/auth/signup", account(4));
+    assert.equal((await c2.post("/api/billing/checkout", { plan: "founding" })).status, 400);
+  } finally { await s.close(); }
 });

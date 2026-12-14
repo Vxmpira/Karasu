@@ -653,9 +653,24 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     return '<div class="ties">' + head + (rest.length ? "<details><summary>Show " + rest.length + " more tickers</summary>" + rest.map(tieRow).join("") + "</details>" : "") + "</div>";
   }
   function pointRow(id, sub) { var p = byId[id]; if (!p || !p.hot) return ""; return '<button type="button" class="rowbtn" data-point="' + p.id + '">' + glyph(p.layer, p.hot) + "<span><b>" + esc(p.name) + "</b><small>" + esc(sub || p.detail) + "</small></span></button>"; }
-  function lockHTML() {
-    return '<div class="lock"><span class="kick">On the paid plan</span><ul><li>The read: direction, weight and time horizon</li><li>How to check it yourself</li><li>Tied tickers and what it means for each</li><li>Correlated points on the map</li></ul><button type="button" class="btn pink" data-act="plan-paid">' + (window.KARASU_PLAN ? "See the paid plan" : "See the paid view") + '</button></div>';
+  /* free accounts open 3 full reads a week: reads.left counts what is left, reads.open holds the ones opened this week */
+  var reads = { left: null, limit: 3, open: {} };
+  function lockHTML(p) {
+    var free = window.KARASU_PLAN === "free" && p && p.id && reads.left !== null, more = "";
+    if (free) more = reads.left > 0 ? '<button type="button" class="btn" data-act="unlock" data-id="' + esc(p.id) + '">Open this read free (' + reads.left + " of " + reads.limit + " left this week)</button>"
+      : '<p class="note">You have opened your ' + reads.limit + " free reads this week. More open on Monday.</p>";
+    return '<div class="lock"><span class="kick">On the paid plan</span><ul><li>The read: direction, weight and time horizon</li><li>How to check it yourself</li><li>Tied tickers and what it means for each</li><li>Correlated points on the map</li></ul>' + more + '<button type="button" class="btn pink" data-act="plan-paid">' + (window.KARASU_PLAN ? "See the paid plan" : "See the paid view") + '</button></div>';
   }
+  function takeRead(r) { var p = byId[r.id]; if (!p) return; ["read", "readLabel", "tone", "weight", "horizon", "checks", "tied", "corr"].forEach(function (k) { if (r[k] !== undefined) p[k] = r[k]; }); reads.open[r.id] = true; }
+  function unlockRead(id, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = "Opening the read"; }
+    fetch("/api/reads/unlock", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: id }) }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) { if (x.ok) { reads.left = x.j.left; takeRead(x.j.point); } else { reads.left = 0; } renderCard(); })
+      .catch(function () { if (btn) { btn.disabled = false; btn.textContent = "Could not open it. Try again"; } });
+  }
+  if (window.KARASU_PLAN === "free") fetch("/api/reads", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    if (!j || j.paid) return; reads.left = j.left; reads.limit = j.limit; Object.keys(j.points || {}).forEach(function (id) { takeRead(j.points[id]); }); if (state.sel) renderCard();
+  }).catch(function () {});
   var paid = function () { return state.plan === "paid"; };
 
   /* ---- data point card */
@@ -675,7 +690,8 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
       if (p.corr && p.corr.length) h += '<div class="sec"><h3 class="kick">Correlated on the map</h3>' + p.corr.map(function (c) { return pointRow(c[0], c[1]); }).join("") + "</div>";
       return h + "</div>";
     }
-    if (!paid()) return h + lockHTML() + "</div>";
+    if (!paid() && !reads.open[p.id]) return h + lockHTML(p) + "</div>";
+    if (!paid()) h += '<p class="note" style="margin:10px 0 0">One of your free reads this week.' + (reads.left !== null ? " " + reads.left + " left." : "") + "</p>";
     h += '<div class="sec"><h3 class="kick">The read</h3>' + readBox(p.readLabel, p.tone, p.weight, p.horizon, p.read, sizeHTML(p)) + "</div>";
     h += '<div class="sec"><h3 class="kick">How to check it</h3>' + checksHTML(p.checks) + "</div>";
     h += '<div class="sec"><h3 class="kick">Tied to ' + p.tied.length + (p.tied.length === 1 ? " ticker" : " tickers") + "</h3>" + tiesHTML(p.tied) + "</div>";
@@ -1121,7 +1137,14 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     if (KX.tickerMore) h += KX.tickerMore(sym); /* blocks that load after the page is drawn, such as SEC filings */
     return h;
   }
-  function renderTicker() { renderTkList(); $("#tk-detail").innerHTML = T[state.ticker] ? tickerHTML(state.ticker) : KX.companyHTML ? KX.companyHTML(state.ticker) : ""; $("#tk-detail").scrollTop = 0; }
+  /* a future with no written page yet, such as /ES on the index futures desk: its live figure and a watch button */
+  function futureHTML(sym) {
+    if (!sym || sym.charAt(0) !== "/") return "";
+    var live = KX.tickerLive ? KX.tickerLive(sym) : "";
+    return '<div class="tk-head"><span class="big">' + esc(sym) + '</span><div><h2>' + esc(sym) + ' futures</h2><div class="sub">Futures</div></div></div>' + (KX.tickerTop ? KX.tickerTop(sym) : "") + live +
+      '<div class="blk"><h3 class="kick">' + (live ? "No data points tied yet" : "No figure yet") + "</h3><p>" + (live ? "Data points attach to this future as the feeds that move it connect." : "This future has no live figure right now. It shows here as soon as its price feed answers.") + "</p></div>";
+  }
+  function renderTicker() { renderTkList(); $("#tk-detail").innerHTML = T[state.ticker] ? tickerHTML(state.ticker) : (KX.companyHTML && KX.companyHTML(state.ticker)) || futureHTML(state.ticker); $("#tk-detail").scrollTop = 0; }
 
   /* ================= DESKS ================= */
   function hbars(rows, color, max) { max = max || Math.max.apply(0, rows.map(function (r) { return r[1]; })); return rows.map(function (r) { return '<div class="hb" style="--c:' + color + '"><span>' + esc(r[0]) + '</span><span class="tr"><i style="width:' + (r[1] / max * 100).toFixed(1) + '%"></i></span><span class="vl num">' + (r[2] || fmt(r[1])) + "</span></div>"; }).join(""); }
@@ -1259,6 +1282,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
     else if (d.preset !== undefined) { var b = K.presets[+d.preset][1]; go(b ? boundsT(b) : home(), 850); }
     else if (d.tkf) { state.tkFilter = d.tkf; renderTkList(); }
     else if (d.srcf) { state.srcFilter = d.srcf; renderSources(); }
+    else if (d.act === "unlock") unlockRead(d.id, el);
     else if (d.act === "plan-paid") setPlan("paid");
     else if (d.act === "plan-free") setPlan("free");
     else if (d.act === "soon") { state.soon = !state.soon; renderLayers(); draw(); }
@@ -1347,6 +1371,7 @@ svg.chart text.b{fill:var(--bone);font-weight:500}
 <script src="live.js"></script>
 <script src="filings.js"></script>
 <script src="reader.js"></script>
+<script src="tour.js"></script>
 <script src="look.js"></script>
 <script src="route.js"></script>
 <script src="stone.js"></script>
