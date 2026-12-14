@@ -14,6 +14,7 @@ import { authRoutes, readCookie, limiter } from "./auth.mjs";
 import { adminRoutes } from "./admin.mjs";
 import { startFeeds } from "./feeds.mjs";
 import { startFilings } from "./filings.mjs";
+import { startListings } from "./listings.mjs";
 import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
@@ -82,6 +83,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const feeds = startFeeds({ env, dataDir, log, ...feedOptions });
   const filings = startFilings({ env, dataDir, log, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn, gap: 0 } : {}) });
   if (feedOptions.auto !== false) filings.warm(); // the ticker list is fetched at start, so the first ticker page does not wait for it
+  // Companies listed outside the US, from OpenFIGI, refreshed weekly. Free; LISTINGS_API_KEY only makes it faster.
+  const listings = startListings({ env, dataDir, log, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn, gapMs: 0 } : {}) });
   // Crown writes each desk's read from the figures the feeds hold, and approves it. Off until its three settings are in .env.
   const reader = startReader({ env, dataDir, log, feeds, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.readerFirst ? { first: feedOptions.readerFirst } : {}) });
   // Stripe sells the paid plan and its webhook is the only thing that changes a plan. Off until its settings are in .env.
@@ -151,7 +154,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const alerts = startAlerts({ env, log, site: env.PUBLIC_URL || "", auto: !quiet, watch, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.alerts || {}) });
   if (died && alerts.on) alerts.post(`**Karasu restarted after stopping without warning** (${(env.PUBLIC_URL || "Karasu").replace(/^https?:\/\//, "")})\nThe last run did not shut down cleanly: a crash, a kill or the machine going down. It is running again now. \`sudo journalctl -u karasu -n 80\` shows what happened.`).catch(() => {});
 
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, drafts, digest, daily, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, listings, drafts, digest, daily, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
   app.use("/api", authRoutes({ store, env, dataDir, billing, mail, desks: data.K.desks }));
 
   // Everything below this line in /api needs an account.
@@ -266,6 +269,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send((req.user.plan === "paid" ? data.paid : data.free) + draftJs()));
   // The company list the SEC collector wrote wins over the stand-in that ships with the code.
   app.get("/app/companies.json", (req, res, next) => { const f = path.join(dataDir, "companies.json"); return fs.existsSync(f) ? res.set("Cache-Control", "private, max-age=300").sendFile(f) : next(); });
+  // Companies on exchanges outside the US, by country, for the country panel. 404 until the first weekly run has finished a market.
+  app.get("/app/listings.json", (req, res) => { const v = listings.view(); return Object.keys(v.countries).length ? res.set("Cache-Control", "private, max-age=3600").json(v) : res.status(404).json({ error: "No listings yet." }); });
   // The terminal has an address for each view, company, future, desk and data point. The page is one file whichever address
   // asks for it. Its scripts and data stay under /app/, so the copy served here names them in full, and the old address moves on.
   let terminal = null;
@@ -343,7 +348,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, digest, daily, fleet, ais, store, feeds, tlog, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
+  return { app, digest, daily, fleet, ais, store, feeds, tlog, filings, listings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

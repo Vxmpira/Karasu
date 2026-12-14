@@ -110,6 +110,17 @@
       (a.on ? '<p style="margin-top:12px"><button type="button" class="btn" data-adm-do="alert-test">Send a test message</button></p>' : "");
     return h;
   }
+  /* Listings outside the US: weekly from OpenFIGI. Free; the key only makes a run faster. */
+  function listingsHTML(l) {
+    if (!l) return "";
+    var got = l.markets.filter(function (m) { return m.companies; }), total = got.reduce(function (n, m) { return n + m.companies; }, 0);
+    return '<h3 class="adm-h">Listings outside the US</h3><p class="fine" style="max-width:80ch;margin-top:0">' +
+      (l.running ? '<span class="st-ok">Running</span>' : l.error ? '<span class="st-no">Last run had a problem</span>' + esc(l.error) + " " : got.length ? '<span class="st-ok">On</span>' : '<span class="st-no">None yet</span>') +
+      (got.length ? total.toLocaleString("en-US") + " companies across " + got.length + " of " + l.markets.length + " markets." + (l.runAt ? " Last run " + agoShort(l.runAt) + "." : "") : "The first run starts a couple of minutes after the server starts and saves each market as it finishes.") +
+      " Refreshed once a week from OpenFIGI. " + (l.key ? "Running with the key in LISTINGS_API_KEY." : "Running without a key, which is slower. A free key from openfigi.com in LISTINGS_API_KEY makes a run about four times faster.") +
+      (l.skipped && l.skipped.length ? " Skipped: " + esc(l.skipped.join("; ")) + "." : "") +
+      (l.markets.some(function (m) { return m.partial; }) ? " Some markets reached OpenFIGI's limit of 15,000 and are not complete." : "") + "</p>";
+  }
   function readerHTML(rd) {
     if (!rd) return "";
     var last = function (x) { return x.busy ? "Writing now" : !x.last ? "Not tried yet" : (x.last.ok ? '<span class="st-ok">Published</span>' : '<span class="st-no">Not published</span>' + esc(x.last.reason)) + ' <span class="s">' + agoShort(x.last.at) + "</span>"; };
@@ -160,7 +171,7 @@
         '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
         feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours * 60 < 1 ? Math.round(f.everyHours * 3600) + " seconds" : f.everyHours < 1 ? (Math.round(f.everyHours * 60) === 1 ? "minute" : Math.round(f.everyHours * 60) + " minutes") : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
-        readerHTML(d.reader) + mailHTML(d.mail) + safetyHTML(d.backups, d.alerts) +
+        readerHTML(d.reader) + mailHTML(d.mail) + safetyHTML(d.backups, d.alerts) + listingsHTML(d.listings) +
         '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
         '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
         '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';
