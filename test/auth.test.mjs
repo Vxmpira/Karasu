@@ -168,3 +168,14 @@ test("an owner email is always on the paid plan and cannot be moved to free", as
   assert.equal((await c.get("/api/me")).json.user.plan, "paid");
   s.close();
 });
+
+test("the two email boxes at sign-up are kept as the account's choice", async () => {
+  const s = await boot({});
+  try {
+    const a = s.client(), b = s.client();
+    const on = (await a.post("/api/auth/signup", { ...account(5), digest: true, alerts: true })).json.user;
+    const off = (await b.post("/api/auth/signup", { ...account(6), digest: false, alerts: false })).json.user;
+    assert.deepEqual([on.digest, on.alerts, off.digest, off.alerts], [true, true, false, false]);
+    assert.equal(s.store.byEmail("trader6@example.com").digest, false, "saved on the account, so it no longer follows the default");
+  } finally { await s.close(); }
+});
