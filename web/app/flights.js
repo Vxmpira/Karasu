@@ -120,7 +120,7 @@
   var rows0 = X.layerRows;
   X.layerRows = function () {
     var ct = mode === "live" ? fmt(planes.length) + " in the air" : mode === "wait" ? "starting" : mode === "off" ? "off" : "live site only";
-    return (rows0 ? rows0() : "") + '<button type="button" class="lyr-row" style="--c:' + COLOR + '" data-x="flights" aria-pressed="' + state.flights + '"><span class="sw"></span><svg width="18" height="18" viewBox="-1.1 -1.1 2.2 2.2" aria-hidden="true" style="flex:none"><path fill="' + COLOR + '" d="' + SHAPE.map(function (q, i) { return (i ? "L" : "M") + q[0] + " " + q[1]; }).join("") + 'Z"/></svg><span class="nm">Cargo flights</span><span class="ct">' + ct + "</span></button>";
+    return (rows0 ? rows0() : "") + '<button type="button" class="lyr-row" style="--c:' + COLOR + '" data-x="flights" aria-pressed="' + state.flights + '"><span class="sw"></span><svg width="18" height="18" viewBox="-1.1 -1.1 2.2 2.2" aria-hidden="true" style="flex:none"><path fill="' + COLOR + '" d="' + SHAPE.map(function (q, i) { return (i ? "L" : "M") + q[0] + " " + q[1]; }).join("") + 'Z"/></svg><span class="nm">Flights</span><span class="ct">' + ct + "</span></button>";
   };
   var act0 = X.act;
   X.act = function (x, el) {
