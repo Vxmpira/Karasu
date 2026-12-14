@@ -1,10 +1,10 @@
 {
-  "note": "I trade futures myself, and I kept learning why a market moved after it had already moved. The reasons were public the whole time: a ship that stopped, a feedyard that emptied, a contract that landed. They were just spread across agencies, ports and filings that nobody reads in time. So I built Karasu to put them on one map, say what they likely mean, and always show how to check them.",
-  "sig": "Vxmpira.N, founder of BlackCrownVxJ.LLC",
+  "note": "Markets often move on physical events before they reach the headlines: a tanker that stops, a feedyard that empties, a government contract that lands. That information is public, but it is spread across agencies, ports and filings that few people read in time. Karasu brings it onto one map, explains what it likely means, and shows the source so every figure can be checked.",
+  "sig": "BlackCrownVxJ.LLC",
   "about": [
-    "I go by Vxmpira.N. No face, no big name, no fund behind me. Just a ghost trying to make it to the top like everyone else, building the tools I wanted and could not find.",
-    "BlackCrownVxJ.LLC is my company. Korvus came first: a news and analysis terminal for index futures traders. Karasu is the second: the physical world behind a ticker, on one map.",
-    "Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date, so you never have to take my word for it.",
+    "Karasu is built by BlackCrownVxJ.LLC, an independent market research company. The company is self-funded and has no outside investors.",
+    "BlackCrownVxJ.LLC also builds Korvus, a news and analysis terminal for index futures traders. Karasu is the second product: the physical world behind a ticker, on one map.",
+    "Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date, so you can verify it yourself.",
     "Karasu never tells anyone to buy or sell. A read says what the figures show and what would prove it wrong. What you do with that is yours to decide."
   ]
 }
