@@ -17,7 +17,7 @@ import { startFilings } from "./filings.mjs";
 import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
-import { newest, publicStats } from "./growth.mjs";
+import { newest, publicStats, unlock, unlocks } from "./growth.mjs";
 import { publicPoints, publicShips, companyIndex, companyBody, companyTitle, companyDesc, peersOf, pointsFor, directoryBody, letterOf } from "./public.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -200,6 +200,23 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // The latest reading from every connected source. Facts only, so both plans get them. Futures prices come as two boards:
   // paid accounts are sent the live one, free accounts the delayed one.
   const paid = (req) => req.user.plan === "paid";
+  // ---- 3 free reads a week ----
+  // A free account may open the full read on 3 different data points a week (New York weeks, Monday to Sunday). Opening one again
+  // that week costs nothing. The read is sent from here, so the free data the terminal loads still carries none.
+  const FREE_READS = Math.max(0, Number(env.FREE_READS_PER_WEEK ?? 3) || 0);
+  const fullRead = (id) => { const p = data.K.points.find((x) => x.id === id && x.hot); return p ? { id: p.id, read: p.read, readLabel: p.readLabel, tone: p.tone, weight: p.weight, horizon: p.horizon, checks: p.checks, tied: p.tied, corr: p.corr } : null; };
+  app.get("/api/reads", (req, res) => {
+    if (paid(req)) return res.set("Cache-Control", "private, no-store").json({ paid: true });
+    const u = unlocks(req.user); res.set("Cache-Control", "private, no-store").json({ paid: false, limit: FREE_READS, left: Math.max(0, FREE_READS - u.ids.length), points: Object.fromEntries(u.ids.map((id) => [id, fullRead(id)]).filter((x) => x[1])) });
+  });
+  app.post("/api/reads/unlock", (req, res) => {
+    const id = String((req.body && req.body.id) || "").slice(0, 60), point = fullRead(id);
+    if (!point) return res.status(404).json({ error: "No data point with that id has a read." });
+    const r = unlock(req.user, id, { limit: FREE_READS, paid: paid(req) });
+    if (!r.ok) return res.status(403).json({ error: `You have opened your ${FREE_READS} free reads this week. More open on Monday, or every read is on the paid plan.`, left: 0 });
+    if (r.changed) store.save();
+    res.set("Cache-Control", "private, no-store").json({ ok: true, left: r.left, limit: FREE_READS, point });
+  });
   app.get("/api/feeds", (req, res) => res.set("Cache-Control", "no-store").json({ sources: feeds.public({ paid: paid(req) }), extras: filings.status().tickers ? ["sec"] : [] }));
   // Company filings from the SEC for one ticker: material events, reports and insider trades. Public record, so both plans get them.
   const filingsOk = limiter(40, 60_000);
