@@ -35,7 +35,7 @@ test("sign-up checks its input, then signs the person in with an HttpOnly cookie
   for (const f of ["route.js", "look.js", "v4.css"]) assert.equal((await c.get("/app/" + f)).status, 200, f);
   assert.equal((await c.get("/tickers/ORA/extra")).status, 404);
   // the loading curtain is in the page itself, with a line that takes it down if the page's code never runs
-  const term = (await c.get("/map")).text; assert.match(term, /<div id="curtain" class="curtain on boot"/); assert.match(term, /getElementById\("curtain"\)[^<]*classList\.remove\("on","boot"\)/);
+  const term = (await c.get("/map")).text; assert.match(term, /<link rel="icon" href="\/img\/favicon\.svg"/); assert.match(term, /<div id="curtain" class="curtain on boot"/); assert.match(term, /getElementById\("curtain"\)[^<]*classList\.remove\("on","boot"\)/);
   assert.match(term, /<script src="\/app\/look\.js"><\/script>\n<script src="\/app\/route\.js"><\/script>/);
   assert.equal((await s.client().post("/api/auth/signup", account())).status, 409);
   s.close();
