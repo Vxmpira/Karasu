@@ -148,7 +148,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   if (died && alerts.on) alerts.post(`**Karasu restarted after stopping without warning** (${(env.PUBLIC_URL || "Karasu").replace(/^https?:\/\//, "")})\nThe last run did not shut down cleanly: a crash, a kill or the machine going down. It is running again now. \`sudo journalctl -u karasu -n 80\` shows what happened.`).catch(() => {});
 
   app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
-  app.use("/api", authRoutes({ store, env, dataDir, billing, mail }));
+  app.use("/api", authRoutes({ store, env, dataDir, billing, mail, desks: data.K.desks }));
 
   // Everything below this line in /api needs an account.
   const signedIn = (req) => store.userFor(readCookie(req));

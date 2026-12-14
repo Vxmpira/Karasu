@@ -29,7 +29,7 @@
       .catch(function () { return { ok: false, status: 0, data: { error: "We could not reach the server. Check your connection and try again." } }; });
   }
   function go(path) { if (window.KARASU_ROUTE) window.KARASU_ROUTE(path); else location.href = path; }
-  function nextPath() { var n = new URLSearchParams(location.search).get("next"); return n && n.charAt(0) === "/" && n.charAt(1) !== "/" ? n : TERMINAL; }
+  function nextPath() { var n = new URLSearchParams(location.search).get("next"); return n && n.charAt(0) === "/" && n.charAt(1) !== "/" && n.indexOf("\\") < 0 ? n : TERMINAL; }
   function say(form, text, kind) { var m = $(".msg", form); if (m) { m.textContent = text || ""; m.className = "msg" + (kind ? " " + kind : ""); } }
   function mark(form, field) { $$("[aria-invalid]", form).forEach(function (e) { e.removeAttribute("aria-invalid"); }); var el = field && form.elements[field]; if (el) { el.setAttribute("aria-invalid", "true"); el.focus(); } }
   function vals(form) { var o = {}; $$("input,select,textarea", form).forEach(function (e) { if (e.name) o[e.name] = e.type === "checkbox" ? e.checked : e.value; }); return o; }
@@ -125,7 +125,7 @@
 
   var FORMS = {
     login: function (f, v) { return api("POST", "/api/auth/login", { email: v.email, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field || "password"); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = nextPath(); }); },
-    signup: function (f, v) { return api("POST", "/api/auth/signup", { name: v.name, email: v.email, password: v.password, agree: v.agree }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = TERMINAL; }); },
+    signup: function (f, v) { return api("POST", "/api/auth/signup", { name: v.name, email: v.email, password: v.password, agree: v.agree, desk: v.desk || undefined }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } if (PREVIEW) { me = { user: r.data.user, watch: demo.watch }; go("/account"); paint(); } else location.href = /[?&]next=/.test(location.search) ? nextPath() : (v.desk ? "/desks/" + encodeURIComponent(v.desk) + "?tour=1" : TERMINAL + "?tour=1"); }); },
     contact: function (f, v) { return api("POST", "/api/contact", v).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "Thank you. Your message is with us and a person will reply by email.", "ok"); }); },
     forgot: function (f, v) { if (PREVIEW) { say(f, "On the live site a link is sent to that address.", "ok"); return Promise.resolve(); } return api("POST", "/api/auth/forgot", { email: v.email }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } f.reset(); mark(f); say(f, "If that email has an account, a link is on its way. It works for one hour. Check the spam folder too.", "ok"); }); },
     reset: function (f, v) { var t = (/[?&]token=([0-9a-f]{64})/.exec(location.search) || [])[1]; if (!t) { say(f, "This page needs the link from the email. Ask for a new one below.", "err"); return Promise.resolve(); } return api("POST", "/api/auth/reset", { token: t, password: v.password }).then(function (r) { if (!r.ok) { say(f, r.data.error, "err"); mark(f, r.data.field); return; } location.href = "/account"; }); },
