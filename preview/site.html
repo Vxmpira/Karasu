@@ -448,11 +448,11 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 <div class="legal"><div class="wrap">
   <p class="kick">About</p>
   <h1 style="margin-top:14px">Who makes Karasu.</h1>
-  <p>I go by Vxmpira.N. No face, no big name, no fund behind me. Just a ghost trying to make it to the top like everyone else, building the tools I wanted and could not find.</p>
-<p>BlackCrownVxJ.LLC is my company. Korvus came first: a news and analysis terminal for index futures traders. Karasu is the second: the physical world behind a ticker, on one map.</p>
-<p>Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date, so you never have to take my word for it.</p>
+  <p>Karasu is built by BlackCrownVxJ.LLC, an independent market research company. The company is self-funded and has no outside investors.</p>
+<p>BlackCrownVxJ.LLC also builds Korvus, a news and analysis terminal for index futures traders. Karasu is the second product: the physical world behind a ticker, on one map.</p>
+<p>Everything in Karasu comes from public sources: ship position broadcasts, government contract records, energy, labor, trade and agriculture reports, the futures exchange and company filings. Every data point names its source and its date, so you can verify it yourself.</p>
 <p>Karasu never tells anyone to buy or sell. A read says what the figures show and what would prove it wrong. What you do with that is yours to decide.</p>
-  <p style="margin-top:22px">Vxmpira.N, founder of BlackCrownVxJ.LLC</p>
+  <p style="margin-top:22px">BlackCrownVxJ.LLC</p>
   <div class="cta" style="margin-top:28px"><a class="btn pri" href="/see">See the map <span class="arr" aria-hidden="true">&rarr;</span></a><a class="btn" href="/changelog">What is new</a><a class="btn" href="/contact">Contact</a></div>
 </div></div>
 
@@ -725,9 +725,9 @@ input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:var(--down
 <section class="band" id="maker"><div class="wrap">
   <div class="note-card" data-rise>
     <span class="mark" aria-hidden="true"><svg width="28" height="25" viewBox="0 0 36 32" fill="none" stroke="#FF3FA4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M35 10 L28 7 L24 4 L18.5 8.5 L2 24 L22 21.5 L26 14.5 L28 12.5 Z"></path><path d="M7 28.5 L28 28.5"></path></svg></span>
-    <div><p class="kick">A note from the maker</p><h2 style="margin-top:12px">Why we built Karasu.</h2>
-      <p class="lede" style="margin-top:14px">I trade futures myself, and I kept learning why a market moved after it had already moved. The reasons were public the whole time: a ship that stopped, a feedyard that emptied, a contract that landed. They were just spread across agencies, ports and filings that nobody reads in time. So I built Karasu to put them on one map, say what they likely mean, and always show how to check them.</p>
-      <p class="sig">Vxmpira.N, founder of BlackCrownVxJ.LLC</p>
+    <div><p class="kick">Our approach</p><h2 style="margin-top:12px">Why we built Karasu.</h2>
+      <p class="lede" style="margin-top:14px">Markets often move on physical events before they reach the headlines: a tanker that stops, a feedyard that empties, a government contract that lands. That information is public, but it is spread across agencies, ports and filings that few people read in time. Karasu brings it onto one map, explains what it likely means, and shows the source so every figure can be checked.</p>
+      <p class="sig">BlackCrownVxJ.LLC</p>
       <p style="margin-top:14px"><a href="/about">More about BlackCrown</a> · <a href="/changelog">What changed this week</a></p></div>
   </div>
 </div></section>
@@ -1219,6 +1219,15 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
     return h;
   }
   /* Listings outside the US: weekly from OpenFIGI. Free; the key only makes a run faster. */
+  function stocksHTML(k) {
+    if (!k) return "";
+    return '<h3 class="adm-h">Stock prices</h3><p class="fine" style="max-width:80ch;margin-top:0">' +
+      (!k.key ? '<span class="st-no">Off</span>Add the FMP key to PRICES_API_KEY in .env (the same key as FMP_KEY in Korvus) and restart.' :
+        (k.error ? '<span class="st-no">Problem</span>' + esc(k.error) + " " : k.lastOk ? '<span class="st-ok">On</span>' : '<span class="st-ok">Ready</span>') +
+        (k.lastOk ? "Last answer from FMP " + agoShort(k.lastOk) + ". " + k.held.toLocaleString("en-US") + " tickers held, " + k.callsLastMinute + " calls to FMP in the last minute. " : "FMP is asked the first time someone opens a company page. ") +
+        (k.batch ? "" : "This FMP plan has no batch quotes, so each ticker is its own call. ")) +
+      " Prices are kept a minute while the market is open and fifteen minutes while it is shut.</p>";
+  }
   function listingsHTML(l) {
     if (!l) return "";
     var got = l.markets.filter(function (m) { return m.companies; }), total = got.reduce(function (n, m) { return n + m.companies; }, 0);
@@ -1279,7 +1288,7 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1),p=h
         '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
         feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours * 60 < 1 ? Math.round(f.everyHours * 3600) + " seconds" : f.everyHours < 1 ? (Math.round(f.everyHours * 60) === 1 ? "minute" : Math.round(f.everyHours * 60) + " minutes") : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
-        readerHTML(d.reader) + mailHTML(d.mail) + safetyHTML(d.backups, d.alerts) + listingsHTML(d.listings) +
+        readerHTML(d.reader) + mailHTML(d.mail) + safetyHTML(d.backups, d.alerts) + listingsHTML(d.listings) + stocksHTML(d.stocks) +
         '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
         '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
         '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';
