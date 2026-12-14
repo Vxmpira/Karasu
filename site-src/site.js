@@ -17,7 +17,7 @@
     if (url === "/api/contact") return (body.message || "").length < 10 ? no(400, { error: "Tell us a little more so we can help.", field: "message" }) : ok({ ok: true }, 201);
     if (!demo.user) return no(401, { error: "Log in first." });
     if (url === "/api/me" && method === "GET") return ok({ user: demo.user, watch: demo.watch });
-    if (url === "/api/me" && method === "PATCH") { demo.user.name = body.name || ""; return ok({ user: demo.user }); }
+    if (url === "/api/me" && method === "PATCH") { if ("name" in body) demo.user.name = body.name || ""; ["digest", "alerts"].forEach(function (k) { if (k in body) demo.user[k] = body[k]; }); return ok({ user: demo.user }); }
     if (url === "/api/watchlist") { demo.watch = body; return ok({ watch: body }); }
     if (url === "/api/auth/logout" || (url === "/api/me" && method === "DELETE")) { demo.user = null; return ok({ ok: true }); }
     return ok({ ok: true });
@@ -78,6 +78,11 @@
     $('[data-me="plan"]').textContent = paid ? "Paid" : "Free"; $('[data-me="plan"]').style.color = paid ? "var(--green)" : "var(--mute)";
     $('[data-me="includes"]').textContent = paid ? "Everything: the facts, the reads, the checks and the tied tickers." : "The full map, every company page and the facts on each data point.";
     $("#acct-name").value = u.name || ""; var hi = $("[data-hello]"); if (hi) hi.textContent = hello(u.name);
+    /* the two email settings save as soon as they are ticked */
+    Array.prototype.forEach.call(document.querySelectorAll("[data-pref]"), function (box) {
+      var k = box.dataset.pref; box.checked = u[k] !== false; if (k === "alerts") box.disabled = !paid;
+      box.onchange = function () { var b = {}, m = $("[data-pref-msg]"); b[k] = box.checked; api("PATCH", "/api/me", b).then(function (r) { if (r.ok) { me.user = r.data.user; if (m) m.textContent = "Saved."; } else { box.checked = !box.checked; if (m) m.textContent = (r.data && r.data.error) || "Could not save. Try again."; } }); };
+    });
     var w = me.watch || {}, rows = [];
     (w.tickers || []).forEach(function (v) { rows.push(["tickers", v, "Ticker"]); }); (w.points || []).forEach(function (v) { rows.push(["points", v, "Data point"]); }); (w.ships || []).forEach(function (v) { rows.push(["ships", v, "Ship"]); });
     var wl = $("[data-wl]"); wl.textContent = "";

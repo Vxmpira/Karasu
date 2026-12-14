@@ -17,6 +17,7 @@ import { startFilings } from "./filings.mjs";
 import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
+import { startDigest } from "./digest.mjs";
 import { newest, publicStats, unlock, unlocks } from "./growth.mjs";
 import { publicPoints, publicShips, companyIndex, companyBody, companyTitle, companyDesc, peersOf, pointsFor, directoryBody, letterOf } from "./public.mjs";
 
@@ -101,6 +102,15 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const companyCount = (() => { try { return JSON.parse(fs.readFileSync(path.join(appDir, "companies.json"), "utf8")).rows.length; } catch { return 0; } })();
   const liveFeedIds = () => { const live = feeds.status().filter((f) => f.on && f.ok && (Array.isArray(f.readings) ? f.readings.length : f.readings)).map((f) => f.id); if (shipView() === "live") live.push("ships"); if (filings.status().tickers) live.push("sec"); return live; };
   app.get("/api/stats", (req, res) => res.set("Cache-Control", "public, max-age=60").json(publicStats({ info: { ...data.info, feedRows: data.K.feed }, ships: { view: shipView(), tracked: fleet.ships.size }, liveFeeds: liveFeedIds(), companies: companyCount, drafts: drafts ? drafts.rows() : [] })));
+  // The weekly email and the watchlist alerts. Both off until DIGEST_ON=1 or WATCH_ALERTS_ON=1 is in .env.
+  const digest = startDigest({ env, store, mail, rows: () => [...(drafts ? drafts.rows() : []), ...data.K.feed], points: () => data.K.points, fleet, stats: () => ({ ships: shipView() === "off" ? 0 : fleet.ships.size, feeds: liveFeedIds().length }), home: env.PUBLIC_URL || "", log, auto: feedOptions.auto !== false });
+  const unsub = (req, res) => {
+    const q = { ...req.query, ...(req.body && typeof req.body === "object" ? req.body : {}) }, u = digest.unsubscribe(String(q.u || ""), String(q.t || ""));
+    const say = u ? "You will not get the weekly Karasu email any more. You can turn it back on from your account page." : "This link did not work. Sign in and turn the weekly email off from your account page.";
+    res.status(u ? 200 : 400).set("Cache-Control", "no-store").type("html").send(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weekly email · Karasu</title><body style="background:#000;color:#ECEAF4;font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;padding:20px"><main style="max-width:460px"><h1 style="font-size:22px">${u ? "Unsubscribed" : "Link not recognised"}</h1><p>${say}</p><p><a style="color:#FF3FA4" href="/account">Account page</a></p></main></body>`);
+  };
+  app.get("/api/digest/unsubscribe", unsub);
+  app.post("/api/digest/unsubscribe", express.urlencoded({ extended: false, limit: "2kb" }), unsub); // the one-click unsubscribe some mail apps send
   // The open map at /see: data points with their facts (no reads) and a thinned, rounded picture of the ships. No account needed.
   const openPoints = publicPoints(data.K);
   app.get("/api/public/points", (req, res) => res.set("Cache-Control", "public, max-age=300").json(openPoints));
@@ -119,7 +129,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // A file that is there while the server runs and gone after a clean stop. Finding it at start means the last run died.
   const runMark = path.join(dataDir, ".running"); let died = false;
   if (!quiet) { try { died = fs.existsSync(runMark); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(runMark, new Date().toISOString()); } catch { /* a read-only folder is the disk check's business */ } }
-  const cleanStop = () => { try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
+  const cleanStop = () => { digest.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
   const MINUTE = 60_000, cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   const watch = () => {
     const items = [];
@@ -327,7 +337,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, fleet, ais, store, feeds, tlog, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
+  return { app, digest, fleet, ais, store, feeds, tlog, filings, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

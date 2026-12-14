@@ -42,6 +42,10 @@
       <dl class="kv"><dt>Current plan</dt><dd><span class="pill" data-me="plan">...</span></dd><dt>Includes</dt><dd data-me="includes">...</dd></dl>
       <div data-upgrade><p style="color:var(--mute)">The paid plan is not open yet. When pricing is set you will be able to upgrade here, and nothing changes for your free account in the meantime.</p></div></section>
     <section class="sec" id="watchlist"><h2>Watchlist</h2><ul class="wl" data-wl></ul><p style="margin-top:14px"><a class="btn sm" href="/map">Open the terminal</a></p></section>
+    <section class="sec" id="email"><h2>Email</h2>
+      <label class="check"><input type="checkbox" data-pref="digest"><span>The weekly email: the week's new data points, every Monday morning.</span></label>
+      <label class="check" style="margin-top:10px"><input type="checkbox" data-pref="alerts"><span>Watchlist alerts on the paid plan: an email when a watched point, ticker or ship moves. At most one an hour.</span></label>
+      <p class="msg" role="status" data-pref-msg></p></section>
     <section class="sec" id="password"><h2>Password</h2>
       <form data-form="password" novalidate><label>Current password<input type="password" name="current" id="pw-current" autocomplete="current-password" required></label><label>New password<input type="password" name="next" id="pw-next" autocomplete="new-password" minlength="10" required></label><p class="msg" role="alert"></p><button class="btn sm" type="submit">Change password</button></form>
       <p class="alt" style="font-size:14px">Changing your password signs you out on your other devices.</p></section>

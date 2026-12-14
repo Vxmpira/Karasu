@@ -44,7 +44,7 @@ export function authRoutes({ store, env, dataDir, billing, mail }) {
   r.use(guardWrites);
   r.use((req, res, next) => { req.token = readCookie(req); req.user = store.userFor(req.token); next(); });
   const isOwner = (u) => Boolean(store.owners && store.owners.has(u.email));
-  const publicUser = (u) => { if (isOwner(u) && u.plan !== "paid") { u.plan = "paid"; store.save(); } return { ...baseUser(u), verified: Boolean(u.verified), ...(isOwner(u) ? { owner: true } : {}) }; };
+  const publicUser = (u) => { if (isOwner(u) && u.plan !== "paid") { u.plan = "paid"; store.save(); } return { ...baseUser(u), verified: Boolean(u.verified), digest: u.digest === undefined ? env.DIGEST_DEFAULT !== "0" : Boolean(u.digest), alerts: u.alerts !== false, ...(isOwner(u) ? { owner: true } : {}) }; };
   const need = (req, res, next) => (req.user ? next() : res.status(401).json({ error: "Log in first." }));
 
   r.post("/auth/signup", async (req, res) => {
@@ -114,7 +114,13 @@ export function authRoutes({ store, env, dataDir, billing, mail }) {
   // who is not signed in gets a 200 and the browser logs no failed request on every page.
   r.get("/session", (req, res) => { const u = req.user; res.set("Cache-Control", "no-store").json(u ? { user: { ...publicUser(u), devices: store.sessionCount(u.id) }, watch: u.watch } : { user: null }); });
   r.get("/me", need, (req, res) => res.set("Cache-Control", "no-store").json({ user: { ...publicUser(req.user), devices: store.sessionCount(req.user.id) }, watch: req.user.watch }));
-  r.patch("/me", need, (req, res) => { req.user.name = clean(req.body.name, 80); store.save(); res.json({ user: publicUser(req.user) }); });
+  // name, and the two email settings: the weekly email (digest) and watchlist alerts. Only what is sent is changed.
+  r.patch("/me", need, (req, res) => {
+    const b = req.body || {};
+    if ("name" in b) req.user.name = clean(b.name, 80);
+    for (const k of ["digest", "alerts"]) if (typeof b[k] === "boolean") req.user[k] = b[k];
+    store.save(); res.json({ user: publicUser(req.user) });
+  });
   r.post("/me/signout-others", need, (req, res) => { store.closeOthers(req.user.id, req.token); store.save(); res.json({ ok: true, devices: store.sessionCount(req.user.id) }); });
   r.post("/me/password", need, async (req, res) => {
     const next = String(req.body.next ?? "");
