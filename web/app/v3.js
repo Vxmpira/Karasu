@@ -49,8 +49,8 @@
   var peek = el("button", "peek"); peek.type = "button"; mapwrap.appendChild(peek);
   peek.addEventListener("click", function () { $("#cardp").scrollIntoView({ behavior: X.reduce ? "auto" : "smooth", block: "start" }); });
   function syncPeek() {
-    var h = $("#cardp h2"), t = h ? h.textContent : "", sub = state.ship ? "Ship" : state.region ? (state.region.kind === "state" ? "State" : "Country") : state.cluster ? "Cluster" : state.sel ? (state.sel.hot ? state.sel.detail : "Coverage at launch") : "";
-    peek.hidden = !(state.sel || state.ship || state.region || state.cluster);
+    var h = $("#cardp h2"), t = h ? h.textContent : "", sub = state.plane ? "Cargo flight" : state.ship ? "Ship" : state.region ? (state.region.kind === "state" ? "State" : "Country") : state.cluster ? "Cluster" : state.sel ? (state.sel.hot ? state.sel.detail : "Coverage at launch") : "";
+    peek.hidden = !(state.sel || state.ship || state.plane || state.region || state.cluster);
     peek.innerHTML = "<span><b>" + esc(t) + "</b><small>" + esc(sub || "") + "</small></span><i>Details</i>";
   }
   var after0 = X.afterCard; X.afterCard = function (c) { if (after0) after0(c); syncPeek(); };
