@@ -44,6 +44,8 @@
     if (url === "/messages" && method === "GET") return ok({ messages: demo.messages });
     m = /^\/messages\/(\w+)$/.exec(url);
     if (m) { var g = demo.messages.filter(function (x) { return x.id === m[1]; })[0]; g.handled = body.handled ? new Date().toISOString() : null; return ok({ ok: true, handled: g.handled }); }
+    if (url === "/drafts" && method === "GET") return ok({ minPct: 5, pending: demo.drafts || (demo.drafts = [{ key: "a1b2c3d4e5f6", desk: "energy", sourceName: "EIA", draft: "US crude stocks at 421.3 million barrels, down 5.4% on the week", change: "down 5.4% on the week", period: "Week to Dec 11th", at: Date.now() }]), approved: [] });
+    m = /^\/drafts\/(\w+)$/.exec(url); if (m) { demo.drafts = (demo.drafts || []).filter(function (x) { return x.key !== m[1]; }); return ok({ ok: true }); }
     if (url === "/keys") return ok({ keys: demo.keys, ships: { live: false, reason: "no key" }, feeds: demo.feeds, reader: demo.reader, mail: { on: true, missing: [], last: null }, backups: { on: true, keepDays: 30, days: 12, newest: "2026-12-01", oldest: "2026-11-20", last: null, error: null, where: "data/backups on this server" }, alerts: { on: false, missing: "ALERT_WEBHOOK_URL", sent: 0, last: null, open: [] } });
     m = /^\/reader\/(\w+)\/(run|pull)$/.exec(url);
     if (m) { var dk = demo.reader.desks.filter(function (x) { return x.id === m[1]; })[0]; if (m[2] === "pull") { dk.read = null; dk.paused = true; dk.last = { at: Date.now(), ok: false, reason: "Pulled by the owner. It stays down until Write now is pressed." }; return ok({ desk: dk, reader: demo.reader }); } dk.paused = false; dk.last = { at: Date.now(), ok: true, reason: "Published." }; dk.read = { label: "Sample read", tone: "flat", text: "A sample. On the live site Crown writes this from the desk's figures.", when: "just now", at: Date.now() }; return ok({ started: true, reader: demo.reader }); }
@@ -63,7 +65,7 @@
   function status(text, kind) { var m = $('[data-adm="status"]'); m.textContent = text || ""; m.className = "msg" + (kind ? " " + kind : ""); }
   function gate(on) { $('[data-adm="gate"]').hidden = on; $('[data-adm="app"]').hidden = !on; if (PREVIEW) $('[data-adm="previewnote"]').hidden = false; }
   function load(name) {
-    var url = { overview: "/overview", accounts: "/users", messages: "/messages", keys: "/keys" }[name];
+    var url = { overview: "/overview", accounts: "/users", messages: "/messages", drafts: "/drafts", keys: "/keys" }[name];
     return api("GET", url).then(function (r) { if (r.status === 401) { gate(false); return; } if (!r.ok) { status(r.data.error, "err"); return; } cache[name] = r.data; draw(); });
   }
   function show(name) { tab = name; status(""); $$("[data-adm-tab]").forEach(function (b) { b.setAttribute("aria-selected", b.dataset.admTab === name ? "true" : "false"); }); $$("[data-adm-view]").forEach(function (v) { v.hidden = v.dataset.admView !== name; }); draw(); load(name); }
@@ -135,6 +137,15 @@
             '</td><td class="adm-row-act">' + (u.owner ? "" : '<button class="btn sm" type="button" data-adm-plan-set="' + esc(u.id) + '" data-plan="' + (u.plan === "paid" ? "free" : "paid") + '">' + (u.plan === "paid" ? "Move to free" : "Move to paid") + "</button>") + (u.sessions ? '<button class="btn sm" type="button" data-adm-out="' + esc(u.id) + '">Sign out</button>' : "") + "</td></tr>";
         }).join("") + "</tbody></table></div>" : '<p class="adm-none">' + (d.users.length ? "No account matches that." : "No accounts yet. The first sign-up will show here.") + "</p>") +
         '<p class="fine" style="max-width:80ch">Moving an account to paid takes effect the next time that person loads the terminal. Passwords are never shown here: only salted hashes exist on the server.</p>';
+    } else if (tab === "drafts") {
+      /* new map entries drafted from big moves in the feeds. Nothing is on the map until it is approved here. */
+      var dr = d.pending || [], ap = d.approved || [];
+      v.innerHTML = '<p class="fine" style="max-width:80ch;margin-top:0">Every half hour Karasu checks the feeds for a move of ' + esc(d.minPct || 5) + '% or more and drafts an entry from the figure itself. Approve it as written, or change the words first. Approved entries go on the map feed, the front page and the weekly email. They carry no read.</p>' +
+        '<div class="adm-tools"><button type="button" class="btn sm" data-adm-do="draft-scan">Check the feeds now</button></div>' +
+        (dr.length ? '<ul class="adm-msgs">' + dr.map(function (x) {
+          return '<li><div class="adm-msg-head"><b>' + esc(x.sourceName || x.source) + " · " + esc(x.desk) + "</b><span>" + esc(x.period || "") + '</span></div><textarea rows="2" maxlength="200" data-draft-text="' + esc(x.key) + '" style="margin:8px 0">' + esc(x.draft) + '</textarea><div class="adm-acts"><button type="button" class="btn sm" data-adm-draft="' + esc(x.key) + '" data-act="approve">Approve</button> <button type="button" class="btn sm" data-adm-draft="' + esc(x.key) + '" data-act="reject">Reject</button></div></li>';
+        }).join("") + "</ul>" : '<p class="adm-none">No drafts waiting.</p>') +
+        (ap.length ? '<h3 class="adm-h">On the map</h3><ul class="adm-msgs">' + ap.map(function (x) { return '<li class="done"><div class="adm-msg-head"><b>' + esc(x.when) + " · " + esc(x.desk) + '</b><span><button type="button" class="btn sm" data-adm-draft="' + esc(x.key) + '" data-act="remove">Take down</button></span></div><p>' + esc(x.text) + "</p></li>"; }).join("") + "</ul>" : "");
     } else if (tab === "messages") {
       var ms = d.messages.filter(function (m) { return !filter.open || !m.handled; }), waiting = d.messages.filter(function (m) { return !m.handled; }).length;
       v.innerHTML = '<div class="adm-tools"><div class="adm-seg"><button type="button" data-adm-open="1" aria-pressed="' + filter.open + '">Waiting (' + waiting + ')</button><button type="button" data-adm-open="0" aria-pressed="' + !filter.open + '">All (' + d.messages.length + ")</button></div></div>" +
@@ -185,6 +196,12 @@
     if (d.admPull) {
       if (d.armed !== "1") { d.armed = "1"; t.textContent = "Confirm pull"; return; }
       return api("POST", "/reader/" + d.admPull + "/pull", {}).then(function (r) { if (!r.ok) return status(r.data.error, "err"); status("The " + r.data.desk.name + " read is down.", "ok"); load("keys"); });
+    }
+    if (d.admDo === "draft-scan") { t.disabled = true; return api("POST", "/drafts/scan", {}).then(function (r) { if (!r.ok) status(r.data.error, "err"); else status(r.data.added ? r.data.added + " new draft" + (r.data.added === 1 ? "" : "s") + "." : "No new big moves.", "ok"); load("drafts"); }); }
+    if (d.admDraft) {
+      if (d.act === "remove" && d.armed !== "1") { d.armed = "1"; t.textContent = "Confirm take down"; return; }
+      var box = $('[data-draft-text="' + d.admDraft + '"]'); t.disabled = true;
+      return api("POST", "/drafts/" + d.admDraft, { action: d.act, text: box ? box.value : undefined }).then(function (r) { if (!r.ok) status(r.data.error, "err"); else status(d.act === "approve" ? "On the map." : d.act === "reject" ? "Rejected." : "Taken down.", "ok"); load("drafts"); });
     }
     if (d.admDone) return api("POST", "/messages/" + d.admDone, { handled: d.to === "1" }).then(function (r) { if (!r.ok) return status(r.data.error, "err"); load("messages"); });
   });

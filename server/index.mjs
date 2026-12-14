@@ -18,6 +18,7 @@ import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
 import { startDigest } from "./digest.mjs";
+import { startDrafts } from "./drafts.mjs";
 import { newest, publicStats, unlock, unlocks } from "./growth.mjs";
 import { publicPoints, publicShips, companyIndex, companyBody, companyTitle, companyDesc, peersOf, pointsFor, directoryBody, letterOf } from "./public.mjs";
 
@@ -88,7 +89,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const mail = startMail({ env, log, transport: feedOptions.mailTransport || null });
   const apis = JSON.parse(fs.readFileSync(path.join(appDir, "apis.json"), "utf8"));
   const data = loadTerminalData();
-  let drafts = null; // new map entries drafted from the feeds and approved by the owner, set up further down
+  // New map entries drafted from big moves in the feeds. Nothing shows until the owner approves it on the admin page.
+  const drafts = startDrafts({ dataDir, feeds, env, log, auto: feedOptions.auto !== false });
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback"); // nginx sits in front on the same machine
@@ -129,7 +131,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // A file that is there while the server runs and gone after a clean stop. Finding it at start means the last run died.
   const runMark = path.join(dataDir, ".running"); let died = false;
   if (!quiet) { try { died = fs.existsSync(runMark); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(runMark, new Date().toISOString()); } catch { /* a read-only folder is the disk check's business */ } }
-  const cleanStop = () => { digest.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
+  const cleanStop = () => { digest.stop(); drafts.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
   const MINUTE = 60_000, cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   const watch = () => {
     const items = [];
@@ -147,7 +149,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const alerts = startAlerts({ env, log, site: env.PUBLIC_URL || "", auto: !quiet, watch, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.alerts || {}) });
   if (died && alerts.on) alerts.post(`**Karasu restarted after stopping without warning** (${(env.PUBLIC_URL || "Karasu").replace(/^https?:\/\//, "")})\nThe last run did not shut down cleanly: a crash, a kill or the machine going down. It is running again now. \`sudo journalctl -u karasu -n 80\` shows what happened.`).catch(() => {});
 
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, drafts, digest, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
   app.use("/api", authRoutes({ store, env, dataDir, billing, mail, desks: data.K.desks }));
 
   // Everything below this line in /api needs an account.
@@ -257,7 +259,9 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.get("/app/basemap.js", (req, res) => res.set("Cache-Control", "public, max-age=300").type("text/javascript").sendFile(path.join(appDir, "basemap.js")));
   app.use("/app", gate);
   // The free plan gets the facts. Reads, checks and ties are left out on the server, not hidden in the page.
-  app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send(req.user.plan === "paid" ? data.paid : data.free));
+  // Approved draft entries go on top of the map's feed. They are facts with no read, so free and paid accounts get the same rows.
+  const draftJs = () => { const r = drafts.rows().filter((f) => data.K.layers[f[1]]); return r.length ? `\nwindow.KARASU.feed=${JSON.stringify(r).replace(/</g, "\\u003c")}.concat(window.KARASU.feed);` : ""; };
+  app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send((req.user.plan === "paid" ? data.paid : data.free) + draftJs()));
   // The company list the SEC collector wrote wins over the stand-in that ships with the code.
   app.get("/app/companies.json", (req, res, next) => { const f = path.join(dataDir, "companies.json"); return fs.existsSync(f) ? res.set("Cache-Control", "private, max-age=300").sendFile(f) : next(); });
   // The terminal has an address for each view, company, future, desk and data point. The page is one file whichever address
