@@ -120,6 +120,16 @@
         (k.batch ? "" : "This FMP plan has no batch quotes, so each ticker is its own call. ")) +
       " Prices are kept a minute while the market is open and fifteen minutes while it is shut.</p>";
   }
+  function flightsHTML(f) {
+    if (!f) return "";
+    return '<h3 class="adm-h">Cargo flights</h3><p class="fine" style="max-width:80ch;margin-top:0">' +
+      (!f.on ? '<span class="st-no">Off</span>FLIGHTS=off is set in .env. Remove it and restart to show cargo flights.' :
+        (f.error ? '<span class="st-no">Problem</span>' + esc(f.error) + " " : f.lastOk ? '<span class="st-ok">On</span>' : '<span class="st-ok">Starting</span>') +
+        (f.lastOk ? f.planes.toLocaleString("en-US") + " cargo planes in the air, from " + f.typesHeard + " of " + f.types.length + " aircraft types. Last answer from adsb.lol " + agoShort(f.lastOk) + ". " : "The first answers from adsb.lol come in about a minute after the server starts. ") +
+        f.callsToday.toLocaleString("en-US") + " of " + f.perDay.toLocaleString("en-US") + " requests used in the last 24 hours. Each aircraft type refreshes about every " + f.cycleMin + " minutes" +
+        (f.key ? ", using the key in ADSB_LOL_KEY." : ". A free key from adsb.lol in ADSB_LOL_KEY makes that about twice as often.")) +
+      " Free, from adsb.lol, credited on the map as its license asks.</p>";
+  }
   function listingsHTML(l) {
     if (!l) return "";
     var got = l.markets.filter(function (m) { return m.companies; }), total = got.reduce(function (n, m) { return n + m.companies; }, 0);
@@ -180,7 +190,7 @@
         '<h3 class="adm-h">Data feeds</h3><div class="scroller"><table><thead><tr><th>Feed</th><th>What it reads</th><th>Checks</th><th>State</th><th></th></tr></thead><tbody>' +
         feeds.map(function (f) { return "<tr><td><b>" + esc(f.name) + "</b></td><td>" + esc(f.what) + "</td><td>Every " + (f.everyHours >= 24 ? "day" : f.everyHours * 60 < 1 ? Math.round(f.everyHours * 3600) + " seconds" : f.everyHours < 1 ? (Math.round(f.everyHours * 60) === 1 ? "minute" : Math.round(f.everyHours * 60) + " minutes") : f.everyHours + " hours") + "</td><td>" + feedState(f) + '</td><td class="adm-row-act">' + (f.on ? '<button class="btn sm" type="button" data-adm-feed="' + esc(f.id) + '">Run now</button>' : "") + "</td></tr>"; }).join("") +
         '</tbody></table></div><p class="fine" style="max-width:80ch">A feed with no key needed starts on its own. A feed that needs a key turns on once the key is in .env and the service has restarted. Run now checks a feed without waiting for its timer.</p>' +
-        readerHTML(d.reader) + mailHTML(d.mail) + safetyHTML(d.backups, d.alerts) + listingsHTML(d.listings) + stocksHTML(d.stocks) +
+        readerHTML(d.reader) + mailHTML(d.mail) + safetyHTML(d.backups, d.alerts) + listingsHTML(d.listings) + stocksHTML(d.stocks) + flightsHTML(d.flights) +
         '<h3 class="adm-h">Keys for what is built</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + built.map(keyRow).join("") + "</tbody></table></div>" +
         '<h3 class="adm-h">Keys for what comes next</h3><div class="scroller"><table><thead><tr><th>Service</th><th>What it feeds</th><th>Line in .env</th><th>Status</th></tr></thead><tbody>' + later.map(keyRow).join("") + "</tbody></table></div>" +
         '<p class="fine" style="max-width:80ch">Keys live in .env on the server and nowhere else. This page reports whether each line is filled in. It never shows a value. After changing .env, restart the service: sudo systemctl restart karasu</p>';
