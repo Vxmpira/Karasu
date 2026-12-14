@@ -17,6 +17,7 @@ import { startFilings } from "./filings.mjs";
 import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
+import { newest, publicStats } from "./growth.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
@@ -34,8 +35,9 @@ export function loadTerminalData(file = path.join(appDir, "data.js")) {
   for (const d of Object.values(free.desks)) { d.read = { label: "", tone: "flat", weight: "", horizon: "", text: "" }; d.checks = []; }
   free.feed = free.feed.map((f) => [f[0], f[1], f[2], "flat", "", f[5]]);
   const js = (plan, k) => `window.KARASU_PLAN=${JSON.stringify(plan)};window.KARASU=${JSON.stringify(k)};`;
-  const info = { points: paid.points.filter((p) => p.hot).length, live: paid.points.filter((p) => p.hot).length, tickers: Object.keys(paid.tickers).length, sources: paid.sources.length, latest: paid.feed[0] ? { when: paid.feed[0][0], text: paid.feed[0][2] } : null };
-  return { paid: js("paid", paid), free: js("free", free), info };
+  const info = { points: paid.points.filter((p) => p.hot).length, live: paid.points.filter((p) => p.hot).length, tickers: Object.keys(paid.tickers).length, sources: paid.sources.length, latest: null };
+  const top = newest(paid.feed); if (top) info.latest = { when: top[0], text: top[2] };
+  return { paid: js("paid", paid), free: js("free", free), info, K: paid };
 }
 
 export function createApp({ env = process.env, log = console.log, storeFile = path.join(root, "data", "store.json"), dataDir = path.join(root, "data"), feedOptions = {} } = {}) {
@@ -84,19 +86,20 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const mail = startMail({ env, log, transport: feedOptions.mailTransport || null });
   const apis = JSON.parse(fs.readFileSync(path.join(appDir, "apis.json"), "utf8"));
   const data = loadTerminalData();
+  let drafts = null; // new map entries drafted from the feeds and approved by the owner, set up further down
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback"); // nginx sits in front on the same machine
   app.use((req, res, next) => { res.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin" }); next(); });
 
   // Which layers are fed right now, for the public coverage table. Names only: no figures and nothing about accounts.
-  app.get("/api/coverage", (req, res) => {
-    const live = feeds.status().filter((f) => f.on && f.ok && (Array.isArray(f.readings) ? f.readings.length : f.readings)).map((f) => f.id);
-    if (shipView() === "live") live.push("ships");
-    if (filings.status().tickers) live.push("sec");
-    res.set("Cache-Control", "public, max-age=60").json({ live });
-  });
-  app.get("/api/health", (req, res) => res.json({ ok: true, accounts: Object.keys(store.data.users).length, ships: { live: ais.live, view: shipView(), reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages } }));
+  app.get("/api/coverage", (req, res) => res.set("Cache-Control", "public, max-age=60").json({ live: liveFeedIds() }));
+  // Up or not, for the server's own checks. The number of accounts is the owner's business and lives on the admin page only.
+  app.get("/api/health", (req, res) => res.set("Cache-Control", "no-store").json({ ok: true, ships: { live: ais.live, view: shipView() } }));
+  // The live numbers on the front page: ships tracked, feeds live, companies, data points and the newest entry. Nothing about accounts.
+  const companyCount = (() => { try { return JSON.parse(fs.readFileSync(path.join(appDir, "companies.json"), "utf8")).rows.length; } catch { return 0; } })();
+  const liveFeedIds = () => { const live = feeds.status().filter((f) => f.on && f.ok && (Array.isArray(f.readings) ? f.readings.length : f.readings)).map((f) => f.id); if (shipView() === "live") live.push("ships"); if (filings.status().tickers) live.push("sec"); return live; };
+  app.get("/api/stats", (req, res) => res.set("Cache-Control", "public, max-age=60").json(publicStats({ info: { ...data.info, feedRows: data.K.feed }, ships: { view: shipView(), tracked: fleet.ships.size }, liveFeeds: liveFeedIds(), companies: companyCount, drafts: drafts ? drafts.rows() : [] })));
   // Stripe signs the exact bytes it sends, so this route takes the body raw and sits ahead of everything that parses JSON.
   app.post("/api/stripe/webhook", express.raw({ type: () => true, limit: "1mb" }), billing.webhook);
   // ---- copies of what cannot be rebuilt, and a word to the owner when something breaks ----

@@ -110,6 +110,9 @@ export function authRoutes({ store, env, dataDir, billing, mail }) {
 
   r.post("/auth/logout", (req, res) => { store.closeSession(req.token); setCookie(req, res, "0".repeat(64), 0); res.json({ ok: true }); });
 
+  // The same as /me for a signed-in account, and a plain "nobody" for everyone else. The public pages ask this one, so a visitor
+  // who is not signed in gets a 200 and the browser logs no failed request on every page.
+  r.get("/session", (req, res) => { const u = req.user; res.set("Cache-Control", "no-store").json(u ? { user: { ...publicUser(u), devices: store.sessionCount(u.id) }, watch: u.watch } : { user: null }); });
   r.get("/me", need, (req, res) => res.set("Cache-Control", "no-store").json({ user: { ...publicUser(req.user), devices: store.sessionCount(req.user.id) }, watch: req.user.watch }));
   r.patch("/me", need, (req, res) => { req.user.name = clean(req.body.name, 80); store.save(); res.json({ user: publicUser(req.user) }); });
   r.post("/me/signout-others", need, (req, res) => { store.closeOthers(req.user.id, req.token); store.save(); res.json({ ok: true, devices: store.sessionCount(req.user.id) }); });

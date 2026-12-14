@@ -45,6 +45,24 @@
     $$("[data-pick]", box).forEach(function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
     $$("[data-ex]", box).forEach(function (x) { x.hidden = x.dataset.ex !== b.dataset.pick; });
   });
+  /* the phone menu */
+  var menu = $(".menu");
+  if (menu) {
+    menu.addEventListener("click", function () { var open = !document.body.classList.contains("nav-open"); document.body.classList.toggle("nav-open", open); menu.setAttribute("aria-expanded", open ? "true" : "false"); });
+    document.addEventListener("click", function (e) { if (document.body.classList.contains("nav-open") && (e.target.closest(".nav a") || !e.target.closest(".top"))) { document.body.classList.remove("nav-open"); menu.setAttribute("aria-expanded", "false"); } });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && document.body.classList.contains("nav-open")) { document.body.classList.remove("nav-open"); menu.setAttribute("aria-expanded", "false"); menu.focus(); } });
+  }
+  /* the live numbers: ships tracked, feeds live and the newest entry, asked of the server so they are never older than a minute */
+  function stats(st) {
+    var box = $("[data-stats]"); if (!box || !st) return;
+    var fmt = function (n) { return Number(n).toLocaleString("en-US"); };
+    var put = function (k, v) { var li = $('[data-stat="' + k + '"]', box); if (!li) return; if (v === null || v === undefined || v === 0) { li.hidden = true; return; } $("b", li).textContent = fmt(v); li.hidden = false; };
+    put("ships", st.ships && st.ships.live ? st.ships.tracked : null); put("feeds", st.feeds); put("companies", st.companies);
+    var l = $("[data-latest]"); if (l && st.latest) { $("time", l).textContent = st.latest.when; $("span", l).textContent = st.latest.text; }
+  }
+  if (!PREVIEW && $("[data-stats]")) api("GET", "/api/stats").then(function (r) { if (r.ok) stats(r.data); });
+  if (PREVIEW && window.KARASU_STATS) stats({ companies: null, feeds: null, ships: null, latest: window.KARASU_STATS.latest });
+
   function hello(name) { var h = new Date().getHours(), g = h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; return g + (name ? ", " + name.split(" ")[0] : "") + ". " + (h < 5 ? "The map keeps watch at this hour too." : "Here is your corner of the map."); }
 
   var me = null;
@@ -85,16 +103,19 @@
       up0.textContent = "";
       if (/[?&]paid=1/.test(location.search)) { var ty = document.createElement("p"); ty.style.color = "var(--mute)"; ty.textContent = "Thank you. Your plan switches to paid as soon as Stripe confirms the payment, usually within a few seconds."; up0.appendChild(ty); }
       else {
-        [["monthly", "priceMonthly"], ["yearly", "priceYearly"]].forEach(function (k) { if (!cfg.checkout[k[0]]) return; var b = document.createElement("button"); b.type = "button"; b.className = "btn pri sm"; b.style.marginRight = "10px"; b.dataset.do = "checkout"; b.dataset.plan = k[0]; var lbl = cfg[k[1]] || k[0]; if (k[0] === "yearly" && cfg[k[1]] && !/year/i.test(lbl)) lbl += " a year"; b.textContent = "Upgrade, " + lbl; up0.appendChild(b); });
+        [["monthly", "priceMonthly"], ["yearly", "priceYearly"]].forEach(function (k) { if (!cfg.checkout[k[0]]) return; var b = document.createElement("button"); b.type = "button"; b.className = "btn pri sm"; b.style.marginRight = "10px"; b.dataset.do = "checkout"; b.dataset.plan = k[0]; var lbl = cfg[k[1]] || k[0]; if (k[0] === "yearly" && cfg[k[1]] && !/year/i.test(lbl)) lbl += " a year"; if (k[0] === "yearly" && twoFree(cfg)) lbl += ", 2 months free"; b.textContent = "Upgrade, " + lbl; up0.appendChild(b); });
         var fine = document.createElement("p"); fine.className = "fine"; fine.textContent = "Payment is taken by Stripe. Cancel any time. A full refund if you ask within 14 days of your first payment."; up0.appendChild(fine);
       }
     }
     else if (cfg && (cfg.linkMonthly || cfg.linkYearly)) { var up = $("[data-upgrade]"); up.textContent = ""; [["linkMonthly", "priceMonthly", "monthly"], ["linkYearly", "priceYearly", "yearly"]].forEach(function (k) { if (!cfg[k[0]]) return; var a = document.createElement("a"); a.className = "btn pri sm"; a.style.marginRight = "10px"; a.href = cfg[k[0]]; a.textContent = "Upgrade, " + (cfg[k[1]] || k[2]); up.appendChild(a); }); }
   }
   var cfg = null, bill = null;
+  /* "$29.99 a month" and "$299": the yearly price is close to ten months of the monthly one, so it reads as two months free */
+  function money(s) { var m = /\$\s*([\d,]+(?:\.\d+)?)/.exec(String(s || "")); return m ? Number(m[1].replace(/,/g, "")) : null; }
+  function twoFree(c) { var mo = money(c.priceMonthly), yr = money(c.priceYearly); if (!mo || !yr) return false; var months = 12 - yr / mo; return months >= 1.5 && months < 2.5; }
   function pricing() {
     if (!cfg) return; var p = $("[data-price]"); if (!p) return;
-    if (cfg.priceMonthly) { p.textContent = cfg.priceMonthly; var n = $("[data-price-note]"); if (n) n.textContent = (cfg.priceYearly ? "Or " + cfg.priceYearly + " billed yearly. " : "") + "Cancel any time. A full refund if you ask within 14 days of your first payment."; var b = $("[data-buy]"); if (b) b.textContent = "Start free, upgrade any time"; }
+    if (cfg.priceMonthly) { p.textContent = cfg.priceMonthly; var n = $("[data-price-note]"); if (n) n.textContent = (cfg.priceYearly ? "Or " + cfg.priceYearly + " billed yearly" + (twoFree(cfg) ? ", about two months free" : "") + ". " : "") + "Cancel any time. A full refund if you ask within 14 days of your first payment."; var b = $("[data-buy]"); if (b) b.textContent = "Start free, upgrade any time"; }
   }
 
   var FORMS = {
@@ -137,7 +158,7 @@
       else if (was) { cell.className = "s hand"; cell.textContent = "Reconnecting"; }
     });
   });
-  function who() { return api("GET", "/api/me").then(function (r) { me = r.ok ? r.data : null; if (!me || PREVIEW) return paint(); return api("GET", "/api/billing").then(function (b) { bill = b.ok ? b.data : null; paint(); }); }); }
+  function who() { return api("GET", PREVIEW ? "/api/me" : "/api/session").then(function (r) { me = r.ok && r.data && r.data.user ? r.data : null; if (!me || PREVIEW) return paint(); return api("GET", "/api/billing").then(function (b) { bill = b.ok ? b.data : null; paint(); }); }); }
   who();
   /* back from Stripe: the webhook lands a moment after the redirect, so look again a few times */
   if (/[?&]paid=1/.test(location.search)) [3000, 8000, 20000].forEach(function (ms) { setTimeout(who, ms); });
