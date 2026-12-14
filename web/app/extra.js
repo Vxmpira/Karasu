@@ -9,6 +9,8 @@
 
   /* ================= listed companies ================= */
   var CO = [], coBy = {}, coState = {}, coCountry = {}, coReady = false;
+  /* companies on each country's own exchanges, from the weekly OpenFIGI listings feed: country -> [{market, count, rows: [[ticker, name]]}] */
+  var ABROAD = {}, abroadReady = false;
   function symKey(s) { return String(s).replace(".", "-"); }
   function cap(m) { return !m ? "" : m >= 1e6 ? "$" + (m / 1e6).toFixed(2) + "T" : m >= 1e3 ? "$" + (m / 1e3).toFixed(m >= 1e4 ? 0 : 1) + "B" : "$" + m + "M"; }
   X.company = function (s) { return coBy[symKey(s)]; };
@@ -91,15 +93,35 @@
       '<div class="sec"><h3 class="kick">Listed companies based here</h3>' + (list.length ? sectorBars(list, "#49D7FF") + '<div style="height:8px"></div>' + coList(list, 8) : '<p class="note">' + (coReady ? "No S&amp;P 500 company is based here. Smaller listed companies arrive with the SEC feed." : "Loading the company list.") + "</p>") +
       '<p class="src">S&amp;P 500 members only for now, from a public list. The SEC feed adds every listed company in the state.</p></div>' + "</div>";
   }
+  /* one market's list: the first rows, the rest behind a filter, at most 400 drawn at a time */
+  function abRows(rows) { return rows.map(function (r) { return '<div class="tie co"><span class="sym">' + esc(r[0]) + '</span><span class="why"><b>' + esc(r[1]) + "</b></span></div>"; }).join(""); }
+  function abMatch(rows, q) { q = String(q || "").trim().toLowerCase(); if (!q) return rows; return rows.filter(function (r) { return r[0].toLowerCase().indexOf(q) === 0 || r[1].toLowerCase().indexOf(q) >= 0; }); }
+  function abroadHTML(name) {
+    return (ABROAD[name] || []).map(function (m, i) {
+      return '<div class="sec"><h3 class="kick">Listed on ' + esc(m.market) + "</h3>" + minis([[fmt(m.count), "companies"]]) +
+        '<input type="search" class="ab-q" data-ab="' + esc(name) + "|" + i + '" placeholder="Filter by name or ticker" aria-label="Filter ' + esc(m.market) + ' companies" style="width:100%;margin:8px 0">' +
+        '<div class="ties ab-list">' + abRows(m.rows.slice(0, 8)) + (m.rows.length > 8 ? '<p class="src">Showing 8 of ' + fmt(m.rows.length) + ". Type in the filter to find the rest.</p>" : "") + "</div>" +
+        '<p class="src">Ticker and name from OpenFIGI, refreshed weekly' + (m.partial ? ". OpenFIGI stops at 15,000 results, so this list is not complete" : "") + ". No prices or market values yet.</p></div>";
+    }).join("");
+  }
+  document.addEventListener("input", function (e) {
+    var el = e.target; if (!el || !el.classList || !el.classList.contains("ab-q")) return;
+    var k = String(el.getAttribute("data-ab") || "").split("|"), m = (ABROAD[k[0]] || [])[Number(k[1])], box = el.nextElementSibling; if (!m || !box) return;
+    var hits = abMatch(m.rows, el.value), n = el.value.trim() ? 400 : 8;
+    box.innerHTML = abRows(hits.slice(0, n)) + (hits.length > n ? '<p class="src">Showing ' + n + " of " + fmt(hits.length) + ". Type more to narrow.</p>" : hits.length ? "" : '<p class="note">No company matches.</p>');
+  });
   function countryHTML(r) {
     var us = r.name === "United States", list = coCountry[r.name] || [], pts = P.filter(function (p) { return p.country === r.name; }), live = pts.filter(function (p) { return p.hot; }).length;
+    var home = (ABROAD[r.name] || []).reduce(function (n, m) { return n + m.count; }, 0);
     return '<div class="card"><div class="card-top"><span class="kick">Country</span></div><h2>' + esc(r.name) + "</h2>" +
-      minis([[coReady ? fmt(list.length) : "...", us ? "companies on US exchanges" : "companies listed in the US"], [live, "live data points"]]) + (X.regionFacts ? X.regionFacts("country", r.name) : "") +
+      minis((us || !home ? [] : [[fmt(home), "companies on its own exchanges"]]).concat([[coReady ? fmt(list.length) : "...", us ? "companies on US exchanges" : "companies listed in the US"], [live, "live data points"]])) + (X.regionFacts ? X.regionFacts("country", r.name) : "") +
       (us ? '<p class="note">Zoom in and select a state for its companies and data points.</p>' : "") +
       ptsHTML(pts, "No data points in " + esc(r.name) + " yet. They appear as feeds connect.") +
-      '<div class="sec"><h3 class="kick">' + (us ? "Largest listed companies" : "Companies from here listed in the US") + "</h3>" + (list.length ? sectorBars(list, "#49D7FF") + '<div style="height:8px"></div>' + coList(list, 8) : '<p class="note">' + (coReady ? "None on US exchanges. Companies on its own exchanges arrive with the listings feed." : "Loading the company list.") + "</p>") +
+      (us ? "" : abroadHTML(r.name)) +
+      '<div class="sec"><h3 class="kick">' + (us ? "Largest listed companies" : "Companies from here listed in the US") + "</h3>" + (list.length ? sectorBars(list, "#49D7FF") + '<div style="height:8px"></div>' + coList(list, 8) : '<p class="note">' + (coReady ? (home ? "None on US exchanges." : abroadReady ? "None on US exchanges, and its own exchanges are not covered yet." : "None on US exchanges. Companies on its own exchanges arrive with the listings feed.") : "Loading the company list.") + "</p>") +
       '<p class="src">US exchange listings only, from a public list snapshot. Country labels come from that list and some are out of date.</p></div>' + "</div>";
   }
+
 
   /* ================= ships ================= */
   var cv = $("#shipc"), ctx = cv.getContext("2d"), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -362,6 +384,10 @@
     CO.forEach(function (c) { coBy[c.s] = c; if (c.st) (coState[c.st] = coState[c.st] || []).push(c); if (c.c) (coCountry[c.c] = coCountry[c.c] || []).push(c); });
     coReady = true; refresh(); if (X.onCompanies) X.onCompanies();
   }).catch(function () {});
+  /* the weekly listings feed. Only the live site has it: elsewhere, and before its first run, the request fails and the panel says so */
+  fetch((window.KARASU_FILES || "") + "listings.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (d && d.countries) { ABROAD = d.countries; refresh(); } abroadReady = true;
+  }).catch(function () { abroadReady = true; });
   fetch((window.KARASU_FILES || "") + "apis.json").then(function (r) { return r.json(); }).then(function (a) { APIS = a; if (state.view === "sources") X.renderSources(); return fetch("/api/apis"); })
     .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.set) { keySet = j.set; if (state.view === "sources") X.renderSources(); } }).catch(function () {});
   /* open a ship by its id: from the map if it is drawn, otherwise by asking the server where it is */
