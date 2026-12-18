@@ -1,0 +1,70 @@
+/* Karasu terminal, fifth pass: the map first.
+   Sits on top of v4.css. On a computer the pulse strip is one line, the live feed folds to its newest entry,
+   and the layer list and the details panel fold to the map's edges (mapfocus.js keeps the choice).
+   The very wide four-column layout from v3.css is left alone. Phones get a taller map. */
+
+/* ---------- the companies layer: a bone square, set apart from the round data points */
+.cosq{display:inline-block;width:8px;height:8px;background:#EDEAF5;border:1px solid #08070B;box-shadow:0 0 0 1px rgba(237,234,245,.35);flex:none}
+.cosq.big{width:10px;height:10px;margin:0 4px}
+.lyrchip .cosq{margin-right:6px;vertical-align:0}
+.cof{display:flex;gap:4px;padding:2px 14px 8px 46px}
+.cof button{flex:1;padding:4px 0;text-align:center;font:600 11px var(--text);color:var(--mute);border:1px solid var(--rule2);border-radius:var(--r);background:transparent}
+.cof button:hover{color:var(--bone)}
+.cof button[aria-pressed="true"]{color:#000;background:#EDEAF5;border-color:#EDEAF5}
+.cobtn{width:100%;padding:9px 12px;font:600 13px var(--text);color:var(--bone);border:1px solid var(--rule2);border-radius:var(--r);background:#060508;text-align:center}
+.cobtn:hover{border-color:var(--pink);box-shadow:var(--glow)}
+.cocred{bottom:60px}
+#flightcred{bottom:74px!important}
+
+/* ---------- controls added by mapfocus.js */
+.edge,.fullbtn,.feedbtn{display:none}
+@media (min-width:921px){
+  .edge{display:inline-flex;align-items:center;gap:6px;position:absolute;top:10px;z-index:6;height:30px;padding:0 9px;font:600 12px var(--text);color:var(--bone);background:rgba(3,3,4,.86);border:1px solid var(--rule2);border-radius:var(--r);backdrop-filter:blur(6px)}
+  .edge:hover{border-color:var(--pink);box-shadow:var(--glow)}
+  .edge-l{left:10px}.edge-r{right:10px}
+  .edge.shut{border-top-color:var(--inlay)}
+  .edge span{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fullbtn{display:inline-flex;align-items:center;gap:6px;margin-left:auto;height:32px;padding:0 11px;font:600 12px var(--text);color:var(--bone);border:1px solid var(--rule2);border-radius:var(--r)}
+  .fullbtn:hover,.fullbtn[aria-pressed="true"]{border-color:var(--pink);box-shadow:var(--glow)}
+  .mapbar .fullbtn+.zoom{margin-left:0}
+  .feedbtn{display:inline-block;margin-left:auto;padding:2px 8px;font:600 11.5px var(--text);color:var(--mute);border:1px solid var(--rule2);border-radius:var(--r)}
+  .feedbtn:hover{color:var(--bone);border-color:var(--pink)}
+  /* the shipstat note sits bottom left; keep it clear of the folded feed */
+  .shipstat{bottom:12px}
+}
+
+/* ---------- the frame, on a computer up to the very wide layout */
+@media (min-width:921px) and (max-width:2799px){
+  /* pulse strip: one line per figure, about half the height it was */
+  .pulse button{display:flex;align-items:baseline;gap:10px;padding:6px 12px 7px;overflow:hidden}
+  .pulse button .kick{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+  .pulse .v{margin-top:0;flex:none}
+  .pulse .v b{font-size:15px}
+  .pulse .v span{display:none}
+  body.mf-full #v-map{grid-template-rows:minmax(0,1fr)}
+  body.mf-full .pulse{display:none}
+
+  /* live feed: its newest line, unless opened */
+  .bl-h{padding:5px 14px 3px;align-items:center}
+  .bl-h span.kick{display:none}
+  .bl-s{max-height:34px;overflow:hidden}
+  body.mf-feed-open .bl-s{max-height:30vh;overflow:auto}
+  body.mf-full .blotter{display:none}
+
+  /* side panels: fold to the map's edges */
+  .mapgrid{grid-template-columns:clamp(200px,16vw,232px) minmax(0,1fr) clamp(300px,24vw,384px)}
+  body.mf-rail-shut .rail,body.mf-card-shut .cardp{display:none}
+  body.mf-rail-shut .mapgrid{grid-template-columns:minmax(0,1fr) clamp(300px,24vw,384px)}
+  body.mf-card-shut .mapgrid{grid-template-columns:clamp(200px,16vw,232px) minmax(0,1fr)}
+  body.mf-rail-shut.mf-card-shut .mapgrid{grid-template-columns:minmax(0,1fr)}
+}
+@media (min-width:2800px){.edge,.fullbtn,.feedbtn{display:none!important}}
+
+/* ---------- phones: a taller map, with the details right under it */
+@media (max-width:920px){
+  .mapwrap{height:70vh;height:70svh;min-height:380px}
+  .cof{padding-left:46px}
+  /* above the peek bar that shows what is selected */
+  .cocred{bottom:70px}
+  #flightcred{bottom:84px!important}
+}

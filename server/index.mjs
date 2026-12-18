@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { Fleet } from "./fleet.mjs";
 import { traffic, trafficLog, MIN_SHIPS } from "./places.mjs";
+import { siteCache } from "./sites.mjs";
 import { startAis } from "./ais.mjs";
 import { startBackups } from "./backup.mjs";
 import { startAlerts } from "./alerts.mjs";
@@ -30,6 +31,7 @@ import { publicPoints, publicShips, companyIndex, companyBody, companyTitle, com
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const web = path.join(root, "web"), appDir = path.join(web, "app");
+const siteView = siteCache(path.join(root, "server", "geo", "places.json"));
 
 /** Reads web/app/data.js and returns what a paid account sees and what a free account sees. */
 export function loadTerminalData(file = path.join(appDir, "data.js")) {
@@ -306,6 +308,12 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   app.get("/app/data.js", (req, res) => res.type("text/javascript").set("Cache-Control", "private, no-store").send((req.user.plan === "paid" ? data.paid : data.free) + draftJs()));
   // The company list the SEC collector wrote wins over the stand-in that ships with the code.
   app.get("/app/companies.json", (req, res, next) => { const f = path.join(dataDir, "companies.json"); return fs.existsSync(f) ? res.set("Cache-Control", "private, max-age=300").sendFile(f) : next(); });
+  // Where each company on that list sits on the map: the city of its SEC business address (server/sites.mjs). The stand-in list's
+  // sites ship as web/app/sites.json, which the static files serve when there is no SEC list.
+  app.get("/app/sites.json", (req, res, next) => {
+    const f = path.join(dataDir, "companies.json"); if (!fs.existsSync(f)) return next();
+    try { res.set("Cache-Control", "private, max-age=300").json(siteView(f)); } catch (e) { console.error("sites:", e.message); next(); }
+  });
   // Companies on exchanges outside the US, by country, for the country panel. 404 until the first weekly run has finished a market.
   app.get("/app/listings.json", (req, res) => { const v = listings.view(); return Object.keys(v.countries).length ? res.set("Cache-Control", "private, max-age=3600").json(v) : res.status(404).json({ error: "No listings yet." }); });
   // The terminal has an address for each view, company, future, desk and data point. The page is one file whichever address
