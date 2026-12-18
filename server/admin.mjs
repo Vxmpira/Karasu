@@ -11,7 +11,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const same = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 const readCookie = (req) => { const m = /(?:^|;\s*)karasu_admin=([0-9a-f]{64})/.exec(req.headers.cookie || ""); return m ? m[1] : null; };
 
-export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus = () => ({ live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null }), feeds, drafts = null, digest = null, daily = null, reader, mail, backups = null, alerts = null, listings = null, stocks = null, flights = null, info, started = Date.now(), runWait = 8000 }) {
+export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus = () => ({ live: ais.live, reason: ais.reason, tracked: fleet.ships.size, messages: fleet.messages, lastAt: fleet.lastAt || null }), feeds, drafts = null, digest = null, daily = null, worldAlerts = null, reader, mail, backups = null, alerts = null, listings = null, stocks = null, flights = null, info, started = Date.now(), runWait = 8000 }) {
   const r = express.Router(), sessions = new Map(), tryOk = limiter(8, 15 * 60_000);
   const token = String(env.ADMIN_TOKEN || ""), enabled = token.length >= MIN_TOKEN;
   const setCookie = (req, res, value, seconds) => res.append("Set-Cookie", `${COOKIE}=${value}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${seconds}${req.secure ? "; Secure" : ""}`);
@@ -64,6 +64,8 @@ export function adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus 
   r.post("/digest/send", need, async (req, res) => { if (!digest) return res.status(503).json({ error: "The weekly email is not set up." }); res.json(await digest.sendDigest({ force: req.body.force === true })); });
   r.get("/daily", need, (req, res) => res.json(daily ? { ...daily.status(), preview: daily.preview() } : { off: true }));
   r.post("/daily/post", need, async (req, res) => { if (!daily || !daily.on) return res.status(503).json({ error: "The daily post is off. It needs DAILY_POST_ON=1 and DAILY_WEBHOOK_URL in .env." }); res.json(await daily.post({ force: req.body.force === true })); });
+  r.get("/world-alerts", need, (req, res) => res.json(worldAlerts ? { ...worldAlerts.status(), preview: worldAlerts.preview() } : { off: true }));
+  r.post("/world-alerts/post", need, async (req, res) => { if (!worldAlerts || !worldAlerts.on) return res.status(503).json({ error: "World alerts are off. They need WORLD_ALERTS_ON=1 and WORLD_ALERTS_WEBHOOK_URL in .env." }); res.json(await worldAlerts.post({ force: req.body.force === true })); });
 
   r.get("/overview", need, (req, res) => {
     const all = users(), now = Date.now(), week = 7 * 86_400_000, msgs = messages(), keys = keyRows();
