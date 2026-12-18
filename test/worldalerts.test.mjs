@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { buildDigest, instantEvents, placesFrom, nearest, stateShapes, stateAt, startWorldAlerts, km } from "../server/worldalerts.mjs";
+import { buildDigest, instantEvents, introEmbed, placesFrom, nearest, stateShapes, stateAt, startWorldAlerts, km } from "../server/worldalerts.mjs";
 
 const HOOK = "https://discord.com/api/webhooks/123456/abc-DEF_9";
 const box = { window: {} }; vm.runInNewContext(fs.readFileSync(new URL("../web/app/data.js", import.meta.url), "utf8"), box);
@@ -98,4 +98,21 @@ test("a failed post is recorded without the webhook address", async () => {
   const store = { data: {}, save() {} };
   const w = startWorldAlerts({ env: { WORLD_ALERTS_ON: "1", WORLD_ALERTS_WEBHOOK_URL: HOOK }, store, feeds: { series: () => ({ detail: {} }) }, points: () => POINTS, log() {}, auto: false, fetchFn: async () => { throw new Error("connect failed for " + HOOK); }, now: () => T });
   const r = await w.post({ t: T }); assert.equal(r.ok, false); assert.ok(!r.reason.includes(HOOK)); assert.ok(!JSON.stringify(store.data).includes(HOOK));
+});
+
+test("the intro posts once; a failed intro is tried again on the next start; WORLD_ALERTS_INTRO=0 skips it", async () => {
+  const store = { data: {}, save() {} }, calls = [];
+  let fail = true;
+  const fetchFn = async (u, o) => { calls.push(JSON.parse(o.body)); if (fail) throw new Error("down " + u); return { ok: true }; };
+  const make = (env = {}) => startWorldAlerts({ env: { WORLD_ALERTS_ON: "1", WORLD_ALERTS_WEBHOOK_URL: HOOK, ...env }, store, feeds: { series: () => ({ detail: {} }) }, points: () => POINTS, home: "https://k.test/", log() {}, auto: false, fetchFn, now: () => T });
+  assert.equal((await make({ WORLD_ALERTS_INTRO: "0" }).intro()).ok, false); assert.equal(calls.length, 0);
+  const r1 = await make().intro(); assert.equal(r1.ok, false); assert.ok(!r1.reason.includes(HOOK)); assert.equal(store.data.worldAlerts.introDone, false);
+  fail = false;
+  assert.equal((await make().intro()).ok, true);
+  assert.equal((await make().intro()).ok, false, "not twice");
+  assert.equal(calls.length, 2);
+  const e = calls[1].embeds[0]; assert.deepEqual(calls[1].allowed_mentions, { parse: [] });
+  assert.equal(e.title, "KARASU // WORLD ALERTS"); assert.equal(e.fields[1].value, "[Create account](https://k.test/signup)"); assert.equal(e.image.url, "https://k.test/img/og.jpg");
+  assert.ok(e.description.length <= 4096); assert.ok(!JSON.stringify(introEmbed()).includes("—"));
+  assert.ok(introEmbed().url.startsWith("https://karasu.blackcrownvxj.com/see"));
 });
