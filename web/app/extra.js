@@ -246,6 +246,30 @@
     if (s.sim || !X.inLand) return ""; var w = X.inLand(s.lon, s.lat); if (!w) return "";
     return '<p class="simnote" style="border-style:solid">' + (w === "lake" ? "On a lake. " : "Inside the coastline: a river, canal or harbor basin. ") + "The position is the ship's own broadcast. The map draws coasts, lakes and main rivers only, so barges and ships in port can sit over land.</p>";
   }
+  /* Ship registry (VesselFinder), paid members only. A record already on the server shows by itself; asking for a new
+     one spends credits, so that waits for a press of "Look up registry". */
+  function regFetch(s, look) {
+    if (s.sim || !served || !s.imo) return;
+    s.reg = { loading: true, look: Boolean(look) }; if (look) X.renderCard();
+    fetch("/api/ships/" + encodeURIComponent(s.id) + "/registry" + (look ? "?look=1" : ""), { credentials: "same-origin" }).then(function (r) { return r.json().catch(function () { return { ok: false, error: "The registry could not be reached just now." }; }); }).then(function (j) {
+      s.reg = j || { ok: false, error: "The registry could not be reached just now." }; if (state.ship === s) X.renderCard();
+    }).catch(function () { s.reg = { ok: false, error: "The registry could not be reached just now." }; if (state.ship === s) X.renderCard(); });
+  }
+  function lookReg() { var s = state.ship; if (s && (!s.reg || !s.reg.loading)) regFetch(s, true); }
+  function regLoad(d, m) { if (!d || !m) return null; var r = Math.min(d / m, 1.1); return { pct: Math.round(r * 100), label: r >= .85 ? "Loaded" : r >= .65 ? "Partly loaded" : "Light, likely empty or in ballast" }; }
+  function regHTML(s) {
+    if (s.sim || !served || !s.imo) return "";
+    if (s.reg === undefined) { regFetch(s, false); return ""; }
+    var g = s.reg, head = '<div class="sec"><h3 class="kick">Registry</h3>';
+    if (g.loading) return g.look ? head + '<p class="note">Looking up IMO ' + esc(s.imo) + ".</p></div>" : "";
+    if (g.ok && g.looked === false) return g.on ? head + '<p>Owner, manager, builder, design draught and deadweight for IMO ' + esc(s.imo) + '.</p><p style="margin-top:10px"><button type="button" class="btn" data-x="reglook">Look up registry</button></p><p class="src">VesselFinder ship registry</p></div>' : "";
+    if (!g.ok) return g.off ? "" : head + '<p class="note">' + esc(g.error || "The registry could not be reached just now.") + "</p></div>";
+    if (!g.rec) return head + '<p class="note">VesselFinder has no record for IMO ' + esc(s.imo) + '.</p><p class="src">VesselFinder ship registry</p></div>';
+    var r = g.rec, t = function (n, u) { return n ? fmt(Math.round(n)) + (u || "") : null; }, ld = regLoad(s.draught, r.maxDraught);
+    var spec = [["Owner", r.owner], ["Manager", r.manager], ["Built", r.built ? r.built + (r.builder ? ", " + r.builder : "") : r.builder], ["Deadweight", t(r.dwt, " t")], ["Gross tonnage", t(r.gt)], ["Design draught", r.maxDraught ? r.maxDraught.toFixed(1) + " m" : null], ["Containers", t(r.teu, " TEU")], ["Oil capacity", t(r.crude, " m³")], ["Gas capacity", t(r.gas, " m³")], ["Class", r.cls], ["Registry type", r.type]].filter(function (x) { return x[1]; });
+    var lead = ld ? "<p><b>" + esc(ld.label) + ".</b> Draught " + s.draught.toFixed(1) + " m of a " + r.maxDraught.toFixed(1) + " m design draught, about " + ld.pct + "%. An estimate: the draught is entered by the crew and can be out of date.</p>" : r.maxDraught ? "<p>Design draught " + r.maxDraught.toFixed(1) + " m. This ship has not sent its draught, so how loaded it is cannot be told.</p>" : "";
+    return head + lead + '<dl class="spec" style="margin-top:12px">' + spec.map(function (x) { return "<dt>" + x[0] + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + '</dl><p class="src">VesselFinder ship registry' + (g.at ? ", record from " + new Date(g.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "") + "</p></div>";
+  }
   function shipHTML(s) {
     var now = feedNow(), held = !s.sim && !isFresh(s), layer = s.type === "Tanker" ? "energy" : "goods", quiet = isQuiet(s), still = s.sog < .5, stat = quiet ? "Silent" : still ? (NAV[s.nav] && s.nav !== 0 ? NAV[s.nav] : "Stopped") : (NAV[s.nav] || "Under way");
     var stillH = s.stillH || (s.still ? (now - s.still) / 3.6e6 : 0);
@@ -258,9 +282,10 @@
     if (s.listed && s.listed.name) h += '<div class="sec sdn"><h3 class="kick">On the US sanctions list</h3><p>This ship matches a vessel on the list by its ' + esc(s.listed.by) + ": " + esc(s.listed.name) + (s.listed.program ? ", listed under " + esc(s.listed.program) : "") + '. A match by number is not proof the ship is the same one: numbers are reused and can be falsified. Check the listing before relying on it.</p><p class="src">' + esc(s.listed.source) + "</p></div>";
     else if (s.sdn) h += '<div class="sec sdn"><h3 class="kick">On the US sanctions list</h3><p class="note">Reading the listing.</p></div>';
     if (!X.paid()) return h + X.lockHTML() + "</div>";
+    h += regHTML(s);
     var tk = s.type === "Tanker", read, checks;
     if (quiet) { read = X.readBox("Flagged: silent", "open", "Medium", "Days", "No position report for more than six hours. Ships go quiet for ordinary reasons, such as sailing out of range of shore stations. A ship that stays quiet near a loading port is worth a second look."); checks = ["Does it reappear, and where?", "Count the other ships nearby that went quiet in the same window.", "Check its name against the sanctions lists."]; }
-    else if (still) { read = X.readBox(tk ? "Waiting" : "In port or waiting", "open", "Low", "Days", tk ? "A tanker that waits is one of two things: a cargo not yet delivered, or an empty ship queuing to load. The draught tells them apart once it is set against the ship's design draught." : "A cargo ship that waits outside a port means the port is backed up. One ship is ordinary. A growing line is a signal for the port and the retailers behind it."); checks = [tk ? "Compare the draught with the ship's design draught. That needs a ship registry, which is on the API record." : "Count the ships waiting at the same port against the usual.", "How long has it been stopped? Days are normal, weeks are not.", "Watch for neighbours showing the same pattern."]; }
+    else if (still) { read = X.readBox(tk ? "Waiting" : "In port or waiting", "open", "Low", "Days", tk ? "A tanker that waits is one of two things: a cargo not yet delivered, or an empty ship queuing to load. The draught tells them apart once it is set against the ship's design draught." : "A cargo ship that waits outside a port means the port is backed up. One ship is ordinary. A growing line is a signal for the port and the retailers behind it."); checks = [tk ? (s.reg && s.reg.rec && s.reg.rec.maxDraught ? "Watch the draught against the design draught in the registry section. A rise while it waits means it is loading." : "Compare the draught with the ship's design draught." + (s.reg && s.reg.on ? " Look up its registry record above to see it." : "")) : "Count the ships waiting at the same port against the usual.", "How long has it been stopped? Days are normal, weeks are not.", "Watch for neighbours showing the same pattern."]; }
     else { read = X.readBox("Routine", "flat", "Low", "Days", "Under way toward " + (s.dest || "its next port") + ". One ship moving is ordinary traffic. The signal is in the count: how many " + (tk ? "tankers" : "cargo ships") + " pass a chokepoint each day against the usual."); checks = ["A change of destination mid-voyage is worth noting.", "A sharp drop in speed away from port can mean orders changed.", "The count through the nearest chokepoint matters more than this one ship."]; }
     h += '<div class="sec"><h3 class="kick">The read</h3>' + read + '</div><div class="sec"><h3 class="kick">How to check it</h3>' + X.checksHTML(checks) + "</div>";
     var nr = P.map(function (p) { return [p, d3.geoDistance(p.ll, [s.lon, s.lat]) * 6371]; }).filter(function (x) { return x[1] < 900; }).sort(function (a, b) { return a[1] - b[1]; }).slice(0, 3);
@@ -322,6 +347,7 @@
     return '<button type="button" class="lyr-row" style="--c:#E4E2EC" data-x="ships" aria-pressed="' + state.ships + '"><span class="sw"></span><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style="flex:none"><path d="M9 2.5 L13 14 L9 12 L5 14 Z" fill="#E4E2EC"/></svg><span class="nm">Ships</span><span class="ct">' + (mode === "live" ? "live" : mode === "held" ? "last known" : mode === "off" ? "offline" : mode === "wait" ? "checking" : "simulated") + "<br>" + fmt(fleet.length) + " shown</span></button>";
   };
   X.act = function (x) {
+    if (x === "reglook") { lookReg(); return; }
     if (x === "ships") { state.ships = !state.ships; if (!state.ships && state.ship) { state.ship = null; X.renderCard(); } X.renderLayers(); X.draw(); return; }
     var k = x.slice(0, 3), v = x.slice(3), f = null;
     if (k === "st:") f = (X.stateFeat || []).filter(function (s) { return X.POSTAL[s.properties.name] === v; })[0];
