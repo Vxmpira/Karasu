@@ -17,6 +17,7 @@ import { startFilings } from "./filings.mjs";
 import { startListings } from "./listings.mjs";
 import { startStocks } from "./stocks.mjs";
 import { startFlights } from "./flights.mjs";
+import { startVessels } from "./vessels.mjs";
 import { startReader } from "./reader.mjs";
 import { startBilling } from "./billing.mjs";
 import { startMail } from "./mail.mjs";
@@ -92,6 +93,8 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const stocks = startStocks({ env, log, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}) });
   // Cargo flights from adsb.lol, free with no key. ADSB_LOL_KEY only makes them refresh more often (see server/flights.mjs).
   const flights = startFlights({ env, log, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn, firstGapMs: 0 } : {}) });
+  // Ship registry details from VesselFinder, paid members only, looked up one ship at a time on request (see server/vessels.mjs).
+  const vessels = startVessels({ env, dataDir, log, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}) });
   // Crown writes each desk's read from the figures the feeds hold, and approves it. Off until its three settings are in .env.
   const reader = startReader({ env, dataDir, log, feeds, auto: feedOptions.auto !== false, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.readerFirst ? { first: feedOptions.readerFirst } : {}) });
   // Stripe sells the paid plan and its webhook is the only thing that changes a plan. Off until its settings are in .env.
@@ -146,7 +149,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   // A file that is there while the server runs and gone after a clean stop. Finding it at start means the last run died.
   const runMark = path.join(dataDir, ".running"); let died = false;
   if (!quiet) { try { died = fs.existsSync(runMark); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(runMark, new Date().toISOString()); } catch { /* a read-only folder is the disk check's business */ } }
-  const cleanStop = () => { digest.stop(); drafts.stop(); daily.stop(); worldAlerts.stop(); flights.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
+  const cleanStop = () => { digest.stop(); drafts.stop(); daily.stop(); worldAlerts.stop(); flights.stop(); vessels.stop(); try { fs.unlinkSync(runMark); } catch { /* already gone */ } };
   const MINUTE = 60_000, cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
   const watch = () => {
     const items = [];
@@ -164,7 +167,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   const alerts = startAlerts({ env, log, site: env.PUBLIC_URL || "", auto: !quiet, watch, ...(feedOptions.fetchFn ? { fetchFn: feedOptions.fetchFn } : {}), ...(feedOptions.alerts || {}) });
   if (died && alerts.on) alerts.post(`**Karasu restarted after stopping without warning** (${(env.PUBLIC_URL || "Karasu").replace(/^https?:\/\//, "")})\nThe last run did not shut down cleanly: a crash, a kill or the machine going down. It is running again now. \`sudo journalctl -u karasu -n 80\` shows what happened.`).catch(() => {});
 
-  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, listings, stocks, flights, drafts, digest, daily, worldAlerts, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
+  app.use("/api/admin", adminRoutes({ store, env, dataDir, apis, fleet, ais, shipStatus, feeds, reader, mail, backups, alerts, listings, stocks, flights, vessels, drafts, digest, daily, worldAlerts, info: data.info, ...(feedOptions.runWait ? { runWait: feedOptions.runWait } : {}) }));
   app.use("/api", authRoutes({ store, env, dataDir, billing, mail, desks: data.K.desks }));
 
   // Everything below this line in /api needs an account.
@@ -261,6 +264,21 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
   });
   // Cargo flights for the map: every plane the server holds, a few hundred at most, so no box is needed. Facts, so both plans get them.
   app.get("/api/flights", (req, res) => res.set("Cache-Control", "no-store").json(flights.view()));
+  // A ship's registry record (owner, design draught, deadweight). Paid members only, as VesselFinder's terms allow it for
+  // customers but not the public. Without ?look=1 it answers only from what is already on disk, which costs nothing;
+  // with it, a ship not yet on disk is asked for, which spends VesselFinder credits.
+  const vesselsOk = limiter(20, 60_000);
+  app.get("/api/ships/:id/registry", async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    if (!paid(req)) return res.status(403).json({ ok: false, error: "Ship registry details are part of the paid plan." });
+    const s = fleet.get(req.params.id);
+    if (!s) return res.status(404).json({ ok: false, error: "No ship with that MMSI is being tracked." });
+    if (!s.imo) return res.json({ ok: false, noImo: true, error: "This ship has not sent an IMO number, so the registry cannot be searched for it." });
+    const st = vessels.status();
+    if (req.query.look !== "1") { const c = vessels.cached(s.imo); return res.json(c ? { ok: true, imo: s.imo, ...c } : { ok: true, imo: s.imo, looked: false, on: st.on, left: Math.max(0, st.perDay - st.usedToday) }); }
+    if (!vesselsOk(req.user.id)) return res.status(429).json({ ok: false, error: "That is a lot of lookups in a minute. Give it a moment." });
+    res.json({ imo: s.imo, ...(await vessels.lookup(s.imo)) });
+  });
   // The history behind the readings: a year of weeks or days per figure, for the charts. Facts, so both plans get them.
   app.get("/api/series", (req, res) => res.set("Cache-Control", "private, max-age=300").json(feeds.series()));
   // The futures board alone, small enough to ask for every few seconds. `every` tells the page how many seconds to wait before asking again.
@@ -367,7 +385,7 @@ export function createApp({ env = process.env, log = console.log, storeFile = pa
 
   app.use(express.static(web, { maxAge: "5m", extensions: ["html"] }));
   app.use((req, res) => res.status(404).sendFile(path.join(web, "404.html"), (e) => { if (e) res.type("text/plain").send("Not found"); }));
-  return { app, digest, daily, worldAlerts, fleet, ais, store, feeds, tlog, filings, listings, stocks, flights, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
+  return { app, digest, daily, worldAlerts, fleet, ais, store, feeds, tlog, filings, listings, stocks, flights, vessels, reader, billing, mail, backups, alerts, saveFleet, saveFleetNow, cleanStop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
