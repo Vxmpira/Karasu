@@ -186,6 +186,27 @@ export function instantEvents({ detail = {}, places = [], now = Date.now() } = {
   return out;
 }
 
+/* ---------- the intro: posted once, the first time the poster runs */
+/** The pinned-style post that tells the channel what it is for. */
+export function introEmbed(home = "") {
+  const site = (home || "https://karasu.blackcrownvxj.com").replace(/\/+$/, ""), map = site + "/see?ref=world-alerts";
+  return {
+    title: "KARASU // WORLD ALERTS", url: map, color: PINK,
+    description: "> The world moves markets before the headlines do.\n\nThis channel posts the real-world events that touch a ticker, straight from Karasu's live feeds. Nobody writes these by hand.\n\n" +
+      "**WHAT LANDS HERE**\n🌍 **Earthquakes** from the US Geological Survey\n🌀 **US weather warnings** from the National Weather Service: hurricanes, freezes, blizzards, heat\n⚓ **Sea passages** like Suez and Hormuz: how many ships are stopped, from Karasu's ship feed\n🚫 **US sanctions** from the Treasury: names added, and listed ships heard on the map\n\n" +
+      "**EVERY ALERT SHOWS**\n▸ The Karasu port, terminal or plant near it\n▸ The tickers tied to that place\n▸ Where the fact came from\n\n" +
+      "**WHEN**\n▸ One digest every morning at 8 AM ET, before the US open\n▸ A single post as it happens for anything big near a Karasu place\n\n" +
+      "**STRAIGHT WITH YOU**\nThese are facts with a source and a date. No buy or sell calls, and nothing here is investment advice.",
+    fields: [
+      { name: "THE MAP", value: `[Open it, no account](${map})`, inline: true },
+      { name: "START FREE", value: `[Create account](${site}/signup)`, inline: true },
+      { name: "THE SITE", value: `[${site.replace(/^https?:\/\//, "")}](${site})`, inline: true },
+    ],
+    image: { url: site + "/img/og.jpg" },
+    footer: { text: "Karasu · A BlackCrownVxJ LLC System" },
+  };
+}
+
 /* ---------- the poster */
 export function startWorldAlerts({ env = process.env, store, feeds, fleet = null, passages = () => [], shipsLive = () => false, points = () => [], home = "", log = console.log, auto = true, fetchFn = fetch, now = () => Date.now() }) {
   const url = String(env.WORLD_ALERTS_WEBHOOK_URL || "").trim(), wanted = env.WORLD_ALERTS_ON === "1", hookOk = OK_HOOK.test(url), on = wanted && hookOk;
@@ -236,12 +257,21 @@ export function startWorldAlerts({ env = process.env, store, feeds, fleet = null
     }
     return sent;
   }
+  /** Posts the intro once. A failed post is tried again on the next start. WORLD_ALERTS_INTRO=0 skips it. */
+  async function intro() {
+    if (!on || st.introDone || env.WORLD_ALERTS_INTRO === "0") return { ok: false, reason: st.introDone ? "already posted" : "off" };
+    st.introDone = true; store.save(); // marked first, so a crash after sending does not post twice
+    const r = await send(introEmbed(home));
+    if (r.ok) log("[world-alerts] intro posted"); else { st.introDone = false; log("[world-alerts] intro not posted: " + r.reason); }
+    store.save(); return r;
+  }
   let timer = null;
   if (auto && on) {
+    setTimeout(() => intro().catch(() => {}), 5_000).unref?.();
     const tick = () => { const t = now(); if (nyHour(t) >= hour && st.lastDay !== nyDay(t)) post({ t }).catch(() => {}); instant(t).catch(() => {}); };
     timer = setInterval(tick, 10 * 60_000); timer.unref?.();
     setTimeout(() => instant().catch(() => {}), 90_000).unref?.(); // the feeds need a minute after a start before there is anything to read
     log(`[world-alerts] on. The digest goes out at ${hour}:00 New York time${instantOn ? ", big events as they come" : ""}.`);
   } else if (wanted && !hookOk) log("[world-alerts] WORLD_ALERTS_ON is set but WORLD_ALERTS_WEBHOOK_URL is not a Discord webhook address, so nothing is posted.");
-  return { on, preview, post, instant, status: () => ({ on, wanted, hookOk, hour, instant: instantOn, last: st.last || null }), stop: () => clearInterval(timer) };
+  return { on, preview, post, instant, intro, status: () => ({ on, wanted, hookOk, hour, instant: instantOn, intro: !!st.introDone, last: st.last || null }), stop: () => clearInterval(timer) };
 }
